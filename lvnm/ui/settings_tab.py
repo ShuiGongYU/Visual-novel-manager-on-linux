@@ -17,7 +17,7 @@ from core.execution_manager import ExecutionManager
 from core.game_manager import GameManager
 from core.logging_manager import setup_logging
 from core.prefix_manager import PrefixManager
-from game_process_manager import GameProcessManager
+from services.game_process_manager import GameProcessManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 

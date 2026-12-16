@@ -11,7 +11,7 @@ from pathlib import Path
 from core.game_manager import GameManager
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
-from game_process_manager import GameProcessManager
+from services.game_process_manager import GameProcessManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
 from core.timetracker.log_manager import LogManager

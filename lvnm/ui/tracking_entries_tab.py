@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QHeaderView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, 
     QPushButton, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
 )
-from game_process_manager import GameProcessManager
+from services.game_process_manager import GameProcessManager
 from ui.bounded_combo_box import BoundedComboBox
 
 class TrackingEntriesTab(QWidget):

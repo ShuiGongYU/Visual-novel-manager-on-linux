@@ -22,7 +22,7 @@ from services.workers.vndb_workers import VndbWorker
 from services.workers.steamgrid_workers import SteamGridDbCoverWorker
 from core.settings_manager import SettingsManager
 from core.savedata_manager import SavedataManager
-from game_process_manager import GameProcessManager
+from services.game_process_manager import GameProcessManager
 from ui.env_var_manager_dialog import EnvVarManagerDialog
 from ui.advanced_settings_dialog import AdvancedSettingsDialog
 from ui.image_management_dialog import ImageManagementDialog
