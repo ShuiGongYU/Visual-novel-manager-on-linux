@@ -1,11 +1,11 @@
 import logging
 import sys
-import config
+from core import config
 import os
 import threading
 import traceback
 import atexit
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 def setup_logging(level=logging.INFO):
     log_level = getattr(logging, level.upper(), logging.INFO)

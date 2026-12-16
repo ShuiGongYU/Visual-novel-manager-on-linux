@@ -1,4 +1,4 @@
-import config
+from core import config
 import urllib.parse
 import logging
 import json
@@ -13,11 +13,11 @@ from PySide6.QtCore import Qt, QTimer, QSize, QEvent
 from ui.timetracker_dialog import TimetrackerDialog
 from game_manager import GameManager
 from prefix_manager import PrefixManager
-from model.game_card import GameCard, GameScope, SavedataConfig
+from core.model.game_card import GameCard, GameScope, SavedataConfig
 from system_utils import SystemUtils
 from vndb_manager import VndbManager, VndbWorker
 from steamgrid_manager import SteamGridDbManager, SteamGridDbCoverWorker
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from savedata_manager import SavedataManager
 from game_process_manager import GameProcessManager
 from ui.env_var_manager_dialog import EnvVarManagerDialog
@@ -30,7 +30,7 @@ from ui.savedata_config_dialog import SavedataConfigDialog
 from timetracker.log_manager import LogManager
 from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 from launchers.launcher_wine_game import umu_runtime_events
 

@@ -1,6 +1,6 @@
 import json
 import pytest
-import config
+from core import config
 from game_manager import GameManager
 
 

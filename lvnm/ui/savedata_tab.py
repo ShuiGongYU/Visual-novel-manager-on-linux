@@ -1,11 +1,11 @@
-import config
+from core import config
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
     QMessageBox, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
 from gdrive_manager import GdriveDeviceFlowWorker, GdriveManager
-from platform_profile import CURRENT_PLATFORM, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from system_utils import SystemUtils
 from ui.savedata_management_dialog import SavedataManagementDialog
 from ui.settings_page import SettingsPage

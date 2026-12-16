@@ -1,13 +1,13 @@
 import os
 import requests
-import config
+from core import config
 import logging
 import concurrent.futures
 logger = logging.getLogger(__name__)
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 from system_utils import SystemUtils
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 class VndbManager:
     API_URL = config.VNDB_API_URL

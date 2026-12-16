@@ -1,5 +1,5 @@
 import logging
-import config
+from core import config
 from typing import Callable
 from datetime import datetime
 from PySide6.QtCore import QObject, Signal, QTimer

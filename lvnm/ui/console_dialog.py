@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QDialog, QVBoxLayout, QTextEdit, QPushButton
 from PySide6.QtCore import QProcess, QProcessEnvironment, Signal, Slot
 from PySide6.QtGui import QTextCursor
 import logging
-from execution_manager import ExecutionManager
+from core.execution_manager import ExecutionManager
 
 logger = logging.getLogger(__name__)
 

@@ -1,8 +1,8 @@
-import config
+from core import config
 import logging
 from pathlib import Path
-from runner_manager import RunnerManagerInterface
-from settings_manager import SettingsManager
+from core.runner_manager import RunnerManagerInterface
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

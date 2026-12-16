@@ -1,5 +1,5 @@
 import logging
-import config
+from core import config
 from PySide6.QtWidgets import ( 
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, 
     QMenu, QDialog, QPlainTextEdit, QPushButton,
@@ -11,10 +11,10 @@ from pathlib import Path
 from game_manager import GameManager
 from system_utils import SystemUtils
 from game_process_manager import GameProcessManager
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from prefix_manager import PrefixManager
 from timetracker.log_manager import LogManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

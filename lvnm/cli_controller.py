@@ -3,14 +3,14 @@ import logging
 import sys
 import time
 import signal
-import config
+from core import config
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import QObject, QCoreApplication, QTimer, QEventLoop
 from launchers.launcher_factory import create_launcher
 from game_manager import GameManager
 from prefix_manager import PrefixManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from timetracker.tracking_controller import TrackingController
 from savedata_manager import SavedataManager
 from timetracker.log_manager import LogManager

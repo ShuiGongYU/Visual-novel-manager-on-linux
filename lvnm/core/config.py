@@ -1,11 +1,11 @@
 from pathlib import Path
 import tempfile
-from platform_profile import get_data_dir
+from core.platform_profile import get_data_dir
 
 VERSION = 'v0.6.2'
 
 # Paths
-BASE_DIR = Path(__file__).parent.resolve()
+BASE_DIR = Path(__file__).resolve().parent.parent
 LOCALE_DIR = BASE_DIR / "locale"
 DATA_DIR = get_data_dir()
 WINE_RUNNERS_DIR = DATA_DIR / "runners" / "wine"

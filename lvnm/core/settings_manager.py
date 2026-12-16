@@ -1,7 +1,7 @@
 import json
 import os
 import logging
-import config
+from core import config
 from pathlib import Path
 
 logger = logging.getLogger(__name__)

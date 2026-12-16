@@ -4,7 +4,7 @@ import re
 import ntpath
 import shutil
 import time
-import config
+from core import config
 import logging
 from pathlib import Path
 from system_utils import SystemUtils as MainSystemUtils

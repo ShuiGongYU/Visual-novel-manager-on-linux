@@ -2,13 +2,13 @@ import os
 import json
 import csv
 import io
-import config
+from core import config
 import logging
 import tempfile
 from pathlib import Path
 from datetime import datetime, timedelta
-from settings_manager import SettingsManager
-from emulation_manager import EmulationManager
+from core.settings_manager import SettingsManager
+from core.emulation_manager import EmulationManager
 from gdrive_manager import GdriveManager
 from PySide6.QtCore import QThread, Signal, QObject
 

@@ -4,11 +4,11 @@ from PySide6.QtWidgets import (
     QApplication
 )
 from PySide6.QtCore import Qt, QSettings, QByteArray
-import config
+from core import config
 from ui.game_tab import GameTab
 from ui.theme_manager import ThemeManager
 from ui.platform_ui import PlatformUi
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 
 class MainWindow(QMainWindow):
     SETTINGS_FILE = config.UI_SETTINGS

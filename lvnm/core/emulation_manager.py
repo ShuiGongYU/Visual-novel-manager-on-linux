@@ -1,8 +1,8 @@
 import logging
 
-import config
-from pc98_manager import Pc98Manager
-from settings_manager import SettingsManager
+from core import config
+from core.pc98_manager import Pc98Manager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

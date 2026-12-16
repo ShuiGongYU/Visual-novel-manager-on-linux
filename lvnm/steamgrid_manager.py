@@ -1,11 +1,11 @@
 import os
 import requests
-import config
+from core import config
 import logging
 import concurrent.futures
 from pathlib import Path
 from PySide6.QtCore import QThread, Signal
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

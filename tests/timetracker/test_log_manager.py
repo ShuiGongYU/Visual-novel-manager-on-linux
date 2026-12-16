@@ -3,10 +3,10 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
-import config
+from core import config
 from gdrive_manager import GdriveManager
-from model.game_card import GameCard
-from settings_manager import SettingsManager
+from core.model.game_card import GameCard
+from core.settings_manager import SettingsManager
 import timetracker.log_manager as log_manager_mod
 from timetracker.log_manager import LogManager
 

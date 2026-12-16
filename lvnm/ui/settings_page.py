@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QMessageBox, QToolButton, QWidget
 from gdrive_manager import GdriveManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 class SettingsPage(QWidget):
     """Shared utilities between settings pages"""

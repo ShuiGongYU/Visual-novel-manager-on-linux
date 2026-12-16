@@ -1,8 +1,8 @@
 import logging
-import config
+from core import config
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QFormLayout, QFrame, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from system_utils import SystemUtils
 from ui.platform_ui import PlatformUi
 

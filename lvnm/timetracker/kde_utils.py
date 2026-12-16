@@ -7,7 +7,7 @@ import atexit
 import signal
 import threading
 import logging
-import config
+from core import config
 from PySide6.QtDBus import QDBusInterface, QDBusConnection
 from PySide6.QtCore import QObject, Slot, QCoreApplication
 from timetracker.system_utils import SystemUtils as TimeTrackUtils

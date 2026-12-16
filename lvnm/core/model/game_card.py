@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-import config
+from core import config
 from datetime import datetime
 from pathlib import Path
 from dataclasses import dataclass, field, fields, asdict

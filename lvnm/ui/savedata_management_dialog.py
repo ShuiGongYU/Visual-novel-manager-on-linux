@@ -1,5 +1,5 @@
 import logging
-import config
+from core import config
 from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QPushButton,
     QDialog, QTableWidget, QTableWidgetItem,
@@ -8,14 +8,14 @@ from PySide6.QtWidgets import (
     QMessageBox, QCheckBox, QDialogButtonBox
 )
 from PySide6.QtCore import QSettings, Qt
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from game_manager import GameManager
 from prefix_manager import PrefixManager
 from savedata_manager import SavedataManager
 from pregame_sync_pipeline import ManualSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_config_dialog import SavedataConfigDialog
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)

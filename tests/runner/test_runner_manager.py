@@ -6,10 +6,10 @@ import urllib.error
 import urllib.request
 
 import pytest
-import config
-from runner_manager import RunnerManagerInterface
-from runner_manager_kron4ek import RunnerManagerKron4ek
-from runner_manager_protonge import RunnerManagerProtonGE
+from core import config
+from core.runner_manager import RunnerManagerInterface
+from core.runner_manager_kron4ek import RunnerManagerKron4ek
+from core.runner_manager_protonge import RunnerManagerProtonGE
 
 
 class _FakeUrlResponse:

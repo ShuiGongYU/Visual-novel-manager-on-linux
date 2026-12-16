@@ -3,8 +3,8 @@ import os
 import signal
 from pathlib import Path
 
-import config
-from execution_manager import ExecutionManager
+from core import config
+from core.execution_manager import ExecutionManager
 from launchers.launcher_base_game import LauncherBaseGame
 from system_utils import SystemUtils
 

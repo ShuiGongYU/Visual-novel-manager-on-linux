@@ -1,11 +1,11 @@
 import json
 import pytest
-import config
-from execution_manager import ExecutionManager
+from core import config
+from core.execution_manager import ExecutionManager
 from game_manager import GameManager
-from model.game_card import GameCard
+from core.model.game_card import GameCard
 from prefix_manager import PrefixManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from system_utils import SystemUtils
 
 

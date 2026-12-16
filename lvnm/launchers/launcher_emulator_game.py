@@ -1,14 +1,14 @@
 import shlex
 import os
 import signal
-import config
+from core import config
 import re
 import logging
 from pathlib import Path
 from system_utils import SystemUtils
-from execution_manager import ExecutionManager
+from core.execution_manager import ExecutionManager
 from launchers.launcher_base_game import LauncherBaseGame
-from pc98_manager import Pc98Manager
+from core.pc98_manager import Pc98Manager
 
 logger = logging.getLogger(__name__)
 

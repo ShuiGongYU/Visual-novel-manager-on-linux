@@ -5,8 +5,8 @@ from PySide6.QtWidgets import (
     QCheckBox, QWidget, QLabel, QLineEdit
 )
 from PySide6.QtCore import QModelIndex, QSettings, Qt
-import config
-from settings_manager import SettingsManager
+from core import config
+from core.settings_manager import SettingsManager
 
 class EnvVarManagerDialog(QDialog):
     SETTINGS_FILE = config.UI_SETTINGS

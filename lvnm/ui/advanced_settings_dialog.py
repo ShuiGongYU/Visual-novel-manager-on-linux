@@ -1,4 +1,4 @@
-import config
+from core import config
 import logging
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QFormLayout, QHBoxLayout,
@@ -10,9 +10,9 @@ from PySide6.QtCore import Qt, QSettings
 from system_utils import SystemUtils
 from prefix_manager import PrefixManager
 from regedit_management import RegeditManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from ui.console_dialog import ConsoleDialog
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)

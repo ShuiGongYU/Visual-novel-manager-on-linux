@@ -1,4 +1,4 @@
-from model.game_card import (
+from core.model.game_card import (
     GameCard,
     GameScope,
     Pc98Settings,

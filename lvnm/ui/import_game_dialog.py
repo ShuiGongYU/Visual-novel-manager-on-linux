@@ -1,4 +1,4 @@
-import config
+from core import config
 import json
 import logging
 import urllib.parse
@@ -13,11 +13,11 @@ from PySide6.QtCore import Signal, QSettings, Qt
 from ui.console_dialog import ConsoleDialog
 from game_manager import GameManager
 from prefix_manager import PrefixManager
-from runner_manager import RunnerManagerInterface
-from runner_manager_protonge import RunnerManagerProtonGE
-from runner_manager_kron4ek import RunnerManagerKron4ek
-from settings_manager import SettingsManager
-from model.game_card import GameCard
+from core.runner_manager import RunnerManagerInterface
+from core.runner_manager_protonge import RunnerManagerProtonGE
+from core.runner_manager_kron4ek import RunnerManagerKron4ek
+from core.settings_manager import SettingsManager
+from core.model.game_card import GameCard
 from vndb_manager import VndbManager
 from ui.vndb_autocomplete import VndbAutocompleteLineEdit
 

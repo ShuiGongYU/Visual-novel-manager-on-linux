@@ -1,10 +1,10 @@
 import re
 import subprocess
 import threading
-import config
+from core import config
 import logging
 import shlex
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 settings = SettingsManager()
 logger = logging.getLogger(__name__)

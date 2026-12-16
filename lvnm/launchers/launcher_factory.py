@@ -1,6 +1,6 @@
 import logging
-import config
-from model.game_card import GameCard
+from core import config
+from core.model.game_card import GameCard
 from game_manager import GameManager
 from prefix_manager import PrefixManager
 from launchers.launcher_base_game import LauncherBaseGame

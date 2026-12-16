@@ -1,7 +1,7 @@
 """Helpers for declaring platform-specific pieces while building Qt UIs."""
 from collections.abc import Callable
 from PySide6.QtWidgets import QFormLayout, QLayout, QWidget
-from platform_profile import Feature, PlatformProfile
+from core.platform_profile import Feature, PlatformProfile
 
 class PlatformUi:
     """Add UI elements only when their required capability is available."""

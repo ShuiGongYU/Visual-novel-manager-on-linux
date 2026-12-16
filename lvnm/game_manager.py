@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import config
+from core import config
 import json
 import logging
 from datetime import datetime
 from prefix_manager import PrefixManager
-from runner_manager import RunnerManagerInterface
+from core.runner_manager import RunnerManagerInterface
 from pathlib import Path
 from dataclasses import asdict
-from model.game_card import GameCard, GameScope, SavedataConfig
+from core.model.game_card import GameCard, GameScope, SavedataConfig
 
 logger = logging.getLogger(__name__)
 

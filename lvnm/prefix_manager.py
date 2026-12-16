@@ -2,7 +2,7 @@ import os
 import subprocess
 import json
 import shutil
-import config
+from core import config
 import requests
 import tarfile
 import tempfile
@@ -10,11 +10,11 @@ import logging
 from pathlib import Path
 from datetime import datetime
 from pathlib import Path
-from model.prefix import Prefix
-from execution_manager import ExecutionManager
+from core.model.prefix import Prefix
+from core.execution_manager import ExecutionManager
 from system_utils import SystemUtils
-from settings_manager import SettingsManager
-from emulation_manager import EmulationManager
+from core.settings_manager import SettingsManager
+from core.emulation_manager import EmulationManager
 
 logger = logging.getLogger(__name__)
 

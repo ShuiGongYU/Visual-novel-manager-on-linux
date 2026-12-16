@@ -3,14 +3,14 @@ import shutil
 import stat
 
 import pytest
-import config
+from core import config
 from game_manager import GameManager
 from launchers.launcher_emulator_game import LauncherEmulatorGame
 from launchers.launcher_factory import create_launcher
 from launchers.launcher_native_game import LauncherNativeGame
 from launchers.launcher_wine_game import LauncherWineGame
-from model.game_card import GameCard, GameScope
-from settings_manager import SettingsManager
+from core.model.game_card import GameCard, GameScope
+from core.settings_manager import SettingsManager
 from system_utils import SystemUtils
 
 

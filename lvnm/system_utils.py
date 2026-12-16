@@ -7,7 +7,7 @@ import subprocess
 import shutil
 import filecmp
 import json
-import config
+from core import config
 import logging
 import urllib.request
 import threading
@@ -15,8 +15,8 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from steam_manager import SteamManager
-from settings_manager import SettingsManager
+from core.steam_manager import SteamManager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

@@ -1,10 +1,10 @@
-import config
+from core import config
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
     QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
-from pc98_manager import Pc98Manager
+from core.pc98_manager import Pc98Manager
 from system_utils import SystemUtils
 from ui.settings_page import SettingsPage
 

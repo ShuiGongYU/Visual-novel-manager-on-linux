@@ -1,4 +1,4 @@
-import config
+from core import config
 import logging
 from PySide6.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QListWidget, 
@@ -15,10 +15,10 @@ from ui.game_sidebar import GameSidebar
 from ui.advanced_settings_dialog import AdvancedSettingsDialog
 from ui.image_management_dialog import ImageManagementDialog
 from ui.import_game_dialog import ImportGameDialog
-from model.game_card import GameCard
-from settings_manager import SettingsManager
+from core.model.game_card import GameCard
+from core.settings_manager import SettingsManager
 from timetracker.log_manager import LogManager
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)

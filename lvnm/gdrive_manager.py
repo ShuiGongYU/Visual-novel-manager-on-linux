@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import config
+from core import config
 import logging
 import requests
 import threading
@@ -18,7 +18,7 @@ from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from googleapiclient.http import MediaIoBaseDownload
 from PySide6.QtCore import QThread, Signal
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

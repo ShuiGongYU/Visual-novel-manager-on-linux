@@ -1,5 +1,5 @@
 import json
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 
 def test_settings_manager_is_singleton():

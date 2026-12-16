@@ -1,4 +1,4 @@
-import config
+from core import config
 import logging
 from pathlib import Path
 from PySide6.QtWidgets import (
@@ -12,8 +12,8 @@ from datetime import datetime
 from prefix_manager import PrefixManager
 from game_manager import GameManager
 from ui.console_dialog import ConsoleDialog
-from settings_manager import SettingsManager
-from runner_manager import RunnerManagerInterface
+from core.settings_manager import SettingsManager
+from core.runner_manager import RunnerManagerInterface
 from launchers.launcher_wine_game import LauncherWineGame
 from system_utils import SystemUtils
 

@@ -2,7 +2,7 @@ import copy
 import uuid
 from pathlib import Path
 
-import config
+from core import config
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel,

@@ -4,7 +4,7 @@ import re
 import shutil
 import uuid
 from pathlib import Path
-from execution_manager import ExecutionManager
+from core.execution_manager import ExecutionManager
 from prefix_manager import PrefixManager
 
 logger = logging.getLogger(__name__)

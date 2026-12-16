@@ -1,6 +1,6 @@
 import os
 import requests
-import config
+from core import config
 import logging
 import concurrent.futures
 from PySide6.QtWidgets import (

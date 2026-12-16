@@ -4,10 +4,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-import config
+from core import config
 from gdrive_manager import GdriveManager
 from savedata_manager import SavedataManager, SyncSafetyError
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 
 def _write_prefixes(data: dict):

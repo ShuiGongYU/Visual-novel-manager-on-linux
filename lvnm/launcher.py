@@ -5,14 +5,14 @@ import logging
 import setproctitle
 import ssl
 import certifi
-from logging_manager import setup_logging
+from core.logging_manager import setup_logging
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QTimer, QTranslator, QLocale
-import config
+from core import config
 from ui.main_window import MainWindow
 from system_utils import SystemUtils
 from cli_handler import CliHandler
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 def install_translator(app, settings):
     language = settings.get(config.USER_CONF_LANGUAGE, "")

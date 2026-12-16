@@ -1,7 +1,7 @@
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QComboBox, QPushButton, QCheckBox, QLabel
 from PySide6.QtCore import Qt
 from timetracker.system_utils import SystemUtils
-from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 import logging
 
 logger = logging.getLogger(__name__)

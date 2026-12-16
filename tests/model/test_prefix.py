@@ -1,4 +1,4 @@
-from model.prefix import Prefix
+from core.model.prefix import Prefix
 
 
 def test_prefix_round_trip_preserves_fields():

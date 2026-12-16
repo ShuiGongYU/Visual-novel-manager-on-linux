@@ -4,12 +4,12 @@ import json
 import tarfile
 import urllib.request
 import urllib.error
-import config
+from core import config
 import re
 import logging
 from abc import ABC, abstractmethod
 from pathlib import Path
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
 

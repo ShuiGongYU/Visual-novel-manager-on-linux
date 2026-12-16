@@ -1,7 +1,7 @@
 import os
 import signal
 import json
-import config
+from core import config
 import subprocess
 import logging
 import re
@@ -10,8 +10,8 @@ import atexit
 import tempfile
 from pathlib import Path
 from PySide6.QtCore import QObject, Signal
-from model.game_card import GameCard, GameScope, RtUpscaler
-from execution_manager import ExecutionManager
+from core.model.game_card import GameCard, GameScope, RtUpscaler
+from core.execution_manager import ExecutionManager
 from system_utils import SystemUtils
 from launchers.launcher_base_game import LauncherBaseGame
 

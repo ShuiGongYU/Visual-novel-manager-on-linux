@@ -4,17 +4,17 @@ import json
 import shlex
 import shutil
 import logging
-import config
+from core import config
 import time
 import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
 from datetime import datetime
 from collections import deque
-from model.game_card import GameCard
-from execution_manager import ExecutionManager
+from core.model.game_card import GameCard
+from core.execution_manager import ExecutionManager
 from prefix_manager import PrefixManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)

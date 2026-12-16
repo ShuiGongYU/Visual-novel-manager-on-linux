@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import config
+from core import config
 import json
 import logging
 import shutil
@@ -11,7 +11,7 @@ from PySide6.QtCore import QThread, Signal, QObject
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from prefix_manager import PrefixManager
-from settings_manager import SettingsManager
+from core.settings_manager import SettingsManager
 from gdrive_manager import GdriveManager
 from game_manager import GameManager
 

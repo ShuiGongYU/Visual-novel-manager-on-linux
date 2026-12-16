@@ -1,5 +1,5 @@
 import argparse
-import config
+from core import config
 
 class CliHandler:
     def __init__(self):

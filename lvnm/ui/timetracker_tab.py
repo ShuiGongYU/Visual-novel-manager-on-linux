@@ -1,5 +1,5 @@
 import logging
-import config
+from core import config
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (
@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
 from gdrive_manager import GdriveManager
-from platform_profile import CURRENT_PLATFORM, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from system_utils import SystemUtils
 from timetracker.system_utils import SystemUtils as TimeTrackerSystemUtils
 from ui.settings_page import SettingsPage
