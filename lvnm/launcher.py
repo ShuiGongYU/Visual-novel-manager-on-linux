@@ -12,6 +12,8 @@ from core import config
 from ui.main_window import MainWindow
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
+from services.game_process_manager import GameProcessManager
+from services.managed_thread import ManagedThread
 from services.timetracker.utils_factory import get_desktop_utils
 from core.launchers.launcher_base_game import LauncherBaseGame
 from cli_handler import CliHandler
@@ -73,6 +75,17 @@ def main():
     logger = logging.getLogger(__name__)
     logger.debug(sys.argv)
 
+    remaining_threads = []
+
+    def _on_about_to_quit():
+        # 先停止计时器以便本次游玩时长落盘，再统一中断并等待后台线程
+        process_mgr = GameProcessManager.get_instance()
+        for name in list(process_mgr.active_trackers.keys()):
+            process_mgr.stop_tracking(name)
+        remaining_threads[:] = ManagedThread.shutdown_all(3000)
+
+    app.aboutToQuit.connect(_on_about_to_quit)
+
     # Launch UI
     if len(sys.argv) == 1:
         SystemUtils.init_software_config()
@@ -85,6 +98,12 @@ def main():
         controller.handle_args(args)
     
     exit_code = app.exec()
+    if remaining_threads:
+        names = ", ".join(type(t).__name__ for t in remaining_threads)
+        logger.warning("退出时仍有后台线程未结束，将强制终止进程: %s", names)
+        logging.shutdown()
+        os._exit(exit_code)
+
     logging.shutdown()
     sys.exit(exit_code)
 

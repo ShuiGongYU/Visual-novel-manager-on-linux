@@ -1,14 +1,15 @@
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QTreeWidget,
     QTreeWidgetItem, QStackedWidget, QSplitter,
-    QApplication
+    QApplication, QMessageBox, QProgressDialog
 )
-from PySide6.QtCore import Qt, QSettings, QByteArray
+from PySide6.QtCore import Qt, QSettings, QByteArray, QTimer
 from core import config
 from ui.game_tab import GameTab
 from ui.theme_manager import ThemeManager
 from ui.platform_ui import PlatformUi
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from services.managed_thread import ManagedThread
 
 class MainWindow(QMainWindow):
     SETTINGS_FILE = config.UI_SETTINGS
@@ -187,8 +188,68 @@ class MainWindow(QMainWindow):
         """
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("mainSplitter", self.splitter.saveState())
-        
+
+        if not getattr(self, "_force_close", False) and ManagedThread.has_running_critical():
+            msg_box = QMessageBox(self)
+            msg_box.setIcon(QMessageBox.Question)
+            msg_box.setWindowTitle(self.tr("Cloud Sync in Progress"))
+            msg_box.setText(self.tr("Google Drive sync is still running. Do you want to wait for it to finish before exiting?"))
+            wait_btn = msg_box.addButton(self.tr("Wait for sync"), QMessageBox.AcceptRole)
+            force_btn = msg_box.addButton(self.tr("Force quit"), QMessageBox.DestructiveRole)
+            msg_box.addButton(self.tr("Cancel"), QMessageBox.RejectRole)
+            msg_box.setDefaultButton(wait_btn)
+            msg_box.exec()
+
+            clicked = msg_box.clickedButton()
+            if clicked == wait_btn:
+                event.ignore()
+                self._wait_for_critical_threads()
+                return
+            if clicked != force_btn:
+                event.ignore()
+                return
+
         super().closeEvent(event)
+
+    def _wait_for_critical_threads(self):
+        if not ManagedThread.has_running_critical():
+            self._force_close = True
+            self.close()
+            return
+
+        progress = QProgressDialog(
+            self.tr("Waiting for Google Drive sync to finish..."),
+            None,
+            0,
+            0,
+            self,
+        )
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setWindowTitle(self.tr("Cloud Sync"))
+        progress.setWindowFlags(progress.windowFlags() & ~Qt.WindowCloseButtonHint)
+        progress.setCancelButton(None)
+        self._sync_wait_dialog = progress
+
+        timer = QTimer(self)
+        timer.setInterval(100)
+
+        def _check_finished():
+            if ManagedThread.has_running_critical():
+                return
+            timer.stop()
+            if getattr(self, "_sync_wait_dialog", None) is not None:
+                self._sync_wait_dialog.close()
+                self._sync_wait_dialog.deleteLater()
+                self._sync_wait_dialog = None
+            self._force_close = True
+            self.close()
+
+        timer.timeout.connect(_check_finished)
+        for thread in ManagedThread.running_critical():
+            thread.finished.connect(_check_finished)
+
+        timer.start()
+        progress.show()
 
     def update_sidebar_font(self):
         app_font = QApplication.instance().font()
