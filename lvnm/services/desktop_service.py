@@ -4,8 +4,7 @@ import re
 import subprocess
 
 from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 
 from core.system_utils import SystemUtils
 
@@ -26,7 +25,7 @@ class DesktopService:
         Applies a global font-based zoom to the entire application.
         1.0 = Normal, 1.2 = 20% larger, etc.
         """
-        app = QApplication.instance()
+        app = QGuiApplication.instance()
         if not app:
             return
 
@@ -77,7 +76,7 @@ class DesktopService:
     @staticmethod
     def get_mainscreen_resolution_qt() -> tuple[int, int] | None:
         """Estimate screen pixels from Qt when the compositor mode is unavailable."""
-        app = QApplication.instance()
+        app = QGuiApplication.instance()
         screen = app.primaryScreen() if app else None
         if not screen:
             return None
@@ -94,7 +93,7 @@ class DesktopService:
     @staticmethod
     def get_mainscreen_resolution_flatpak_edid() -> tuple[int, int] | None:
         """Read the primary output's EDID on the host when Flatpak hides sysfs."""
-        app = QApplication.instance()
+        app = QGuiApplication.instance()
         screen = app.primaryScreen() if app else None
         output_name = screen.name() if screen else ""
         if not output_name or not re.fullmatch(r"[A-Za-z0-9_.-]+", output_name):

@@ -3,7 +3,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _LVNM_DIR = _REPO_ROOT / "lvnm"
@@ -73,10 +72,6 @@ def test_core_static_no_forbidden_imports():
     assert violations == [], f"core 存在禁止导入: {violations}"
 
 
-@pytest.mark.xfail(
-    reason="services/desktop_service.py 仍导入 PySide6.QtWidgets.QApplication",
-    strict=True,
-)
 def test_services_static_no_ui_or_widgets_imports():
     violations = _collect_forbidden_imports(
         _LVNM_DIR / "services",
