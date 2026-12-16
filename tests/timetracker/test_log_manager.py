@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from core import config
-from gdrive_manager import GdriveManager
+from core.gdrive_manager import GdriveManager
 from core.model.game_card import GameCard
 from core.settings_manager import SettingsManager
 import timetracker.log_manager as log_manager_mod

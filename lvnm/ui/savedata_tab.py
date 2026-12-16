@@ -4,7 +4,8 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
     QMessageBox, QProgressBar, QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
-from gdrive_manager import GdriveDeviceFlowWorker, GdriveManager
+from core.gdrive_manager import GdriveManager
+from services.workers.gdrive_workers import GdriveDeviceFlowWorker
 from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from system_utils import SystemUtils
 from ui.savedata_management_dialog import SavedataManagementDialog

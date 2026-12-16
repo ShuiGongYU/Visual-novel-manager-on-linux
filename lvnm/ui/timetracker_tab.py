@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox,
     QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
-from gdrive_manager import GdriveManager
+from core.gdrive_manager import GdriveManager
 from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from system_utils import SystemUtils
 from timetracker.system_utils import SystemUtils as TimeTrackerSystemUtils

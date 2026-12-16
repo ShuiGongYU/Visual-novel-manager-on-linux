@@ -9,8 +9,9 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from core.settings_manager import SettingsManager
 from core.emulation_manager import EmulationManager
-from gdrive_manager import GdriveManager
-from PySide6.QtCore import QThread, Signal, QObject
+from core.gdrive_manager import GdriveManager
+from PySide6.QtCore import Signal, QObject
+from services.workers.tracking_workers import TrackingSyncWorker
 
 logger = logging.getLogger(__name__)
 
@@ -549,22 +550,3 @@ class LogManager(QObject):
  
     def _on_gdrive_sync_failed(self, game_or_path, error_message: str):
         self.gdrive_sync_failed.emit(game_or_path, error_message)
-
-
-class TrackingSyncWorker(QThread):
-    """Runs LogManager.sync_tracking_to_gdrive() in a background thread."""
-    sync_succeeded = Signal(object, dict)
-    sync_failed = Signal(object, str)
- 
-    def __init__(self, game_or_path):
-        super().__init__()
-        self.game_or_path = game_or_path
- 
-    def run(self):
-        try:
-            manager = LogManager()
-            result = manager.sync_tracking_to_gdrive(self.game_or_path)
-            self.sync_succeeded.emit(self.game_or_path, result)
-        except Exception as e:
-            logger.error(f"Error syncing tracking log to GDrive for '{self.game_or_path}': {e}", exc_info=True)
-            self.sync_failed.emit(self.game_or_path, str(e))

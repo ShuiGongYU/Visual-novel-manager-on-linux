@@ -6,7 +6,7 @@ from PySide6.QtCore import QObject, Signal, QTimer
 from game_manager import GameManager
 from timetracker.tracking_controller import TrackingController
 from savedata_manager import SavedataManager
-from timetracker.log_manager import TrackingSyncWorker
+from services.workers.tracking_workers import TrackingSyncWorker
 from timetracker.log_manager import LogManager
 from launchers.launcher_factory import create_launcher
 from launchers.launcher_base_game import LauncherBaseGame

@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QLineEdit, QMessageBox, QToolButton, QWidget
-from gdrive_manager import GdriveManager
+from core.gdrive_manager import GdriveManager
 from core.settings_manager import SettingsManager
 
 class SettingsPage(QWidget):

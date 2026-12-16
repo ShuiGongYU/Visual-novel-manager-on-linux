@@ -7,13 +7,14 @@ import shutil
 import os
 import tempfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from PySide6.QtCore import QThread, Signal, QObject
+from PySide6.QtCore import Signal, QObject
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
-from gdrive_manager import GdriveManager
+from core.gdrive_manager import GdriveManager
 from game_manager import GameManager
+from services.workers.savedata_workers import GdriveSyncWorker
 
 logger = logging.getLogger(__name__)
 
@@ -1001,27 +1002,6 @@ class SavedataManager(QObject):
         if changed:
             SavedataManager._save_gsync_metadata(all_metadata)
             logger.info(f"Reset Gdrive sync manifest for '{game_name}' (savedata configuration changed).")
-
-class GdriveSyncWorker(QThread):
-    """
-    Runs SavedataManager.sync_savedata_to_gdrive() in a background thread
-    """
-    sync_succeeded = Signal(str, dict)
-    sync_failed = Signal(str, str)
-
-    def __init__(self, game_data: dict, conflict_resolution: str = "defer"):
-        super().__init__()
-        self.game_data = game_data
-        self.conflict_resolution = conflict_resolution
-
-    def run(self):
-        game_name = self.game_data.get("name", "")
-        try:
-            result = SavedataManager.sync_savedata_to_gdrive(self.game_data, conflict_resolution=self.conflict_resolution)
-            self.sync_succeeded.emit(game_name, result)
-        except Exception as e:
-            logger.error(f"Gdrive sync failed for '{game_name}': {e}", exc_info=True)
-            self.sync_failed.emit(game_name, str(e))
 
 class SyncSafetyError(Exception):
     """Raised when a sync would delete an unexpectedly large portion of previously-known files."""

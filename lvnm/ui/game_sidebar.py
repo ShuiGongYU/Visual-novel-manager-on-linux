@@ -15,8 +15,10 @@ from game_manager import GameManager
 from prefix_manager import PrefixManager
 from core.model.game_card import GameCard, GameScope, SavedataConfig
 from system_utils import SystemUtils
-from vndb_manager import VndbManager, VndbWorker
-from steamgrid_manager import SteamGridDbManager, SteamGridDbCoverWorker
+from vndb_manager import VndbManager
+from core.steamgrid_manager import SteamGridDbManager
+from services.workers.vndb_workers import VndbWorker
+from services.workers.steamgrid_workers import SteamGridDbCoverWorker
 from core.settings_manager import SettingsManager
 from savedata_manager import SavedataManager
 from game_process_manager import GameProcessManager

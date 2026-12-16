@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer, QSize, QEvent, Signal, QThread
 from PySide6.QtGui import QPixmap
-from steamgrid_manager import SteamGridDbManager, SteamGridDbImagesWorker
+from core.steamgrid_manager import SteamGridDbManager
+from services.workers.steamgrid_workers import SteamGridDbImagesWorker
 
 logger = logging.getLogger(__name__)
 

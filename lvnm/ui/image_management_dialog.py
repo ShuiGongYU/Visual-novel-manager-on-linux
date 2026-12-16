@@ -6,11 +6,11 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea, 
     QTabWidget, QVBoxLayout, QWidget
 )
-from steamgrid_manager import SteamGridDbManager
+from core.steamgrid_manager import SteamGridDbManager
 from system_utils import SystemUtils
 from ui.sgdb_autocomplete import SgdbAutocompleteLineEdit
 from ui.vndb_autocomplete import VndbAutocompleteLineEdit
-from vndb_manager import VndbReleaseImagesWorker
+from services.workers.vndb_workers import VndbReleaseImagesWorker
 
 class ImageManagementDialog(QDialog):
     SETTINGS_FILE = config.UI_SETTINGS
