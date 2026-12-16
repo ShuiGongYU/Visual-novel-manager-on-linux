@@ -1,6 +1,6 @@
 import QtQuick
 
-// 弹簧数值对象：以 1/120 秒子步长做半隐式欧拉积分
+// 弹簧数值对象：支持阻尼比/响应时间预设，以 1/120 秒子步长半隐式欧拉积分
 QtObject {
     id: root
 
@@ -8,9 +8,18 @@ QtObject {
     property real value: 0
     property real velocity: 0
 
-    property var preset: Motion.soft
-    property real stiffness: preset ? preset.stiffness : 260
-    property real damping: preset ? preset.damping : 24
+    property var preset: Motion.standard
+    property real dampingRatio: (preset && preset.dampingRatio !== undefined) ? preset.dampingRatio : 1.0
+    property real response: (preset && preset.response !== undefined) ? preset.response : 0.4
+    property real stiffness: {
+        var r = Math.max(0.01, response)
+        var w = (2.0 * Math.PI) / r
+        return w * w
+    }
+    property real damping: {
+        var r = Math.max(0.01, response)
+        return (4.0 * Math.PI * dampingRatio) / r
+    }
     property real mass: 1
     property real epsilon: 0.001
 
@@ -27,6 +36,17 @@ QtObject {
         target = v
         value = v
         velocity = 0
+    }
+
+    // 手势松手时交接速度并重设目标
+    function retarget(newTarget, newVelocity) {
+        if (Motion.reduceMotion) {
+            jump(newTarget)
+            return
+        }
+        if (newVelocity !== undefined)
+            velocity = newVelocity
+        target = newTarget
     }
 
     function step(dt) {

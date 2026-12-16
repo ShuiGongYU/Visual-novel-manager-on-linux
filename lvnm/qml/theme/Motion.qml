@@ -2,17 +2,27 @@ pragma Singleton
 import QtQuick
 import lvnm.app 1.0
 
-// 动效参数与减少动效偏好
+// Apple 动效预设（阻尼比 + 响应时间）与手势物理计算
 QtObject {
     readonly property bool reduceMotion: ThemeController.reduceMotion
     readonly property int fadeDuration: 120
 
-    // 弹簧预设：{ stiffness, damping }
-    readonly property var follow: ({ stiffness: 900, damping: 50 })
-    readonly property var settle: ({ stiffness: 280, damping: 22 })
-    readonly property var soft: ({ stiffness: 260, damping: 24 })
-    readonly property var lead: ({ stiffness: 620, damping: 36 })
-    readonly property var trail: ({ stiffness: 190, damping: 19 })
-    readonly property var pop: ({ stiffness: 520, damping: 16 })
-    readonly property var fade: ({ stiffness: 420, damping: 32 })
+    // 弹簧预设：{ dampingRatio, response }
+    readonly property var standard: ({ dampingRatio: 1.0, response: 0.4 })
+    readonly property var quick: ({ dampingRatio: 1.0, response: 0.2 })
+    readonly property var fade: ({ dampingRatio: 1.0, response: 0.25 })
+    readonly property var sheet: ({ dampingRatio: 1.0, response: 0.35 })
+    readonly property var momentum: ({ dampingRatio: 0.8, response: 0.3 })
+
+    // 甩动速度投影落点（减速率 0.998）
+    function project(velocity) {
+        return (velocity / 1000.0) * 0.998 / (1.0 - 0.998)
+    }
+
+    // 越界橡皮筋阻尼（常数 0.55）
+    function rubberband(overshoot, dimension) {
+        if (dimension <= 0)
+            return 0
+        return (overshoot * dimension * 0.55) / (dimension + 0.55 * Math.abs(overshoot))
+    }
 }

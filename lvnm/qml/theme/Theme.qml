@@ -2,16 +2,36 @@ pragma Singleton
 import QtQuick
 import lvnm.app 1.0
 
-// 全局视觉令牌，组件颜色、圆角、间距与字体均从此读取
+// 全局视觉令牌（Apple 原生 Liquid Glass 规范）
 QtObject {
     id: root
 
     readonly property bool dark: ThemeController.dark
     readonly property string accentKey: ThemeController.accent
+    readonly property bool reduceTransparency: ThemeController.reduceTransparency
 
-    // 字体加载
+    // 亮暗切换弹簧插值，避免色彩瞬间跳变
+    readonly property SpringValue _darkSpring: SpringValue {
+        preset: Motion.fade
+        value: ThemeController.dark ? 1.0 : 0.0
+        target: ThemeController.dark ? 1.0 : 0.0
+    }
+    readonly property real _t: _darkSpring.value
+
+    function _mix(lightCol, darkCol) {
+        var l = Qt.color(lightCol)
+        var d = Qt.color(darkCol)
+        return Qt.rgba(
+            l.r + (d.r - l.r) * _t,
+            l.g + (d.g - l.g) * _t,
+            l.b + (d.b - l.b) * _t,
+            l.a + (d.a - l.a) * _t
+        )
+    }
+
+    // 字体加载（Inter 开启光学尺寸 opsz）
     readonly property FontLoader _sansLoader: FontLoader {
-        source: Qt.resolvedUrl("fonts/PlusJakartaSans[wght].ttf")
+        source: Qt.resolvedUrl("fonts/Inter[opsz,wght].ttf")
     }
     readonly property FontLoader _monoLoader: FontLoader {
         source: Qt.resolvedUrl("fonts/JetBrainsMono[wght].ttf")
@@ -20,66 +40,93 @@ QtObject {
     readonly property string fontSans: _sansLoader.name !== "" ? _sansLoader.name : "Noto Sans CJK SC"
     readonly property string fontMono: _monoLoader.name !== "" ? _monoLoader.name : "monospace"
 
-    // 表面色（中性色，不带蓝调）
-    readonly property color bgApp: dark ? "#09090B" : "#F7F7F5"
-    readonly property color bgWindow: dark ? "#0F0F12" : "#F7F7F5"
-    readonly property color bgTray: dark ? "#101014" : "#EEEEEA"
-    readonly property color bgCard: dark ? "#141417" : "#FFFFFF"
-    readonly property color bgElevated: dark ? "#1C1C20" : "#FFFFFF"
-    readonly property color bgInput: dark ? "#101014" : "#EEEEEA"
-    readonly property color bgHover: dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.04)
-    readonly property color bgFill: dark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+    // 文字透明度层级
+    readonly property color label: _mix(Qt.rgba(0, 0, 0, 0.85), Qt.rgba(1, 1, 1, 0.85))
+    readonly property color secondaryLabel: _mix(Qt.rgba(0, 0, 0, 0.50), Qt.rgba(1, 1, 1, 0.55))
+    readonly property color tertiaryLabel: _mix(Qt.rgba(0, 0, 0, 0.25), Qt.rgba(1, 1, 1, 0.25))
+    readonly property color quaternaryLabel: _mix(Qt.rgba(0, 0, 0, 0.10), Qt.rgba(1, 1, 1, 0.10))
 
-    // 文字色
-    readonly property color textPrimary: dark ? "#F4F4F5" : "#141416"
-    readonly property color textSecondary: dark ? "#9095A2" : "#5C5C58"
-    readonly property color textMuted: dark ? "#5A6070" : "#8B8B87"
+    // 背景与分隔线
+    readonly property color windowBackground: _mix("#ECECEC", "#1E1E1E")
+    readonly property color contentBackground: _mix("#FFFFFF", "#1E1E1E")
+    readonly property color separator: _mix(Qt.rgba(0, 0, 0, 0.10), Qt.rgba(1, 1, 1, 0.10))
 
-    // Ink 主操作中性色
-    readonly property color ink: dark ? "#F4F4F5" : "#141416"
-    readonly property color inkOn: dark ? "#0F0F12" : "#FFFFFF"
-
-    // 描边、遮罩与阴影
-    readonly property color borderSubtle: dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06)
-    readonly property color borderMedium: dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12)
-    readonly property color hairline: borderSubtle
-    readonly property color overlay: dark ? Qt.rgba(0, 0, 0, 0.55) : Qt.rgba(0, 0, 0, 0.35)
-    readonly property color shadowColor: dark ? Qt.rgba(0, 0, 0, 0.60) : Qt.rgba(0, 0, 0, 0.08)
+    // 控件中性填充层级（macOS systemFill）
+    readonly property color fill: _mix(Qt.rgba(0, 0, 0, 0.08), Qt.rgba(1, 1, 1, 0.12))
+    readonly property color secondaryFill: _mix(Qt.rgba(0, 0, 0, 0.05), Qt.rgba(1, 1, 1, 0.07))
+    readonly property color hoverFill: _mix(Qt.rgba(0, 0, 0, 0.06), Qt.rgba(1, 1, 1, 0.09))
+    readonly property color pressedFill: _mix(Qt.rgba(0, 0, 0, 0.12), Qt.rgba(1, 1, 1, 0.16))
 
     // 强调色与焦点环
     readonly property color accent: ThemeController.accentColor
-    readonly property color accentHover: {
-        switch (accentKey) {
-        case "indigo": return "#6366F1"
-        case "teal": return "#14B8A6"
-        case "emerald": return "#10B981"
-        case "rose": return "#F43F5E"
-        default: return "#3B82F6"
+    readonly property color accentPressed: Qt.darker(accent, 1.12)
+
+    function accentColorFor(key) {
+        switch (key) {
+        case "purple": return dark ? "#BF5AF2" : "#AF52DE"
+        case "pink": return dark ? "#FF375F" : "#FF2D55"
+        case "red": return dark ? "#FF453A" : "#FF3B30"
+        case "orange": return dark ? "#FF9F0A" : "#FF9500"
+        case "yellow": return dark ? "#FFD60A" : "#FFCC00"
+        case "green": return dark ? "#30D158" : "#34C759"
+        case "graphite": return dark ? "#98989D" : "#8E8E93"
+        default: return dark ? "#0A84FF" : "#007AFF"
         }
     }
-    readonly property color accentSubtle: Qt.rgba(accent.r, accent.g, accent.b, 0.16)
-    readonly property color focusRing: Qt.rgba(accent.r, accent.g, accent.b, 0.45)
+    readonly property color accentSubtle: Qt.rgba(accent.r, accent.g, accent.b, dark ? 0.22 : 0.14)
+    readonly property color focusRing: Qt.rgba(accent.r, accent.g, accent.b, 0.50)
     readonly property color accentOn: "#FFFFFF"
     readonly property color thumbColor: "#FFFFFF"
+    readonly property color thumbShadow: Qt.rgba(0, 0, 0, 0.20)
+    readonly property color segmentedThumb: _mix("#FFFFFF", "#3A3A3C")
+    readonly property color scrim: _mix(Qt.rgba(0, 0, 0, 0.28), Qt.rgba(0, 0, 0, 0.45))
+    readonly property color cardShadow: _mix(Qt.rgba(0, 0, 0, 0.08), Qt.rgba(0, 0, 0, 0.35))
 
-    // 语义状态色
-    readonly property color success: "#22C55E"
-    readonly property color successSubtle: Qt.rgba(success.r, success.g, success.b, 0.16)
-    readonly property color warning: "#F59E0B"
-    readonly property color warningSubtle: Qt.rgba(warning.r, warning.g, warning.b, 0.16)
-    readonly property color danger: "#EF4444"
-    readonly property color dangerSubtle: Qt.rgba(danger.r, danger.g, danger.b, 0.18)
-    readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.35)
+    // 系统语义色
+    readonly property color success: _mix("#34C759", "#30D158")
+    readonly property color warning: _mix("#FF9500", "#FF9F0A")
+    readonly property color danger: _mix("#FF3B30", "#FF453A")
+    readonly property color successSubtle: Qt.rgba(success.r, success.g, success.b, dark ? 0.22 : 0.14)
+    readonly property color warningSubtle: Qt.rgba(warning.r, warning.g, warning.b, dark ? 0.22 : 0.14)
+    readonly property color dangerSubtle: Qt.rgba(danger.r, danger.g, danger.b, dark ? 0.22 : 0.14)
+
+    // 玻璃材质三档令牌
+    readonly property var glassThick: ({
+        background: reduceTransparency
+            ? _mix("#ECECEC", "#242426")
+            : _mix(Qt.rgba(0.96, 0.96, 0.97, 0.78), Qt.rgba(0.14, 0.14, 0.15, 0.78)),
+        blurRadius: reduceTransparency ? 0 : 40,
+        shadowRadius: 24,
+        shadowOpacity: dark ? 0.45 : 0.18,
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.75), Qt.rgba(1, 1, 1, 0.14))
+    })
+    readonly property var glassRegular: ({
+        background: reduceTransparency
+            ? _mix("#FFFFFF", "#2A2A2D")
+            : _mix(Qt.rgba(1, 1, 1, 0.72), Qt.rgba(0.17, 0.17, 0.18, 0.72)),
+        blurRadius: reduceTransparency ? 0 : 28,
+        shadowRadius: 16,
+        shadowOpacity: dark ? 0.38 : 0.14,
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.70), Qt.rgba(1, 1, 1, 0.12))
+    })
+    readonly property var glassThin: ({
+        background: reduceTransparency
+            ? _mix("#F5F5F7", "#303034")
+            : _mix(Qt.rgba(1, 1, 1, 0.65), Qt.rgba(0.19, 0.19, 0.21, 0.65)),
+        blurRadius: reduceTransparency ? 0 : 16,
+        shadowRadius: 10,
+        shadowOpacity: dark ? 0.30 : 0.10,
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.60), Qt.rgba(1, 1, 1, 0.10))
+    })
 
     // 圆角令牌与同心圆角计算
-    readonly property int radiusWindow: 28
-    readonly property int radiusSheet: 24
-    readonly property int radiusPanel: 18
-    readonly property int radiusTile: 14
-    readonly property int radiusRow: 12
-    readonly property int radiusSm: 8
-    readonly property int radiusXs: 6
-    readonly property int radiusPill: 9999
+    readonly property int radiusWindow: 26
+    readonly property int radiusSheet: 22
+    readonly property int radiusPanel: 16
+    readonly property int radiusCard: 12
+    readonly property int radiusControl: 8
+    readonly property int radiusSmall: 6
+    readonly property int radiusCapsule: 9999
 
     function inner(outer, padding) {
         return Math.max(4, outer - padding)
@@ -93,77 +140,61 @@ QtObject {
     readonly property int spaceXl: 20
     readonly property int space2xl: 24
     readonly property int space3xl: 32
+    readonly property int floatInset: 8
+    readonly property int contentInset: 20
 
     // 控件标准尺寸与状态参数
-    readonly property int controlHeightSm: 28
-    readonly property int controlHeightMd: 36
-    readonly property int controlHeightLg: 44
-    readonly property int iconSm: 16
-    readonly property int iconMd: 18
+    readonly property int controlHeightSm: 24
+    readonly property int controlHeightMd: 32
+    readonly property int controlHeightLg: 40
+    readonly property int iconSm: 14
+    readonly property int iconMd: 16
     readonly property int iconLg: 20
     readonly property int borderWidth: 1
     readonly property int focusRingWidth: 2
     readonly property real disabledOpacity: 0.45
 
-    // 字号与字重
-    readonly property int fontSizeDisplay: 36
-    readonly property int fontSizeTitle: 22
-    readonly property int fontSizeHeading: 17
-    readonly property int fontSizeBody: 14
-    readonly property int fontSizeCaption: 12
-    readonly property int fontSizeLabel: 10
+    // macOS 字号层级与动态字距（返回像素值）
+    readonly property int fontSizeLargeTitle: 26
+    readonly property int fontSizeTitle1: 22
+    readonly property int fontSizeTitle2: 17
+    readonly property int fontSizeTitle3: 15
+    readonly property int fontSizeHeadline: 13
+    readonly property int fontSizeBody: 13
+    readonly property int fontSizeCallout: 12
+    readonly property int fontSizeSubheadline: 11
+    readonly property int fontSizeFootnote: 10
 
-    readonly property int weightRegular: Font.Normal
-    readonly property int weightMedium: Font.Medium
-    readonly property int weightDemiBold: Font.DemiBold
-    readonly property int weightBold: Font.Bold
-    readonly property int weightExtraBold: Font.ExtraBold
+    function tracking(size) {
+        return (-0.0223 + 0.185 * Math.exp(-0.1745 * size)) * size
+    }
 
-    // 文本样式
-    readonly property font display: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeDisplay,
-        weight: weightExtraBold,
-        letterSpacing: -1.26
-    })
-    readonly property font title: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeTitle,
-        weight: weightExtraBold,
-        letterSpacing: -0.66
-    })
-    readonly property font heading: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeHeading,
-        weight: weightBold,
-        letterSpacing: -0.425
-    })
-    readonly property font body: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeBody,
-        weight: weightRegular
-    })
-    readonly property font caption: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeCaption,
-        weight: weightRegular
-    })
-    readonly property font label: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeLabel,
-        weight: weightDemiBold,
-        capitalization: Font.AllUppercase,
-        letterSpacing: 0.8
-    })
+    function _makeFont(size, weight, features) {
+        var spec = {
+            family: fontSans,
+            pixelSize: size,
+            weight: weight,
+            letterSpacing: tracking(size),
+            variableAxes: ({ "opsz": size })
+        }
+        if (features !== undefined)
+            spec.features = features
+        return Qt.font(spec)
+    }
+
+    readonly property font largeTitle: _makeFont(fontSizeLargeTitle, Font.Bold)
+    readonly property font title1: _makeFont(fontSizeTitle1, Font.Bold)
+    readonly property font title2: _makeFont(fontSizeTitle2, Font.DemiBold)
+    readonly property font title3: _makeFont(fontSizeTitle3, Font.DemiBold)
+    readonly property font headline: _makeFont(fontSizeHeadline, Font.DemiBold)
+    readonly property font body: _makeFont(fontSizeBody, Font.Normal)
+    readonly property font callout: _makeFont(fontSizeCallout, Font.Normal)
+    readonly property font subheadline: _makeFont(fontSizeSubheadline, Font.Normal)
+    readonly property font footnote: _makeFont(fontSizeFootnote, Font.Normal)
     readonly property font mono: Qt.font({
         family: fontMono,
-        pixelSize: fontSizeCaption,
-        weight: weightRegular
+        pixelSize: fontSizeCallout,
+        weight: Font.Normal
     })
-    readonly property font numeric: Qt.font({
-        family: fontSans,
-        pixelSize: fontSizeBody,
-        weight: weightDemiBold,
-        features: ({ "tnum": 1 })
-    })
+    readonly property font numeric: _makeFont(fontSizeBody, Font.DemiBold, ({ "tnum": 1 }))
 }
