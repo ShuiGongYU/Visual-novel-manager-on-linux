@@ -26,8 +26,8 @@ logger = logging.getLogger(__name__)
 
 
 def format_playtime(seconds: int) -> str:
-    """将累计秒数格式化为 10h 50m 或 30m；不足 60 秒返回空串。"""
-    if seconds < 60:
+    """将累计秒数格式化为 10h 50m 或 30m；不超过 60 秒返回空串，与旧列表一致。"""
+    if seconds <= 60:
         return ""
     h = seconds // 3600
     m = (seconds % 3600) // 60

@@ -18,7 +18,7 @@ _LVNM_DIR = _REPO_ROOT / "lvnm"
 if str(_LVNM_DIR) not in sys.path:
     sys.path.insert(0, str(_LVNM_DIR))
 
-from PySide6.QtCore import QEventLoop, QMetaObject, QObject, Property, QTimer, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow

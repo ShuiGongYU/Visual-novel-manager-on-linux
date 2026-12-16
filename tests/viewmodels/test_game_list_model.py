@@ -12,7 +12,8 @@ from viewmodels.game_list_model import GameListModel, format_playtime
 def test_format_playtime_thresholds():
     assert format_playtime(0) == ""
     assert format_playtime(59) == ""
-    assert format_playtime(60) == "1m"
+    assert format_playtime(60) == ""
+    assert format_playtime(61) == "1m"
     assert format_playtime(1800) == "30m"
     assert format_playtime(3660) == "1h 1m"
 

@@ -500,6 +500,7 @@ Item {
         objectName: "inspectorDrawer"
         parent: root.overlayParent ? root.overlayParent : root
         sourceItem: root.backdropSource
+        topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
         readonly property var game: LibraryViewModel.selectedGame
         title: game.name || ""
 
