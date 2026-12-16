@@ -25,6 +25,7 @@ ApplicationWindow {
     property int _normalHeight: 800
     property int _activeSlot: 0
     property bool _initialized: false
+    property var _sidebarModel: []
 
     function showToast(text, kind, duration) {
         globalToast.show(text, kind, duration)
@@ -40,10 +41,95 @@ ApplicationWindow {
         }
     }
 
+    function openRunInPrefix() {
+        var activeLoader = _activeSlot === 0 ? slot0 : slot1
+        if (activeLoader.item && typeof activeLoader.item.openRunInPrefix === "function")
+            activeLoader.item.openRunInPrefix()
+    }
+
     function _closeSettingsWindow() {
         if (settingsLoader.item)
             settingsLoader.item.close()
         settingsLoader.active = false
+    }
+
+    function _rebuildSidebarModel() {
+        var base = NavigationModel.navRailItems || []
+        var labels = LibraryViewModel.labels || []
+        var result = []
+        for (var i = 0; i < base.length; i++) {
+            var item = base[i]
+            if (item.section !== undefined) {
+                result.push(item)
+                continue
+            }
+            if (item.pageId === "library") {
+                result.push({
+                    pageId: "library",
+                    labelFilter: "",
+                    text: item.text,
+                    icon: item.icon
+                })
+                for (var j = 0; j < labels.length; j++) {
+                    var lbl = labels[j]
+                    result.push({
+                        pageId: "library",
+                        labelFilter: lbl.name,
+                        text: lbl.name,
+                        icon: "folder"
+                    })
+                }
+                if (labels.length > 0) {
+                    result.push({
+                        pageId: "library",
+                        labelFilter: "__none__",
+                        text: qsTr("Uncategorized"),
+                        icon: "folder"
+                    })
+                }
+            } else {
+                result.push({
+                    pageId: item.pageId,
+                    labelFilter: "",
+                    text: item.text,
+                    icon: item.icon
+                })
+            }
+        }
+        _sidebarModel = result
+        _syncSidebarIndex()
+    }
+
+    function _syncSidebarIndex() {
+        var curPage = NavigationModel.currentPageId
+        var curFilter = LibraryViewModel.labelFilter
+        for (var i = 0; i < _sidebarModel.length; i++) {
+            var item = _sidebarModel[i]
+            if (item.section !== undefined)
+                continue
+            if (curPage === "library") {
+                if (item.pageId === "library" && item.labelFilter === curFilter) {
+                    navRail.currentIndex = i
+                    return
+                }
+            } else if (item.pageId === curPage) {
+                navRail.currentIndex = i
+                return
+            }
+        }
+    }
+
+    function _configureLoadedPage(item) {
+        if (!item)
+            return
+        if ("backdropSource" in item)
+            item.backdropSource = backdropHost
+        if ("dialogBackground" in item)
+            item.dialogBackground = mainCanvas
+        if ("overlayParent" in item)
+            item.overlayParent = mainCanvas
+        if ("topContentInset" in item)
+            item.topContentInset = root._toolbarHeight + Theme.floatInset * 2 + Theme.spaceSm
     }
 
     function _syncPage() {
@@ -125,6 +211,27 @@ ApplicationWindow {
         target: NavigationModel
         function onCurrentPageIdChanged() {
             root._syncPage()
+            root._syncSidebarIndex()
+        }
+        function onNavItemsChanged() {
+            root._rebuildSidebarModel()
+        }
+    }
+
+    Connections {
+        target: LibraryViewModel
+        function onLabelsChanged() {
+            root._rebuildSidebarModel()
+        }
+        function onLabelFilterChanged() {
+            root._syncSidebarIndex()
+        }
+        function onSearchTextChanged() {
+            if (searchField.text !== LibraryViewModel.searchText)
+                searchField.text = LibraryViewModel.searchText
+        }
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
         }
     }
 
@@ -148,10 +255,7 @@ ApplicationWindow {
 
             Item {
                 anchors.fill: parent
-                anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2 + Theme.contentInset
-                anchors.topMargin: root._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
-                anchors.rightMargin: Theme.contentInset
-                anchors.bottomMargin: Theme.contentInset
+                anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2
 
                 CrossFade {
                     id: pageFade
@@ -161,11 +265,13 @@ ApplicationWindow {
                     Loader {
                         id: slot0
                         anchors.fill: parent
+                        onLoaded: root._configureLoadedPage(item)
                     }
 
                     Loader {
                         id: slot1
                         anchors.fill: parent
+                        onLoaded: root._configureLoadedPage(item)
                     }
                 }
             }
@@ -200,12 +306,14 @@ ApplicationWindow {
                     id: navRail
                     objectName: "navRail"
                     Layout.fillWidth: true
-                    model: NavigationModel.navRailItems
-                    currentIndex: Math.max(0, NavigationModel.currentNavRailIndex)
+                    model: root._sidebarModel
                     onActivated: function(idx) {
                         var item = model[idx]
-                        if (item && item.pageId)
-                            NavigationModel.activate(item.pageId)
+                        if (!item || !item.pageId)
+                            return
+                        if (item.pageId === "library")
+                            LibraryViewModel.labelFilter = item.labelFilter !== undefined ? item.labelFilter : ""
+                        NavigationModel.activate(item.pageId)
                     }
                 }
 
@@ -231,11 +339,18 @@ ApplicationWindow {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.spaceLg
                 anchors.rightMargin: Theme.spaceMd
-                spacing: Theme.spaceMd
+                spacing: Theme.spaceSm
 
                 Text {
                     objectName: "pageTitleText"
-                    text: NavigationModel.currentTitle
+                    text: {
+                        if (NavigationModel.currentPageId === "library" && LibraryViewModel.labelFilter !== "") {
+                            return LibraryViewModel.labelFilter === "__none__"
+                                ? qsTr("Uncategorized")
+                                : LibraryViewModel.labelFilter
+                        }
+                        return NavigationModel.currentTitle
+                    }
                     font: Theme.title2
                     color: Theme.label
                     elide: Text.ElideRight
@@ -245,12 +360,63 @@ ApplicationWindow {
                     Layout.fillWidth: true
                 }
 
+                RowLayout {
+                    visible: NavigationModel.currentPageId === "library"
+                    spacing: Theme.spaceSm
+
+                    LButton {
+                        objectName: "runInPrefixButton"
+                        visible: LibraryViewModel.hasPrefixes
+                        variant: "bordered"
+                        iconName: "terminal"
+                        text: qsTr("Run in prefix")
+                        onClicked: root.openRunInPrefix()
+                    }
+
+                    LButton {
+                        id: sortBtn
+                        objectName: "sortButton"
+                        variant: "bordered"
+                        iconName: "sliders-horizontal"
+                        text: qsTr("Sort by")
+                        onClicked: sortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                    }
+                }
+
                 LTextField {
                     id: searchField
                     objectName: "searchField"
-                    Layout.preferredWidth: Theme.space3xl * 7
+                    Layout.preferredWidth: Theme.space3xl * 6
+                    Layout.maximumWidth: Theme.space3xl * 8
                     leadingIcon: "search"
-                    placeholderText: qsTr("Search...")
+                    placeholderText: NavigationModel.currentPageId === "library"
+                        ? qsTr("Search games...")
+                        : qsTr("Search...")
+                    onTextChanged: {
+                        if (NavigationModel.currentPageId === "library" && LibraryViewModel.searchText !== text)
+                            LibraryViewModel.searchText = text
+                    }
+                }
+
+                RowLayout {
+                    visible: NavigationModel.currentPageId === "library"
+                    spacing: Theme.spaceSm
+
+                    LButton {
+                        objectName: "importButton"
+                        variant: "bordered"
+                        iconName: "download"
+                        text: qsTr("Import")
+                        onClicked: LibraryViewModel.openLegacyImport()
+                    }
+
+                    LButton {
+                        objectName: "addGameButton"
+                        variant: "prominent"
+                        iconName: "plus"
+                        text: qsTr("Add Game")
+                        onClicked: LibraryViewModel.openLegacyAddGame()
+                    }
                 }
 
                 LIconButton {
@@ -260,6 +426,37 @@ ApplicationWindow {
                     tooltipText: qsTr("Settings")
                     onClicked: root.openSettings()
                 }
+            }
+        }
+
+        LMenu {
+            id: sortMenu
+            objectName: "sortMenu"
+            sourceItem: backdropHost
+
+            LMenuItem {
+                text: qsTr("Latest Played")
+                checkable: true
+                checked: LibraryViewModel.sortKey === "latest"
+                onTriggered: LibraryViewModel.sortKey = "latest"
+            }
+            LMenuItem {
+                text: qsTr("Total Playtime")
+                checkable: true
+                checked: LibraryViewModel.sortKey === "playtime"
+                onTriggered: LibraryViewModel.sortKey = "playtime"
+            }
+            LMenuItem {
+                text: qsTr("Prefix")
+                checkable: true
+                checked: LibraryViewModel.sortKey === "prefix"
+                onTriggered: LibraryViewModel.sortKey = "prefix"
+            }
+            LMenuItem {
+                text: qsTr("Name")
+                checkable: true
+                checked: LibraryViewModel.sortKey === "name"
+                onTriggered: LibraryViewModel.sortKey = "name"
             }
         }
 
@@ -379,6 +576,7 @@ ApplicationWindow {
             if (geom.maximized)
                 root.visibility = Window.Maximized
         }
+        _rebuildSidebarModel()
         _syncPage()
     }
 }
