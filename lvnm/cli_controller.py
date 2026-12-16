@@ -7,13 +7,13 @@ from core import config
 from datetime import datetime
 from pathlib import Path
 from PySide6.QtCore import QObject, QCoreApplication, QTimer, QEventLoop
-from launchers.launcher_factory import create_launcher
-from game_manager import GameManager
-from prefix_manager import PrefixManager
+from core.launchers.launcher_factory import create_launcher
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from timetracker.tracking_controller import TrackingController
-from savedata_manager import SavedataManager
-from timetracker.log_manager import LogManager
+from core.savedata_manager import SavedataManager
+from core.timetracker.log_manager import LogManager
 from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
 
@@ -79,7 +79,7 @@ class CliController(QObject):
             logger.error(f"Executable '{game_path}' not found.")
             return
 
-        from launchers.launcher_wine_game import LauncherWineGame
+        from core.launchers.launcher_wine_game import LauncherWineGame
         runner = LauncherWineGame(Path(game_path).stem, is_steam=is_steam)
 
         app = QCoreApplication.instance() or QCoreApplication(sys.argv)

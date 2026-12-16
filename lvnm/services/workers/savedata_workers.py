@@ -18,7 +18,7 @@ class GdriveSyncWorker(QThread):
         self.conflict_resolution = conflict_resolution
 
     def run(self):
-        from savedata_manager import SavedataManager
+        from core.savedata_manager import SavedataManager
 
         game_name = self.game_data.get("name", "")
         try:

@@ -12,8 +12,8 @@ from pathlib import Path
 from core.events import Event
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
-from system_utils import SystemUtils
-from launchers.launcher_base_game import LauncherBaseGame
+from core.system_utils import SystemUtils
+from core.launchers.launcher_base_game import LauncherBaseGame
 
 logger = logging.getLogger(__name__)
 

@@ -2,11 +2,11 @@ import json
 import pytest
 from core import config
 from core.execution_manager import ExecutionManager
-from game_manager import GameManager
+from core.game_manager import GameManager
 from core.model.game_card import GameCard
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 
 
 def _write_prefixes(data: dict):

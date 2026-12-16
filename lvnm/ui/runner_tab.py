@@ -9,7 +9,7 @@ from PySide6.QtCore import Qt, QSize
 from core.runner_manager_kron4ek import RunnerManagerKron4ek
 from core.runner_manager_protonge import RunnerManagerProtonGE
 from core.runner_manager import RunnerManagerInterface
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 from ui.console_dialog import ConsoleDialog
 
 logger = logging.getLogger(__name__)

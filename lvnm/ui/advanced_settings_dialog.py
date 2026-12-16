@@ -7,9 +7,9 @@ from PySide6.QtWidgets import (
     QComboBox, QMessageBox
 )
 from PySide6.QtCore import Qt, QSettings
-from system_utils import SystemUtils
-from prefix_manager import PrefixManager
-from regedit_management import RegeditManager
+from core.system_utils import SystemUtils
+from core.prefix_manager import PrefixManager
+from core.regedit_management import RegeditManager
 from core.settings_manager import SettingsManager
 from ui.console_dialog import ConsoleDialog
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile

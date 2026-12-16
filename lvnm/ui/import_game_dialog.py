@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Signal, QSettings, Qt
 from ui.console_dialog import ConsoleDialog
-from game_manager import GameManager
-from prefix_manager import PrefixManager
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
 from core.runner_manager import RunnerManagerInterface
 from core.runner_manager_protonge import RunnerManagerProtonGE
 from core.runner_manager_kron4ek import RunnerManagerKron4ek
 from core.settings_manager import SettingsManager
 from core.model.game_card import GameCard
-from vndb_manager import VndbManager
+from core.vndb_manager import VndbManager
 from ui.vndb_autocomplete import VndbAutocompleteLineEdit
 
 logger = logging.getLogger(__name__)

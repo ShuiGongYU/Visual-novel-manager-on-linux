@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
 from core.pc98_manager import Pc98Manager
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from ui.settings_page import SettingsPage
 
 class EmulationTab(SettingsPage):

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QSplitter, QTabWidget, QVBoxLayout, QWidget
 )
 
-from savedata_manager import SavedataManager
+from core.savedata_manager import SavedataManager
 
 
 class SavedataConfigDialog(QDialog):

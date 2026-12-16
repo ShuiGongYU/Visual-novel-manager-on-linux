@@ -8,7 +8,7 @@ from PySide6.QtCharts import (
 )
 from PySide6.QtGui import QIcon, QColor, QPainter, QFont, QCursor
 from PySide6.QtCore import Qt
-from timetracker.log_manager import LogManager
+from core.timetracker.log_manager import LogManager
 from ui.bounded_combo_box import BoundedComboBox
 from ui.tracking_entries_tab import TrackingEntriesTab
 

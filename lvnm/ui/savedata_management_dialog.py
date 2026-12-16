@@ -9,9 +9,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QSettings, Qt
 from core.settings_manager import SettingsManager
-from game_manager import GameManager
-from prefix_manager import PrefixManager
-from savedata_manager import SavedataManager
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
+from core.savedata_manager import SavedataManager
 from pregame_sync_pipeline import ManualSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_config_dialog import SavedataConfigDialog
 from ui.savedata_conflict_prompt import prompt_savedata_conflict

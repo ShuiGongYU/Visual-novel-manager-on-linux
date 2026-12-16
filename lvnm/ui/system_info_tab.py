@@ -3,7 +3,7 @@ from core import config
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QFormLayout, QFrame, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)

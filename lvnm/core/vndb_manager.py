@@ -5,7 +5,7 @@ import logging
 import concurrent.futures
 logger = logging.getLogger(__name__)
 from pathlib import Path
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from core.settings_manager import SettingsManager
 
 class VndbManager:

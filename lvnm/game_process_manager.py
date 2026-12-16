@@ -3,13 +3,13 @@ from core import config
 from typing import Callable
 from datetime import datetime
 from PySide6.QtCore import QObject, Signal, QTimer
-from game_manager import GameManager
+from core.game_manager import GameManager
 from timetracker.tracking_controller import TrackingController
-from savedata_manager import SavedataManager
+from core.savedata_manager import SavedataManager
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
-from launchers.launcher_factory import create_launcher
-from launchers.launcher_base_game import LauncherBaseGame
+from core.launchers.launcher_factory import create_launcher
+from core.launchers.launcher_base_game import LauncherBaseGame
 
 logger = logging.getLogger(__name__)
 

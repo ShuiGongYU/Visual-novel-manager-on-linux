@@ -7,8 +7,8 @@ from core import config
 from core.gdrive_manager import GdriveManager
 from core.model.game_card import GameCard
 from core.settings_manager import SettingsManager
-import timetracker.log_manager as log_manager_mod
-from timetracker.log_manager import LogManager
+from core.timetracker import log_manager as log_manager_mod
+from core.timetracker.log_manager import LogManager
 
 
 def test_format_duration_and_duration_to_seconds(qapp):

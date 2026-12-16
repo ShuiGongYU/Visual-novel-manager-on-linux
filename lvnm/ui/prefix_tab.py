@@ -9,13 +9,12 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QProcess, QSettings
 from datetime import datetime
-from prefix_manager import PrefixManager
-from game_manager import GameManager
+from core.prefix_manager import PrefixManager
+from core.game_manager import GameManager
 from ui.console_dialog import ConsoleDialog
 from core.settings_manager import SettingsManager
 from core.runner_manager import RunnerManagerInterface
-from launchers.launcher_wine_game import LauncherWineGame
-from system_utils import SystemUtils
+from core.launchers.launcher_wine_game import LauncherWineGame
 from services.desktop_service import DesktopService
 
 logger = logging.getLogger(__name__)

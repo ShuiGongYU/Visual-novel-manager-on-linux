@@ -20,12 +20,12 @@ import urllib.request
 from PySide6.QtCore import QCoreApplication
 
 from core import config
-from game_manager import GameManager
-from launchers.launcher_base_game import LauncherBaseGame
-from prefix_manager import PrefixManager
-from savedata_manager import SavedataManager
+from core.game_manager import GameManager
+from core.launchers.launcher_base_game import LauncherBaseGame
+from core.prefix_manager import PrefixManager
+from core.savedata_manager import SavedataManager
 from core.settings_manager import SettingsManager
-from timetracker.log_manager import LogManager
+from core.timetracker.log_manager import LogManager
 
 
 def pytest_sessionfinish(session, exitstatus):

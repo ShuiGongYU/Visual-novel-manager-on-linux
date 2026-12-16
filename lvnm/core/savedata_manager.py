@@ -9,10 +9,10 @@ import tempfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.gdrive_manager import GdriveManager
-from game_manager import GameManager
+from core.game_manager import GameManager
 
 logger = logging.getLogger(__name__)
 

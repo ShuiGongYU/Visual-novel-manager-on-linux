@@ -4,7 +4,7 @@ from core import config
 import json
 import logging
 from datetime import datetime
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 from core.runner_manager import RunnerManagerInterface
 from pathlib import Path
 from dataclasses import asdict
@@ -115,7 +115,7 @@ class GameManager:
 
         # Reset GDrive sync manifest if savedata changed
         if asdict(current_card.savedata) != old_savedata:
-            from savedata_manager import SavedataManager
+            from core.savedata_manager import SavedataManager
             SavedataManager.reset_sync_manifest(new_name)
 
         # Save under the (potentially new) key

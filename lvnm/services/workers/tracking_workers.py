@@ -15,7 +15,7 @@ class TrackingSyncWorker(QThread):
         self.game_or_path = game_or_path
 
     def run(self):
-        from timetracker.log_manager import LogManager
+        from core.timetracker.log_manager import LogManager
 
         try:
             manager = LogManager()

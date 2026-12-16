@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 )
 from core.gdrive_manager import GdriveManager
 from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from timetracker.system_utils import SystemUtils as TimeTrackerSystemUtils
 from ui.settings_page import SettingsPage
 

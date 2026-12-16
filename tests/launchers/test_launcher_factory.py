@@ -4,14 +4,14 @@ import stat
 
 import pytest
 from core import config
-from game_manager import GameManager
-from launchers.launcher_emulator_game import LauncherEmulatorGame
-from launchers.launcher_factory import create_launcher
-from launchers.launcher_native_game import LauncherNativeGame
-from launchers.launcher_wine_game import LauncherWineGame
+from core.game_manager import GameManager
+from core.launchers.launcher_emulator_game import LauncherEmulatorGame
+from core.launchers.launcher_factory import create_launcher
+from core.launchers.launcher_native_game import LauncherNativeGame
+from core.launchers.launcher_wine_game import LauncherWineGame
 from core.model.game_card import GameCard, GameScope
 from core.settings_manager import SettingsManager
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 
 
 def _write_prefixes(data: dict):

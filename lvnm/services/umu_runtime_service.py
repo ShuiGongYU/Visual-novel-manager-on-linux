@@ -1,6 +1,6 @@
 from PySide6.QtCore import QObject, Signal
 
-from launchers.launcher_wine_game import umu_runtime_events
+from core.launchers.launcher_wine_game import umu_runtime_events
 
 
 class UmuRuntimeService(QObject):

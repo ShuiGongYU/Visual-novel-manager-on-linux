@@ -5,8 +5,8 @@ from pathlib import Path
 
 from core import config
 from core.execution_manager import ExecutionManager
-from launchers.launcher_base_game import LauncherBaseGame
-from system_utils import SystemUtils
+from core.launchers.launcher_base_game import LauncherBaseGame
+from core.system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
 

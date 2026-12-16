@@ -1,9 +1,9 @@
 import logging
 from core import config
 from core.model.game_card import GameCard
-from game_manager import GameManager
-from prefix_manager import PrefixManager
-from launchers.launcher_base_game import LauncherBaseGame
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
+from core.launchers.launcher_base_game import LauncherBaseGame
 
 logger = logging.getLogger(__name__)
 
@@ -21,17 +21,17 @@ def create_launcher(name: str, card_override: GameCard = None, is_steam: bool = 
     runner_type = prefix_info.get("type", "wine")
 
     if runner_type == config.NATIVE:
-        from launchers.launcher_native_game import LauncherNativeGame
+        from core.launchers.launcher_native_game import LauncherNativeGame
         logger.debug(f"create_launcher: '{name}' -> LauncherNativeGame")
         return LauncherNativeGame(name, card_override)
 
     if runner_type.startswith("emulation-"):
-        from launchers.launcher_emulator_game import LauncherEmulatorGame
+        from core.launchers.launcher_emulator_game import LauncherEmulatorGame
         logger.debug(f"create_launcher: '{name}' -> LauncherEmulatorGame ({runner_type})")
         return LauncherEmulatorGame(name, card_override)
 
     if runner_type in ("wine", "proton"):
-        from launchers.launcher_wine_game import LauncherWineGame
+        from core.launchers.launcher_wine_game import LauncherWineGame
         logger.debug(f"create_launcher: '{name}' -> LauncherWineGame ({runner_type})")
         return LauncherWineGame(name, card_override, is_steam=is_steam)
 

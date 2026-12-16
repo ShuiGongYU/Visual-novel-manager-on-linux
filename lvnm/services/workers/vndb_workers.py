@@ -1,6 +1,6 @@
 from PySide6.QtCore import QThread, Signal
 
-from vndb_manager import VndbManager
+from core.vndb_manager import VndbManager
 
 
 class VndbWorker(QThread):

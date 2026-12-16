@@ -7,7 +7,6 @@ from PySide6.QtWidgets import (
 from core.gdrive_manager import GdriveManager
 from services.workers.gdrive_workers import GdriveDeviceFlowWorker
 from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
-from system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from ui.savedata_management_dialog import SavedataManagementDialog
 from ui.settings_page import SettingsPage

@@ -7,7 +7,7 @@ import time
 from core import config
 import logging
 from pathlib import Path
-from system_utils import SystemUtils as MainSystemUtils
+from core.system_utils import SystemUtils as MainSystemUtils
 
 logger = logging.getLogger(__name__)
 

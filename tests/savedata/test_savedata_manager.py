@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 from core import config
 from core.gdrive_manager import GdriveManager
-from savedata_manager import SavedataManager, SyncSafetyError
+from core.savedata_manager import SavedataManager, SyncSafetyError
 from core.settings_manager import SettingsManager
 
 

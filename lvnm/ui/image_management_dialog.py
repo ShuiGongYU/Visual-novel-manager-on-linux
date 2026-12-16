@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QTabWidget, QVBoxLayout, QWidget
 )
 from core.steamgrid_manager import SteamGridDbManager
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from ui.sgdb_autocomplete import SgdbAutocompleteLineEdit
 from ui.vndb_autocomplete import VndbAutocompleteLineEdit
 from services.workers.vndb_workers import VndbReleaseImagesWorker

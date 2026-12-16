@@ -11,17 +11,17 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QPixmap, QIcon
 from PySide6.QtCore import Qt, QTimer, QSize, QEvent
 from ui.timetracker_dialog import TimetrackerDialog
-from game_manager import GameManager
-from prefix_manager import PrefixManager
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
 from core.model.game_card import GameCard, GameScope, SavedataConfig
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
-from vndb_manager import VndbManager
+from core.vndb_manager import VndbManager
 from core.steamgrid_manager import SteamGridDbManager
 from services.workers.vndb_workers import VndbWorker
 from services.workers.steamgrid_workers import SteamGridDbCoverWorker
 from core.settings_manager import SettingsManager
-from savedata_manager import SavedataManager
+from core.savedata_manager import SavedataManager
 from game_process_manager import GameProcessManager
 from ui.env_var_manager_dialog import EnvVarManagerDialog
 from ui.advanced_settings_dialog import AdvancedSettingsDialog

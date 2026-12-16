@@ -7,7 +7,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication
 
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
 

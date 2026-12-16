@@ -1,6 +1,6 @@
 import logging
 
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
 

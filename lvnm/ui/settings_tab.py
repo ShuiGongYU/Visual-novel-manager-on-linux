@@ -11,12 +11,12 @@ from PySide6.QtWidgets import (
 from ui.env_var_manager_dialog import EnvVarManagerDialog
 from ui.settings_page import SettingsPage
 from PySide6.QtCore import Qt
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from core.execution_manager import ExecutionManager
-from game_manager import GameManager
+from core.game_manager import GameManager
 from core.logging_manager import setup_logging
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 from game_process_manager import GameProcessManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi

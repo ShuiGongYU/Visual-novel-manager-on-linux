@@ -5,7 +5,7 @@ import shutil
 import uuid
 from pathlib import Path
 from core.execution_manager import ExecutionManager
-from prefix_manager import PrefixManager
+from core.prefix_manager import PrefixManager
 
 logger = logging.getLogger(__name__)
 

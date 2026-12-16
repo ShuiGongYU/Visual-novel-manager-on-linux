@@ -1,7 +1,7 @@
 import json
 import pytest
 from core import config
-from game_manager import GameManager
+from core.game_manager import GameManager
 
 
 def test_add_get_and_list_games_with_cjk_names():

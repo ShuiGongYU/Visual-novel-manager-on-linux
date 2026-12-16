@@ -8,8 +8,8 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QSettings, QByteArray, Signal, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut, QAction, QActionGroup
-from game_manager import GameManager
-from prefix_manager import PrefixManager
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
 from ui.game_list_item import GameListItem
 from ui.game_sidebar import GameSidebar
 from ui.advanced_settings_dialog import AdvancedSettingsDialog
@@ -17,7 +17,7 @@ from ui.image_management_dialog import ImageManagementDialog
 from ui.import_game_dialog import ImportGameDialog
 from core.model.game_card import GameCard
 from core.settings_manager import SettingsManager
-from timetracker.log_manager import LogManager
+from core.timetracker.log_manager import LogManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 
@@ -694,7 +694,7 @@ class RunInPrefixDialog(QDialog):
 
         try:
             # Instantiate LauncherWineGame with dummy card
-            from launchers.launcher_wine_game import LauncherWineGame
+            from core.launchers.launcher_wine_game import LauncherWineGame
             runner = LauncherWineGame("Temp_Installer")
             runner.run_in_prefix(exe_path, prefix_name)
         except Exception as e:

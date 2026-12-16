@@ -8,13 +8,13 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QImageReader, QPixmap
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
 from pathlib import Path
-from game_manager import GameManager
-from system_utils import SystemUtils
+from core.game_manager import GameManager
+from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from game_process_manager import GameProcessManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
-from prefix_manager import PrefixManager
-from timetracker.log_manager import LogManager
+from core.prefix_manager import PrefixManager
+from core.timetracker.log_manager import LogManager
 from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -325,7 +325,7 @@ class GameListItem(QWidget):
             self.add_to_steam()
 
     def open_texthooker(self, texthooker_path):
-        from launchers.launcher_wine_game import LauncherWineGame
+        from core.launchers.launcher_wine_game import LauncherWineGame
         runner = LauncherWineGame("texthook")
         if texthooker_path:
             try:
@@ -375,7 +375,7 @@ class GameListItem(QWidget):
             QMessageBox.critical(self, self.tr("Error"), self.tr(str(e)))
 
     def run_in_prefix(self, command: str):
-        from launchers.launcher_wine_game import LauncherWineGame
+        from core.launchers.launcher_wine_game import LauncherWineGame
         runner = LauncherWineGame("UtilityMode")
         try:
             runner.run_in_prefix(command, self.game_card.prefix)
@@ -383,7 +383,7 @@ class GameListItem(QWidget):
             QMessageBox.critical(self, self.tr("Error"), self.tr(str(e)))
 
     def run_bash(self):
-        from launchers.launcher_wine_game import LauncherWineGame
+        from core.launchers.launcher_wine_game import LauncherWineGame
         runner = LauncherWineGame("UtilityMode")
         try:
             runner.open_terminal(self.game_card.prefix)

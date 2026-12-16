@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from core.model.prefix import Prefix
 from core.execution_manager import ExecutionManager
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from core.settings_manager import SettingsManager
 from core.emulation_manager import EmulationManager
 
@@ -312,7 +312,7 @@ class PrefixManager:
             logger.error(f"A prefix named '{new_name}' already exists in the json_file.")
             return False
 
-        from game_manager import GameManager
+        from core.game_manager import GameManager
         old_name = self.name
 
         try:

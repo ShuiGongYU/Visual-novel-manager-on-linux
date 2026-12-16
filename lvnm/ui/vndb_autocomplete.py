@@ -5,7 +5,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer, QSize, QEvent, Signal
 from PySide6.QtGui import QPixmap
-from system_utils import SystemUtils
+from core.system_utils import SystemUtils
 from services.workers.vndb_workers import VndbSearchWorker
 
 logger = logging.getLogger(__name__)

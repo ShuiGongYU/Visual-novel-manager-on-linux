@@ -2,6 +2,7 @@ from core import config
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from ui.platform_ui import PlatformUi
 

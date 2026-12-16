@@ -5,7 +5,7 @@ import threading
 import logging
 from PySide6.QtCore import QThread, Signal
 from timetracker.system_utils import SystemUtils
-from timetracker.log_manager import LogManager
+from core.timetracker.log_manager import LogManager
 
 logger = logging.getLogger(__name__)
 
