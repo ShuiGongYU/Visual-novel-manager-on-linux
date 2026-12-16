@@ -16,13 +16,13 @@ from core import config
 
 SECTIONS = (
     "tokens",
+    "materials",
     "icons",
     "buttons",
     "inputs",
     "controls",
     "feedback",
     "containers",
-    "navigation",
     "motion",
 )
 
@@ -42,7 +42,8 @@ def _wait_ms(ms: int) -> None:
 
 def _capture_screenshots(window: QQuickWindow, theme_ctrl, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    prev_reduce = theme_ctrl.reduceMotion
+    prev_reduce_motion = theme_ctrl.reduceMotion
+    prev_reduce_trans = theme_ctrl.reduceTransparency
     theme_ctrl.set_reduce_motion(True)
     _wait_ms(120)
 
@@ -53,19 +54,19 @@ def _capture_screenshots(window: QQuickWindow, theme_ctrl, out_dir: Path) -> Non
             theme_ctrl.set_mode(mode)
             for idx, section in enumerate(SECTIONS):
                 window.setProperty("currentSection", idx)
-                _wait_ms(150)
+                _wait_ms(140)
                 window.grabWindow().save(str(out_dir / f"{mode}-{section}.png"))
 
-        # 2. 按钮分区 × 5 种强调色（dark）
+        # 2. 按钮分区 × 8 种系统强调色（dark）
         buttons_idx = SECTIONS.index("buttons")
         theme_ctrl.set_mode("dark")
         window.setProperty("currentSection", buttons_idx)
         for accent in config.THEME_ACCENTS.keys():
             theme_ctrl.set_accent(accent)
-            _wait_ms(100)
+            _wait_ms(90)
             window.grabWindow().save(str(out_dir / f"dark-buttons-{accent}.png"))
 
-        # 3. 抽屉与对话框打开状态（dark + blue）
+        # 3. 检查器与警告框打开状态（dark + blue）
         theme_ctrl.set_accent("blue")
         window.setProperty("currentSection", SECTIONS.index("containers"))
         _wait_ms(100)
@@ -81,8 +82,15 @@ def _capture_screenshots(window: QQuickWindow, theme_ctrl, out_dir: Path) -> Non
         window.grabWindow().save(str(out_dir / "dark-dialog.png"))
         QMetaObject.invokeMethod(window, "closeOverlays", Qt.ConnectionType.DirectConnection)
         _wait_ms(80)
+
+        # 4. reduceTransparency 开启的材质分区
+        theme_ctrl.set_reduce_transparency(True)
+        window.setProperty("currentSection", SECTIONS.index("materials"))
+        _wait_ms(120)
+        window.grabWindow().save(str(out_dir / "dark-materials-reduce-transparency.png"))
     finally:
-        theme_ctrl.set_reduce_motion(prev_reduce)
+        theme_ctrl.set_reduce_motion(prev_reduce_motion)
+        theme_ctrl.set_reduce_transparency(prev_reduce_trans)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,11 +113,16 @@ def main(argv: list[str] | None = None) -> int:
         help="开启减少动效",
     )
     parser.add_argument(
+        "--reduce-transparency",
+        action="store_true",
+        help="开启减少透明度",
+    )
+    parser.add_argument(
         "--screenshot",
         type=Path,
         default=None,
         metavar="DIR",
-        help="生成各分区、强调色与弹层截图到指定目录后退出",
+        help="生成各分区、强调色、弹层与减少透明度截图到指定目录后退出",
     )
     args = parser.parse_args(argv)
 
@@ -118,6 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     theme_ctrl.set_mode(args.theme)
     theme_ctrl.set_accent(args.accent)
     theme_ctrl.set_reduce_motion(args.reduce_motion)
+    theme_ctrl.set_reduce_transparency(args.reduce_transparency)
 
     engine.rootContext().setContextProperty("galleryIconNames", _collect_icon_names())
     gallery_qml = _REPO_ROOT / "tools" / "gallery" / "Gallery.qml"

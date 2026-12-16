@@ -9,7 +9,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 _COMPONENT_SNIPPETS = [
     ("LIcon", 'LIcon { name: "play" }'),
-    ("LButton", 'LButton { text: "确定"; variant: "primary" }'),
+    ("LGlass", 'LGlass { width: 120; height: 80; level: "regular" }'),
+    ("LButton", 'LButton { text: "确定"; variant: "prominent" }'),
     ("LIconButton", 'LIconButton { iconName: "search"; tooltipText: "搜索" }'),
     ("LTextField", 'LTextField { leadingIcon: "search"; placeholderText: "搜索" }'),
     ("LSwitch", 'LSwitch { text: "开关"; checked: true }'),
@@ -18,9 +19,12 @@ _COMPONENT_SNIPPETS = [
     ("LProgressBar", "LProgressBar { value: 0.5 }"),
     ("LCard", 'LCard { Text { text: "卡片" } }'),
     ("LPanel", 'LPanel { Text { text: "面板" } }'),
-    ("LDrawer", 'LDrawer { title: "抽屉" }'),
-    ("LDialog", 'LDialog { title: "对话框" }'),
-    ("LNavRail", 'LNavRail { model: [{ text: "游戏", icon: "play" }, { text: "设置", icon: "settings" }] }'),
+    ("LDrawer", 'LDrawer { title: "检查器" }'),
+    ("LDialog", 'LDialog { title: "警告框" }'),
+    (
+        "LNavRail",
+        'LNavRail { model: [{ section: "基础" }, { text: "游戏", icon: "play" }, { text: "设置", icon: "settings" }] }',
+    ),
     ("LBadge", 'LBadge { text: "99"; variant: "accent"; numeric: true }'),
     ("LToolTip", 'LToolTip { text: "提示" }'),
     ("LScrollBar", "LScrollBar {}"),

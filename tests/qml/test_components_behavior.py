@@ -1,16 +1,18 @@
+import math
+import time
+
 import pytest
-from PySide6.QtCore import QObject, Qt
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 
 
-def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
-    # 轮询等待异步状态，避免固定等待时长导致的偶发失败
-    elapsed = 0
-    while elapsed < timeout_ms:
+def _wait_until(predicate, timeout_ms: int = 1000) -> bool:
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    while time.monotonic() < deadline:
         if predicate():
             return True
-        QTest.qWait(10)
-        elapsed += 10
+        QTest.qWait(15)
     return predicate()
 
 
@@ -37,46 +39,53 @@ LSegmented {
     assert x2 > x0
 
 
-def test_lnavrail_lead_trail_and_targets(qapp, qml_create):
-    rail = qml_create(
+def test_lnavrail_selection_and_keyboard_skips_sections(qapp, qml_create):
+    win = qml_create(
         """
 import QtQuick
 import components 1.0
 
-LNavRail {
-    width: 220
-    model: [
-        { text: "Item 0", icon: "play" },
-        { text: "Item 1", icon: "settings" },
-        { text: "Item 2", icon: "clock" }
-    ]
-    currentIndex: 0
+Window {
+    width: 300
+    height: 360
+    visible: true
+
+    LNavRail {
+        objectName: "rail"
+        focus: true
+        model: [
+            { section: "Group 1" },
+            { text: "Item A", icon: "play" },
+            { section: "Group 2" },
+            { text: "Item B", icon: "settings" },
+            { text: "Item C", icon: "clock" }
+        ]
+    }
 }
 """
     )
+    assert QTest.qWaitForWindowExposed(win)
+    win.requestActivate()
+    assert QTest.qWaitForWindowActive(win)
+    rail = win.findChild(QObject, "rail")
+    assert rail is not None
+    rail.forceActiveFocus()
     qapp.processEvents()
-    top_spring = rail.findChild(QObject, "pillTopSpring")
-    bottom_spring = rail.findChild(QObject, "pillBottomSpring")
-    assert top_spring is not None
-    assert bottom_spring is not None
-    top0 = top_spring.property("target")
-    bot0 = bottom_spring.property("target")
 
-    # 向下移动：下沿用 lead (stiffness 620)，上沿用 trail (stiffness 190)
-    rail.setProperty("currentIndex", 2)
-    qapp.processEvents()
-    assert bottom_spring.property("stiffness") == 620
-    assert top_spring.property("stiffness") == 190
-    assert top_spring.property("target") > top0
-    assert bottom_spring.property("target") > bot0
+    # 初始选中应自动跳过分组标题 0，停在 1
+    assert _wait_until(lambda: rail.property("currentIndex") == 1)
+    spring = rail.findChild(QObject, "pillSpring")
+    assert spring is not None
+    y1 = spring.property("target")
 
-    # 向上移动：上沿用 lead (620)，下沿用 trail (190)
-    rail.setProperty("currentIndex", 0)
-    qapp.processEvents()
-    assert top_spring.property("stiffness") == 620
-    assert bottom_spring.property("stiffness") == 190
-    assert top_spring.property("target") == pytest.approx(top0)
-    assert bottom_spring.property("target") == pytest.approx(bot0)
+    # 向下按应跳过索引 2（Group 2）直达索引 3
+    QTest.keyClick(win, Qt.Key.Key_Down)
+    assert _wait_until(lambda: rail.property("currentIndex") == 3)
+    assert spring.property("target") > y1
+
+    # 向上按应跳过索引 2 回到索引 1
+    QTest.keyClick(win, Qt.Key.Key_Up)
+    assert _wait_until(lambda: rail.property("currentIndex") == 1)
 
 
 def test_lswitch_thumb_target(qapp, qml_create):
@@ -132,47 +141,8 @@ CrossFade {
     fade.setProperty("currentIndex", 0)
     layer0 = fade.findChild(QObject, "layer0")
     layer1 = fade.findChild(QObject, "layer1")
-    assert _wait_until(lambda: layer0.property("opacity") == pytest.approx(1.0) and layer1.property("opacity") == pytest.approx(0.0))
-
-
-def test_lnavrail_keyboard_navigation(qapp, qml_create):
-    win = qml_create(
-        """
-import QtQuick
-import components 1.0
-
-Window {
-    width: 300
-    height: 300
-    visible: true
-
-    LNavRail {
-        objectName: "rail"
-        focus: true
-        model: [
-            { text: "A", icon: "play" },
-            { text: "B", icon: "settings" },
-            { text: "C", icon: "clock" }
-        ]
-    }
-}
-"""
-    )
-    win.requestActivate()
-    assert QTest.qWaitForWindowActive(win)
-    rail = win.findChild(QObject, "rail")
-    assert rail is not None
-    rail.forceActiveFocus()
-    qapp.processEvents()
-    assert rail.property("currentIndex") == 0
-
-    QTest.keyClick(win, Qt.Key.Key_Down)
-    qapp.processEvents()
-    assert rail.property("currentIndex") == 1
-
-    QTest.keyClick(win, Qt.Key.Key_Up)
-    qapp.processEvents()
-    assert rail.property("currentIndex") == 0
+    assert _wait_until(lambda: abs(layer0.property("opacity") - 1.0) < 1e-3)
+    assert layer1.property("opacity") == pytest.approx(0.0)
 
 
 def test_ldrawer_escape_closes(qapp, qml_create):
@@ -189,13 +159,13 @@ ApplicationWindow {
 
     LDrawer {
         objectName: "drawer"
-        title: "测试抽屉"
+        title: "测试检查器"
     }
 }
 """
     )
+    assert QTest.qWaitForWindowExposed(win)
     win.requestActivate()
-    # Esc 需要弹层持有活动焦点，必须等窗口真正激活
     assert QTest.qWaitForWindowActive(win)
     drawer = win.findChild(QObject, "drawer")
     assert drawer is not None
@@ -204,3 +174,101 @@ ApplicationWindow {
 
     QTest.keyClick(win, Qt.Key.Key_Escape)
     assert _wait_until(lambda: drawer.property("opened") is False)
+
+
+def test_ldrawer_drag_close_and_rebound(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 800
+    height: 500
+    visible: true
+
+    LDrawer {
+        objectName: "drawer"
+        title: "拖动关闭测试"
+    }
+}
+"""
+    )
+    drawer = win.findChild(QObject, "drawer")
+    assert drawer is not None
+    slide = drawer.findChild(QObject, "slideSpring")
+    assert slide is not None
+
+    # 1. 小幅拖动且无速度 -> 回弹保留打开
+    drawer.open()
+    assert _wait_until(lambda: drawer.property("opened") is True)
+    QMetaObject.invokeMethod(drawer, "beginDrag", Qt.ConnectionType.DirectConnection)
+    QMetaObject.invokeMethod(drawer, "updateDrag", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 40.0))
+    QMetaObject.invokeMethod(drawer, "endDrag", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 0.0))
+    qapp.processEvents()
+    assert drawer.property("opened") is True
+    assert slide.property("target") == pytest.approx(0.0)
+
+    # 2. 速度足够甩出 -> 关闭
+    QMetaObject.invokeMethod(drawer, "beginDrag", Qt.ConnectionType.DirectConnection)
+    QMetaObject.invokeMethod(drawer, "updateDrag", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 60.0))
+    QMetaObject.invokeMethod(drawer, "endDrag", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 800.0))
+    assert _wait_until(lambda: drawer.property("opened") is False)
+
+
+def test_lglass_reduce_transparency_disables_blur(qapp, qml_create, qml_theme_controller):
+    root = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+Item {
+    width: 200
+    height: 200
+    Rectangle { id: bg; anchors.fill: parent }
+    LGlass {
+        objectName: "glass"
+        anchors.fill: parent
+        sourceItem: bg
+    }
+}
+"""
+    )
+    glass = root.findChild(QObject, "glass")
+    loader = glass.findChild(QObject, "glassBlurLoader")
+    assert loader is not None
+
+    qapp.processEvents()
+    assert loader.property("active") is True
+    assert loader.property("item") is not None
+
+    qml_theme_controller.set_reduce_transparency(True)
+    assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
+
+
+def test_theme_tracking_and_accent_color(qapp, qml_create, qml_theme_controller):
+    probe = qml_create(
+        """
+import QtQuick
+import theme 1.0
+
+QtObject {
+    readonly property real t13: Theme.tracking(13)
+    readonly property real t26: Theme.tracking(26)
+    readonly property color accentColor: Theme.accent
+}
+"""
+    )
+    expected13 = (-0.0223 + 0.185 * math.exp(-0.1745 * 13.0)) * 13.0
+    expected26 = (-0.0223 + 0.185 * math.exp(-0.1745 * 26.0)) * 26.0
+    assert probe.property("t13") == pytest.approx(expected13, rel=1e-4)
+    assert probe.property("t26") == pytest.approx(expected26, rel=1e-4)
+
+    qml_theme_controller.set_mode("light")
+    qapp.processEvents()
+    assert probe.property("accentColor") == QColor("#007AFF")
+
+    qml_theme_controller.set_mode("dark")
+    qapp.processEvents()
+    assert probe.property("accentColor") == QColor("#0A84FF")
