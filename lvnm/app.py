@@ -24,15 +24,14 @@ def create_qml_engine(
     app: QCoreApplication,
     settings: Optional[SettingsManager] = None,
     persist_theme: bool = True,
-) -> QQmlApplicationEngine:
-    """创建并配置 QML 引擎，注册主题控制器与图标提供器。"""
+) -> tuple[QQmlApplicationEngine, ThemeController]:
+    """创建并配置 QML 引擎，返回 (engine, theme_controller)。"""
     QQuickStyle.setStyle("Basic")
 
     # 须在构造 QQmlApplicationEngine 之前注册单例类型，避免影响内置 QML 模块元类型
     theme_controller = ThemeController(
         settings=settings,
         persist=persist_theme,
-        parent=app,
     )
     qmlRegisterSingletonInstance(
         ThemeController,
@@ -43,9 +42,10 @@ def create_qml_engine(
         theme_controller,
     )
 
-    engine = QQmlApplicationEngine(app)
+    # 挂到 engine 下而非 app 下，避免 app 析构时先销毁 theme_controller 引发 disconnect 空指针警告
+    engine = QQmlApplicationEngine()
+    theme_controller.setParent(engine)
     engine.addImportPath(str(QML_DIR))
     engine.warnings.connect(_log_qml_warnings)
     engine.addImageProvider("icon", IconImageProvider())
-    engine._theme_controller = theme_controller  # type: ignore[attr-defined]
-    return engine
+    return engine, theme_controller

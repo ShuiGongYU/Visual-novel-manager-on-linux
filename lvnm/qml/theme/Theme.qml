@@ -59,10 +59,14 @@ QtObject {
     }
     readonly property color accentSubtle: Qt.rgba(accent.r, accent.g, accent.b, 0.16)
     readonly property color focusRing: Qt.rgba(accent.r, accent.g, accent.b, 0.45)
+    readonly property color accentOn: "#FFFFFF"
+    readonly property color thumbColor: "#FFFFFF"
 
     // 语义状态色
     readonly property color success: "#22C55E"
+    readonly property color successSubtle: Qt.rgba(success.r, success.g, success.b, 0.16)
     readonly property color warning: "#F59E0B"
+    readonly property color warningSubtle: Qt.rgba(warning.r, warning.g, warning.b, 0.16)
     readonly property color danger: "#EF4444"
     readonly property color dangerSubtle: Qt.rgba(danger.r, danger.g, danger.b, 0.18)
     readonly property color dangerBorder: Qt.rgba(danger.r, danger.g, danger.b, 0.35)
@@ -89,6 +93,17 @@ QtObject {
     readonly property int spaceXl: 20
     readonly property int space2xl: 24
     readonly property int space3xl: 32
+
+    // 控件标准尺寸与状态参数
+    readonly property int controlHeightSm: 28
+    readonly property int controlHeightMd: 36
+    readonly property int controlHeightLg: 44
+    readonly property int iconSm: 16
+    readonly property int iconMd: 18
+    readonly property int iconLg: 20
+    readonly property int borderWidth: 1
+    readonly property int focusRingWidth: 2
+    readonly property real disabledOpacity: 0.45
 
     // 字号与字重
     readonly property int fontSizeDisplay: 36
