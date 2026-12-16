@@ -18,7 +18,7 @@ import pytest
 import requests
 import urllib.request
 from PySide6.QtCore import QCoreApplication
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QApplication
 
 from core import config
 from core.game_manager import GameManager
@@ -35,10 +35,10 @@ def pytest_sessionfinish(session, exitstatus):
 
 @pytest.fixture(scope="session")
 def qapp():
-    """提供会话级 QGuiApplication 实例以支持 QObject/QThread/QML 测试。"""
+    """提供会话级 QApplication 实例以支持 QObject/QThread/QML/QWidget 测试。"""
     app = QCoreApplication.instance()
     if app is None:
-        app = QGuiApplication([])
+        app = QApplication([])
     return app
 
 

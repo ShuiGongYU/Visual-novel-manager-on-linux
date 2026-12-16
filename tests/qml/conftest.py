@@ -1,17 +1,124 @@
+from pathlib import Path
+
 import pytest
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, QObject, Property, QUrl, Signal, Slot
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow
 
-from app import create_qml_engine
+from app import QML_DIR, create_qml_engine
 from core import config
+from viewmodels.navigation import NavigationModel, PageSpec
+
+
+class FakeLegacyBridge(QObject):
+    """QML 壳层测试用旧页面桥接替身。"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.opened: list[str] = []
+        self.closed_all = False
+
+    def reset(self) -> None:
+        self.opened.clear()
+        self.closed_all = False
+
+    @Slot(str)
+    def open(self, page_id: str) -> None:
+        self.opened.append(page_id)
+
+    @Slot()
+    def close_all(self) -> None:
+        self.closed_all = True
+
+
+class FakeWindowController(QObject):
+    """QML 壳层测试用窗口控制器替身。"""
+
+    forceCloseChanged = Signal()
+    criticalThreadsFinished = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._has_critical = False
+        self._force_close = False
+        self._geometry = {"width": 1100, "height": 720, "maximized": False}
+        self.saved_geometries: list[tuple[int, int, bool]] = []
+        self.wait_called = 0
+
+    def reset(self, *, has_critical: bool = False) -> None:
+        self._has_critical = has_critical
+        self.set_force_close(False)
+        self._geometry = {"width": 1100, "height": 720, "maximized": False}
+        self.saved_geometries.clear()
+        self.wait_called = 0
+
+    def get_force_close(self) -> bool:
+        return self._force_close
+
+    def set_force_close(self, value: bool) -> None:
+        next_val = bool(value)
+        if next_val == self._force_close:
+            return
+        self._force_close = next_val
+        self.forceCloseChanged.emit()
+
+    forceClose = Property(bool, get_force_close, set_force_close, notify=forceCloseChanged)
+
+    @Slot(result="QVariantMap")
+    def restoreGeometry(self):
+        return dict(self._geometry)
+
+    @Slot(int, int, bool)
+    def saveGeometry(self, width: int, height: int, maximized: bool) -> None:
+        self.saved_geometries.append((width, height, maximized))
+
+    @Slot(result=bool)
+    def hasRunningCritical(self) -> bool:
+        return self._has_critical
+
+    @Slot()
+    def waitForCritical(self) -> None:
+        self.wait_called += 1
+
+    def finish_critical(self) -> None:
+        self._has_critical = False
+        self.criticalThreadsFinished.emit()
 
 
 @pytest.fixture(scope="session")
 def _qml_session(qapp):
-    """会话级 QML 引擎与主题控制器，避免跨测试重复清理类型注册表。"""
-    engine, theme_ctrl = create_qml_engine(qapp, persist_theme=False)
-    yield engine, theme_ctrl
+    """会话级 QML 引擎与单例替身，避免跨测试重复注册破坏元类型表。"""
+    bridge = FakeLegacyBridge()
+    specs = [
+        PageSpec("library", "All Games", "gamepad-2", "library"),
+        PageSpec("prefixes", "Prefixes", "layers", "manage"),
+        PageSpec("runners", "Runners", "cpu", "manage"),
+        PageSpec("statistics", "Statistics", "chart-column", "manage"),
+        PageSpec("settings.general", "General", "settings", "settings"),
+        PageSpec("settings.about", "About", "info", "settings"),
+    ]
+    nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
+    settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
+    win_ctrl = FakeWindowController()
+
+    engine, theme_ctrl = create_qml_engine(
+        qapp,
+        persist_theme=False,
+        singletons={
+            "NavigationModel": nav,
+            "SettingsNavigationModel": settings_nav,
+            "WindowController": win_ctrl,
+            "LegacyBridge": bridge,
+        },
+    )
+    fakes = {
+        "bridge": bridge,
+        "nav": nav,
+        "settings_nav": settings_nav,
+        "win_ctrl": win_ctrl,
+    }
+    yield engine, theme_ctrl, fakes
+
     for obj in engine.rootObjects():
         if isinstance(obj, QQuickWindow):
             obj.close()
@@ -35,6 +142,18 @@ def qml_theme_controller(_qml_session):
     return _qml_session[1]
 
 
+@pytest.fixture
+def shell_fakes(_qml_session):
+    """重置壳层单例替身状态，供 Main/SettingsWindow 交互测试使用。"""
+    fakes = _qml_session[2]
+    fakes["bridge"].reset()
+    fakes["nav"].set_current_page_id("library")
+    fakes["settings_nav"].set_current_page_id("settings.general")
+    fakes["win_ctrl"].reset(has_critical=False)
+    yield fakes
+    fakes["win_ctrl"].set_force_close(True)
+
+
 @pytest.fixture(autouse=True)
 def reset_qml_theme(qml_theme_controller):
     """每条 QML 测试结束后恢复主题控制器默认值。"""
@@ -49,9 +168,12 @@ def qml_create(qapp, qml_engine):
     """创建 QML 对象并在测试结束后按序关闭窗口与销毁对象。"""
     created = []
 
-    def _create(qml_code: str):
-        comp = QQmlComponent(qml_engine)
-        comp.setData(qml_code.encode("utf-8"), "")
+    def _create(qml_source: str | Path):
+        if isinstance(qml_source, Path):
+            comp = QQmlComponent(qml_engine, QUrl.fromLocalFile(str(qml_source)))
+        else:
+            comp = QQmlComponent(qml_engine)
+            comp.setData(qml_source.encode("utf-8"), "")
         assert comp.errors() == []
         obj = comp.create()
         assert obj is not None
