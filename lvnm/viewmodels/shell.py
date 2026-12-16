@@ -1,0 +1,184 @@
+from typing import Optional
+
+from PySide6.QtCore import QCoreApplication, QSettings, QUrl
+from PySide6.QtQuick import QQuickWindow
+from PySide6.QtWidgets import QWidget
+
+from app import QML_DIR, create_qml_engine
+from core import config
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.settings_manager import SettingsManager
+from viewmodels.legacy_bridge import LegacyBridge
+from viewmodels.navigation import NavigationModel, PageSpec
+from viewmodels.window_controller import WindowController
+
+
+def build_page_specs(
+    platform: PlatformProfile = CURRENT_PLATFORM,
+    bridge: Optional[LegacyBridge] = None,
+) -> list[PageSpec]:
+    """构建主侧栏与设置窗口的页面注册表。"""
+
+    def _get_theme_manager():
+        if bridge is not None:
+            return bridge.theme_manager
+        from ui.theme_manager import ThemeManager
+
+        return ThemeManager(QSettings(str(config.UI_SETTINGS), QSettings.Format.IniFormat))
+
+    def _create_game_tab() -> QWidget:
+        from ui.game_tab import GameTab
+
+        return GameTab(platform=platform)
+
+    def _create_prefix_tab() -> QWidget:
+        from ui.prefix_tab import PrefixTab
+
+        return PrefixTab()
+
+    def _create_runner_tab() -> QWidget:
+        from ui.runner_tab import RunnerTab
+
+        return RunnerTab()
+
+    def _create_stats_tab() -> QWidget:
+        from ui.stats_tab import StatsTab
+
+        return StatsTab(_get_theme_manager())
+
+    def _create_settings_tab() -> QWidget:
+        from ui.settings_tab import SettingsTab
+
+        return SettingsTab(_get_theme_manager(), platform=platform)
+
+    def _create_timetracker_tab() -> QWidget:
+        from ui.timetracker_tab import TimetrackerTab
+
+        return TimetrackerTab(platform=platform)
+
+    def _create_savedata_tab() -> QWidget:
+        from ui.savedata_tab import SavedataTab
+
+        return SavedataTab(platform=platform)
+
+    def _create_emulation_tab() -> QWidget:
+        from ui.emulation_tab import EmulationTab
+
+        return EmulationTab()
+
+    def _create_system_info_tab() -> QWidget:
+        from ui.system_info_tab import SystemInfoTab
+
+        return SystemInfoTab(platform=platform)
+
+    def _create_about_tab() -> QWidget:
+        from ui.about_tab import AboutTab
+
+        return AboutTab(platform=platform)
+
+    return [
+        PageSpec(
+            page_id="library",
+            title="All Games",
+            icon="gamepad-2",
+            section="library",
+            legacy_factory=_create_game_tab,
+        ),
+        PageSpec(
+            page_id="prefixes",
+            title="Prefixes",
+            icon="layers",
+            section="manage",
+            legacy_factory=_create_prefix_tab,
+            feature=Feature.PREFIXES,
+        ),
+        PageSpec(
+            page_id="runners",
+            title="Runners",
+            icon="cpu",
+            section="manage",
+            legacy_factory=_create_runner_tab,
+            feature=Feature.RUNNERS,
+        ),
+        PageSpec(
+            page_id="statistics",
+            title="Statistics",
+            icon="chart-column",
+            section="manage",
+            legacy_factory=_create_stats_tab,
+        ),
+        PageSpec(
+            page_id="settings.general",
+            title="General",
+            icon="settings",
+            section="settings",
+            legacy_factory=_create_settings_tab,
+        ),
+        PageSpec(
+            page_id="settings.timetracker",
+            title="Timetracker",
+            icon="clock",
+            section="settings",
+            legacy_factory=_create_timetracker_tab,
+        ),
+        PageSpec(
+            page_id="settings.savedata",
+            title="Savedata",
+            icon="cloud",
+            section="settings",
+            legacy_factory=_create_savedata_tab,
+        ),
+        PageSpec(
+            page_id="settings.emulation",
+            title="Emulation",
+            icon="gamepad",
+            section="settings",
+            legacy_factory=_create_emulation_tab,
+            feature=Feature.EMULATION,
+        ),
+        PageSpec(
+            page_id="settings.system_info",
+            title="System Info",
+            icon="monitor",
+            section="settings",
+            legacy_factory=_create_system_info_tab,
+        ),
+        PageSpec(
+            page_id="settings.about",
+            title="About",
+            icon="info",
+            section="settings",
+            legacy_factory=_create_about_tab,
+        ),
+    ]
+
+
+def create_main_window(
+    app: QCoreApplication,
+    settings: Optional[SettingsManager] = None,
+    platform: PlatformProfile = CURRENT_PLATFORM,
+) -> QQuickWindow:
+    """组装导航模型、旧页面桥接与窗口控制器并加载 QML 主窗口。"""
+    bridge = LegacyBridge()
+    specs = build_page_specs(platform, bridge=bridge)
+    bridge.set_specs(specs)
+
+    main_nav = NavigationModel(specs, platform, {"library", "manage"}, bridge=bridge)
+    settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
+    window_ctrl = WindowController()
+
+    singletons = {
+        "NavigationModel": main_nav,
+        "SettingsNavigationModel": settings_nav,
+        "WindowController": window_ctrl,
+        "LegacyBridge": bridge,
+    }
+    engine, _ = create_qml_engine(app, settings=settings, singletons=singletons)
+    # 引擎与应用同生命周期，其子对象单例在引擎析构时按顺序清理
+    engine.setParent(app)
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+
+    roots = engine.rootObjects()
+    if not roots or not isinstance(roots[0], QQuickWindow):
+        raise RuntimeError("加载 Main.qml 失败，未创建主窗口实例")
+    return roots[0]
