@@ -33,7 +33,8 @@ from ui.savedata_config_dialog import SavedataConfigDialog
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
 from services.umu_runtime_service import UmuRuntimeService
-from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from services.pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from ui.sync_pipeline_ui import bind_sync_pipeline_ui
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
@@ -798,7 +799,8 @@ class GameSidebar(QFrame):
                 self._execute_game_launch(name)
                 return
  
-            self._pending_pipeline = PreLaunchSyncPipeline(self, steps)
+            self._pending_pipeline = PreLaunchSyncPipeline(steps, parent=self)
+            self._pending_progress = bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=True)
             self._pending_pipeline.finished.connect(
                 lambda proceed, n=name: self._on_pipeline_finished(n, proceed)
             )

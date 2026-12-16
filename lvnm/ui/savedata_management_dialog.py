@@ -12,7 +12,8 @@ from core.settings_manager import SettingsManager
 from core.game_manager import GameManager
 from core.prefix_manager import PrefixManager
 from core.savedata_manager import SavedataManager
-from pregame_sync_pipeline import ManualSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from services.pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from ui.sync_pipeline_ui import bind_sync_pipeline_ui
 from ui.savedata_config_dialog import SavedataConfigDialog
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
@@ -416,7 +417,8 @@ class SavedataManagementDialog(QDialog):
             ))
             steps.append(TrackingSyncStep(game_data['path'], self.tr("Syncing time tracking data...")))
             
-            self._pending_pipeline = ManualSyncPipeline(self, steps)
+            self._pending_pipeline = PreLaunchSyncPipeline(steps, parent=self)
+            self._pending_progress = bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=False)
             self._pending_pipeline.finished.connect(
                 lambda proceed, name=game_data['name']: self._on_sync_finished(name)
             )

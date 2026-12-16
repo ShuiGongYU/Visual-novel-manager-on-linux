@@ -14,7 +14,8 @@ from core.settings_manager import SettingsManager
 from timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from core.timetracker.log_manager import LogManager
-from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from services.pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
+from ui.sync_pipeline_ui import bind_sync_pipeline_ui
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
 
 logger = logging.getLogger(__name__)
@@ -343,8 +344,10 @@ class CliController(QObject):
             outcome["proceed"] = proceed
             loop.quit()
 
-        pipeline = PreLaunchSyncPipeline(None, steps)
+        pipeline = PreLaunchSyncPipeline(steps)
+        progress = bind_sync_pipeline_ui(None, pipeline, allow_proceed_on_error=True)
         pipeline.finished.connect(on_finished)
         pipeline.start()
         loop.exec()
+        progress.close()
         return outcome["proceed"]

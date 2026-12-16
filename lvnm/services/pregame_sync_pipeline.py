@@ -1,7 +1,6 @@
 import logging
 from typing import Callable, List, Protocol
-from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import QMessageBox, QProgressDialog
+from PySide6.QtCore import QObject, Signal
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
 
@@ -112,43 +111,39 @@ class TrackingSyncStep:
 
 
 class PreLaunchSyncPipeline(QObject):
-    """
-    Runs steps in order before a game launches. Shows a single progress
-    dialog across all steps, updating its label per-step. On any step
-    failure, asks the user whether to launch anyway or cancel the launch entirely.
-    """
+    """按顺序执行启动前同步步骤，通过信号通知 UI 进度，不再直接弹窗。"""
 
-    # True -> proceed with launch
-    # False -> cancelled
-    finished = Signal(bool)  
+    started = Signal()
+    step_changed = Signal(str)
+    progress_closed = Signal()
+    # True -> 继续启动游戏；False -> 取消
+    finished = Signal(bool)
 
-    def __init__(self, parent, steps: List[SyncStep]):
+    def __init__(self, steps: List[SyncStep], parent=None, failure_handler=None):
         super().__init__(parent)
-        self._parent = parent
         self._steps = steps
+        self._failure_handler = failure_handler
         self._index = 0
 
-        self.progress = QProgressDialog("", None, 0, 0, parent)
-        self.progress.setWindowModality(Qt.WindowModal)
-        self.progress.setWindowTitle(self.tr("Cloud Sync"))
-        self.progress.setWindowFlags(self.progress.windowFlags() & ~Qt.WindowCloseButtonHint)
+    def set_failure_handler(self, handler: Callable[[str], bool]):
+        self._failure_handler = handler
 
     def start(self):
         if not self._steps:
             self.finished.emit(True)
             return
-        self.progress.show()
+        self.started.emit()
         self._run_next()
 
     def _run_next(self):
         if self._index >= len(self._steps):
-            self.progress.close()
+            self.progress_closed.emit()
             self.finished.emit(True)
             return
 
         step = self._steps[self._index]
         logger.debug(f"Pre-launch sync step {self._index + 1}/{len(self._steps)}: {step.label}")
-        self.progress.setLabelText(step.label)
+        self.step_changed.emit(step.label)
         step.start(on_success=self._on_step_succeeded, on_failure=self._on_step_failed, on_cancelled=self._on_step_cancelled)
 
     def _on_step_succeeded(self):
@@ -156,34 +151,10 @@ class PreLaunchSyncPipeline(QObject):
         self._run_next()
 
     def _on_step_failed(self, error_message: str):
-        self.progress.close()
-        reply = QMessageBox.question(
-            self._parent,
-            self.tr("Sync Failed"),
-            self.tr(
-                "Cloud sync failed:\n\n{}\n\n"
-                "Do you want to launch the game anyway using local data?"
-            ).format(error_message),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        )
-        self.finished.emit(reply == QMessageBox.Yes)
+        self.progress_closed.emit()
+        proceed = bool(self._failure_handler(error_message)) if self._failure_handler else False
+        self.finished.emit(proceed)
 
     def _on_step_cancelled(self):
-        self.progress.close()
-        self.finished.emit(False)
-
-class ManualSyncPipeline(PreLaunchSyncPipeline):
-    """
-    A sync pipeline variant for manual triggers. 
-    """
-    def _on_step_failed(self, error_message: str):
-        self.progress.close()        
-        QMessageBox.critical(
-            self._parent,
-            self.tr("Sync Failed"),
-            self.tr("Cloud sync failed:\n\n{}").format(error_message)
-        )
-        
-        # Emit False since the sync sequence failed/cancelled
+        self.progress_closed.emit()
         self.finished.emit(False)
