@@ -7,6 +7,7 @@ from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
 from core import config
+from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 
 
@@ -90,7 +91,7 @@ def _qml_session(qapp):
     """会话级 QML 引擎与单例替身，避免跨测试重复注册破坏元类型表。"""
     bridge = FakeLegacyBridge()
     specs = [
-        PageSpec("library", "All Games", "gamepad-2", "library"),
+        PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
         PageSpec("prefixes", "Prefixes", "layers", "manage"),
         PageSpec("runners", "Runners", "cpu", "manage"),
         PageSpec("statistics", "Statistics", "chart-column", "manage"),
@@ -99,6 +100,7 @@ def _qml_session(qapp):
     ]
     nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
+    library_vm = LibraryViewModel(bridge=bridge)
     win_ctrl = FakeWindowController()
 
     engine, theme_ctrl = create_qml_engine(
@@ -107,6 +109,7 @@ def _qml_session(qapp):
         singletons={
             "NavigationModel": nav,
             "SettingsNavigationModel": settings_nav,
+            "LibraryViewModel": library_vm,
             "WindowController": win_ctrl,
             "LegacyBridge": bridge,
         },
@@ -115,6 +118,7 @@ def _qml_session(qapp):
         "bridge": bridge,
         "nav": nav,
         "settings_nav": settings_nav,
+        "library_vm": library_vm,
         "win_ctrl": win_ctrl,
     }
     yield engine, theme_ctrl, fakes
@@ -149,6 +153,13 @@ def shell_fakes(_qml_session):
     fakes["bridge"].reset()
     fakes["nav"].set_current_page_id("library")
     fakes["settings_nav"].set_current_page_id("settings.general")
+    lib = fakes["library_vm"]
+    lib.set_search_text("")
+    lib._debounced_query = ""
+    lib._proxy.set_search_query("")
+    lib.set_label_filter("")
+    lib.set_selected_name("")
+    lib.refresh()
     fakes["win_ctrl"].reset(has_critical=False)
     yield fakes
     fakes["win_ctrl"].set_force_close(True)

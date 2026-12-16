@@ -7,7 +7,7 @@ from pathlib import Path
 # 必须在导入任何 lvnm 模块之前设置 HOME 与 offscreen 平台，防止 config.py 在 import 时读写 ~/.local/share/lvnm
 _SESSION_HOME = tempfile.mkdtemp(prefix="lvnm_pytest_home_")
 os.environ["HOME"] = _SESSION_HOME
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _LVNM_DIR = _REPO_ROOT / "lvnm"
