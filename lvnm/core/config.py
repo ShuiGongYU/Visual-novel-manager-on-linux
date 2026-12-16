@@ -226,6 +226,7 @@ USER_CONF_LANGUAGE = "language"
 USER_CONF_THEME_MODE = "theme_mode"
 USER_CONF_ACCENT = "theme_accent"
 USER_CONF_REDUCE_MOTION = "reduce_motion"
+USER_CONF_REDUCE_TRANSPARENCY = "reduce_transparency"
 USER_CONF_EMULATION = "emulation_management"
 USER_CONF_EMULATION_PSX_PATH = "psx_path"
 USER_CONF_EMULATION_PSX_CONFIG = "psx_config"
@@ -264,15 +265,19 @@ LANGUAGES = [
 # 主题与动效配置
 THEME_MODES = ("system", "light", "dark")
 THEME_ACCENTS = {
-    "blue": "#2563EB",
-    "indigo": "#4F46E5",
-    "teal": "#0D9488",
-    "emerald": "#059669",
-    "rose": "#E11D48",
+    "blue": {"light": "#007AFF", "dark": "#0A84FF"},
+    "purple": {"light": "#AF52DE", "dark": "#BF5AF2"},
+    "pink": {"light": "#FF2D55", "dark": "#FF375F"},
+    "red": {"light": "#FF3B30", "dark": "#FF453A"},
+    "orange": {"light": "#FF9500", "dark": "#FF9F0A"},
+    "yellow": {"light": "#FFCC00", "dark": "#FFD60A"},
+    "green": {"light": "#34C759", "dark": "#30D158"},
+    "graphite": {"light": "#8E8E93", "dark": "#98989D"},
 }
 DEFAULT_THEME_MODE = "system"
 DEFAULT_THEME_ACCENT = "blue"
 DEFAULT_REDUCE_MOTION = False
+DEFAULT_REDUCE_TRANSPARENCY = False
 
 # User config
 GAMESCOPE_INSTALLED = False

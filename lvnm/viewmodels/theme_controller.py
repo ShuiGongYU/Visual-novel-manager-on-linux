@@ -11,13 +11,14 @@ logger = logging.getLogger(__name__)
 
 
 class ThemeController(QObject):
-    """主题、强调色与动效偏好控制器，向 QML 暴露响应式属性。"""
+    """主题、强调色与辅助功能偏好控制器，向 QML 暴露响应式属性。"""
 
     modeChanged = Signal()
     darkChanged = Signal()
     accentChanged = Signal()
     accentColorChanged = Signal()
     reduceMotionChanged = Signal()
+    reduceTransparencyChanged = Signal()
 
     def __init__(
         self,
@@ -32,6 +33,7 @@ class ThemeController(QObject):
         self._mode: str = config.DEFAULT_THEME_MODE
         self._accent: str = config.DEFAULT_THEME_ACCENT
         self._reduce_motion: bool = config.DEFAULT_REDUCE_MOTION
+        self._reduce_transparency: bool = config.DEFAULT_REDUCE_TRANSPARENCY
         self._system_dark: bool = False
 
         self._load_initial()
@@ -48,7 +50,16 @@ class ThemeController(QObject):
         self._accent = self._validate_accent(raw_accent)
 
         raw_reduce = self._settings.get(config.USER_CONF_REDUCE_MOTION, config.DEFAULT_REDUCE_MOTION)
-        self._reduce_motion = self._validate_reduce_motion(raw_reduce)
+        self._reduce_motion = self._validate_bool(
+            raw_reduce, "减少动效", config.DEFAULT_REDUCE_MOTION
+        )
+
+        raw_transparency = self._settings.get(
+            config.USER_CONF_REDUCE_TRANSPARENCY, config.DEFAULT_REDUCE_TRANSPARENCY
+        )
+        self._reduce_transparency = self._validate_bool(
+            raw_transparency, "减少透明度", config.DEFAULT_REDUCE_TRANSPARENCY
+        )
 
     def _bind_system_color_scheme(self) -> None:
         app = QGuiApplication.instance()
@@ -69,6 +80,7 @@ class ThemeController(QObject):
         self._system_dark = is_dark
         if self.dark != old_dark:
             self.darkChanged.emit()
+            self.accentColorChanged.emit()
 
     @staticmethod
     def _validate_mode(value: object) -> str:
@@ -85,11 +97,11 @@ class ThemeController(QObject):
         return config.DEFAULT_THEME_ACCENT
 
     @staticmethod
-    def _validate_reduce_motion(value: object) -> bool:
+    def _validate_bool(value: object, label: str, default: bool) -> bool:
         if isinstance(value, bool):
             return value
-        logger.warning("无效的减少动效配置 %r，回退到默认值 %s", value, config.DEFAULT_REDUCE_MOTION)
-        return config.DEFAULT_REDUCE_MOTION
+        logger.warning("无效的%s配置 %r，回退到默认值 %s", label, value, default)
+        return default
 
     def _save_setting(self, key: str, value: object) -> None:
         if self._persist and self._settings is not None:
@@ -108,6 +120,7 @@ class ThemeController(QObject):
             self.modeChanged.emit()
         if self.dark != old_dark:
             self.darkChanged.emit()
+            self.accentColorChanged.emit()
 
     mode = Property(str, get_mode, set_mode, notify=modeChanged)
 
@@ -135,10 +148,11 @@ class ThemeController(QObject):
     accent = Property(str, get_accent, set_accent, notify=accentChanged)
 
     def get_accent_color(self) -> QColor:
-        hex_color = config.THEME_ACCENTS.get(
+        pair = config.THEME_ACCENTS.get(
             self._accent,
             config.THEME_ACCENTS[config.DEFAULT_THEME_ACCENT],
         )
+        hex_color = pair["dark" if self.dark else "light"]
         return QColor(hex_color)
 
     accentColor = Property(QColor, get_accent_color, notify=accentColorChanged)
@@ -147,7 +161,7 @@ class ThemeController(QObject):
         return self._reduce_motion
 
     def set_reduce_motion(self, value: bool) -> None:
-        validated = self._validate_reduce_motion(value)
+        validated = self._validate_bool(value, "减少动效", config.DEFAULT_REDUCE_MOTION)
         changed = validated != self._reduce_motion
         self._reduce_motion = validated
         self._save_setting(config.USER_CONF_REDUCE_MOTION, validated)
@@ -155,3 +169,23 @@ class ThemeController(QObject):
             self.reduceMotionChanged.emit()
 
     reduceMotion = Property(bool, get_reduce_motion, set_reduce_motion, notify=reduceMotionChanged)
+
+    def get_reduce_transparency(self) -> bool:
+        return self._reduce_transparency
+
+    def set_reduce_transparency(self, value: bool) -> None:
+        validated = self._validate_bool(
+            value, "减少透明度", config.DEFAULT_REDUCE_TRANSPARENCY
+        )
+        changed = validated != self._reduce_transparency
+        self._reduce_transparency = validated
+        self._save_setting(config.USER_CONF_REDUCE_TRANSPARENCY, validated)
+        if changed:
+            self.reduceTransparencyChanged.emit()
+
+    reduceTransparency = Property(
+        bool,
+        get_reduce_transparency,
+        set_reduce_transparency,
+        notify=reduceTransparencyChanged,
+    )
