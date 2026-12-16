@@ -223,6 +223,9 @@ USER_CONF_SAVEDATA_GDRIVE_ALL_GAMES = "gdrive_all_games"
 USER_CONF_LOG_TO_FILE = "log_to_file"
 USER_CONF_LOGS_WINE = "log_wine"
 USER_CONF_LANGUAGE = "language"
+USER_CONF_THEME_MODE = "theme_mode"
+USER_CONF_ACCENT = "theme_accent"
+USER_CONF_REDUCE_MOTION = "reduce_motion"
 USER_CONF_EMULATION = "emulation_management"
 USER_CONF_EMULATION_PSX_PATH = "psx_path"
 USER_CONF_EMULATION_PSX_CONFIG = "psx_config"
@@ -257,6 +260,19 @@ LANGUAGES = [
     {"code": "", "name": "System"},
     {"code": "en", "name": "English"},
 ]
+
+# 主题与动效配置
+THEME_MODES = ("system", "light", "dark")
+THEME_ACCENTS = {
+    "blue": "#2563EB",
+    "indigo": "#4F46E5",
+    "teal": "#0D9488",
+    "emerald": "#059669",
+    "rose": "#E11D48",
+}
+DEFAULT_THEME_MODE = "system"
+DEFAULT_THEME_ACCENT = "blue"
+DEFAULT_REDUCE_MOTION = False
 
 # User config
 GAMESCOPE_INSTALLED = False

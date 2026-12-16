@@ -1,0 +1,4 @@
+module theme
+singleton Theme 1.0 Theme.qml
+singleton Motion 1.0 Motion.qml
+SpringValue 1.0 SpringValue.qml

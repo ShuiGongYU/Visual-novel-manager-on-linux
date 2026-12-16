@@ -1,0 +1,157 @@
+import logging
+from typing import Optional
+
+from PySide6.QtCore import Property, QObject, Qt, Signal, Slot
+from PySide6.QtGui import QColor, QGuiApplication
+
+from core import config
+from core.settings_manager import SettingsManager
+
+logger = logging.getLogger(__name__)
+
+
+class ThemeController(QObject):
+    """主题、强调色与动效偏好控制器，向 QML 暴露响应式属性。"""
+
+    modeChanged = Signal()
+    darkChanged = Signal()
+    accentChanged = Signal()
+    accentColorChanged = Signal()
+    reduceMotionChanged = Signal()
+
+    def __init__(
+        self,
+        settings: Optional[SettingsManager] = None,
+        persist: bool = True,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._persist = persist
+        self._settings = settings if settings is not None else (SettingsManager() if persist else None)
+
+        self._mode: str = config.DEFAULT_THEME_MODE
+        self._accent: str = config.DEFAULT_THEME_ACCENT
+        self._reduce_motion: bool = config.DEFAULT_REDUCE_MOTION
+        self._system_dark: bool = False
+
+        self._load_initial()
+        self._bind_system_color_scheme()
+
+    def _load_initial(self) -> None:
+        if self._settings is None:
+            return
+
+        raw_mode = self._settings.get(config.USER_CONF_THEME_MODE, config.DEFAULT_THEME_MODE)
+        self._mode = self._validate_mode(raw_mode)
+
+        raw_accent = self._settings.get(config.USER_CONF_ACCENT, config.DEFAULT_THEME_ACCENT)
+        self._accent = self._validate_accent(raw_accent)
+
+        raw_reduce = self._settings.get(config.USER_CONF_REDUCE_MOTION, config.DEFAULT_REDUCE_MOTION)
+        self._reduce_motion = self._validate_reduce_motion(raw_reduce)
+
+    def _bind_system_color_scheme(self) -> None:
+        app = QGuiApplication.instance()
+        if not isinstance(app, QGuiApplication):
+            return
+        hints = app.styleHints()
+        if hints is None:
+            return
+        self._system_dark = hints.colorScheme() == Qt.ColorScheme.Dark
+        hints.colorSchemeChanged.connect(self._on_system_color_scheme_changed)
+
+    @Slot(Qt.ColorScheme)
+    def _on_system_color_scheme_changed(self, scheme: Qt.ColorScheme) -> None:
+        is_dark = scheme == Qt.ColorScheme.Dark
+        if is_dark == self._system_dark:
+            return
+        old_dark = self.dark
+        self._system_dark = is_dark
+        if self.dark != old_dark:
+            self.darkChanged.emit()
+
+    @staticmethod
+    def _validate_mode(value: object) -> str:
+        if isinstance(value, str) and value in config.THEME_MODES:
+            return value
+        logger.warning("无效的主题模式 %r，回退到默认值 %s", value, config.DEFAULT_THEME_MODE)
+        return config.DEFAULT_THEME_MODE
+
+    @staticmethod
+    def _validate_accent(value: object) -> str:
+        if isinstance(value, str) and value in config.THEME_ACCENTS:
+            return value
+        logger.warning("无效的强调色 %r，回退到默认值 %s", value, config.DEFAULT_THEME_ACCENT)
+        return config.DEFAULT_THEME_ACCENT
+
+    @staticmethod
+    def _validate_reduce_motion(value: object) -> bool:
+        if isinstance(value, bool):
+            return value
+        logger.warning("无效的减少动效配置 %r，回退到默认值 %s", value, config.DEFAULT_REDUCE_MOTION)
+        return config.DEFAULT_REDUCE_MOTION
+
+    def _save_setting(self, key: str, value: object) -> None:
+        if self._persist and self._settings is not None:
+            self._settings.set(key, value)
+
+    def get_mode(self) -> str:
+        return self._mode
+
+    def set_mode(self, value: str) -> None:
+        validated = self._validate_mode(value)
+        old_dark = self.dark
+        changed = validated != self._mode
+        self._mode = validated
+        self._save_setting(config.USER_CONF_THEME_MODE, validated)
+        if changed:
+            self.modeChanged.emit()
+        if self.dark != old_dark:
+            self.darkChanged.emit()
+
+    mode = Property(str, get_mode, set_mode, notify=modeChanged)
+
+    def get_dark(self) -> bool:
+        if self._mode == "dark":
+            return True
+        if self._mode == "light":
+            return False
+        return self._system_dark
+
+    dark = Property(bool, get_dark, notify=darkChanged)
+
+    def get_accent(self) -> str:
+        return self._accent
+
+    def set_accent(self, value: str) -> None:
+        validated = self._validate_accent(value)
+        changed = validated != self._accent
+        self._accent = validated
+        self._save_setting(config.USER_CONF_ACCENT, validated)
+        if changed:
+            self.accentChanged.emit()
+            self.accentColorChanged.emit()
+
+    accent = Property(str, get_accent, set_accent, notify=accentChanged)
+
+    def get_accent_color(self) -> QColor:
+        hex_color = config.THEME_ACCENTS.get(
+            self._accent,
+            config.THEME_ACCENTS[config.DEFAULT_THEME_ACCENT],
+        )
+        return QColor(hex_color)
+
+    accentColor = Property(QColor, get_accent_color, notify=accentColorChanged)
+
+    def get_reduce_motion(self) -> bool:
+        return self._reduce_motion
+
+    def set_reduce_motion(self, value: bool) -> None:
+        validated = self._validate_reduce_motion(value)
+        changed = validated != self._reduce_motion
+        self._reduce_motion = validated
+        self._save_setting(config.USER_CONF_REDUCE_MOTION, validated)
+        if changed:
+            self.reduceMotionChanged.emit()
+
+    reduceMotion = Property(bool, get_reduce_motion, set_reduce_motion, notify=reduceMotionChanged)
