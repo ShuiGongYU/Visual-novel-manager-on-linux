@@ -49,7 +49,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
-                text: qsTr("This page is still being migrated and opens in a separate window.")
+                text: qsTr("This page is still being migrated and is available in a separate window.")
                 font: Theme.body
                 color: Theme.secondaryLabel
                 wrapMode: Text.WordWrap
@@ -60,7 +60,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 variant: "prominent"
                 iconName: "external-link"
-                text: qsTr("Open Again")
+                text: qsTr("Open in Window")
                 onClicked: {
                     if (root.navModel && root.pageId !== "")
                         root.navModel.activate(root.pageId)

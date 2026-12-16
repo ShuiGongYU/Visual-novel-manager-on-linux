@@ -5,7 +5,7 @@ from PySide6.QtCore import QEvent, QObject, Property, QUrl, Signal, Slot
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow
 
-from app import QML_DIR, create_qml_engine
+from app import create_qml_engine
 from core import config
 from viewmodels.navigation import NavigationModel, PageSpec
 
