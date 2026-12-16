@@ -4,7 +4,7 @@ from typing import Callable
 from datetime import datetime
 from PySide6.QtCore import QObject, Signal, QTimer
 from core.game_manager import GameManager
-from timetracker.tracking_controller import TrackingController
+from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService

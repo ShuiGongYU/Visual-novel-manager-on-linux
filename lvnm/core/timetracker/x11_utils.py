@@ -1,8 +1,8 @@
 import os
 import logging
 from Xlib import display, X, Xatom, error
-from timetracker.system_utils import SystemUtils as TimeTrackUtils
-from timetracker.desktop_utils_interface import DesktopUtilsInterface
+from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
+from core.timetracker.desktop_utils_interface import DesktopUtilsInterface
 
 logger = logging.getLogger(__name__)
 

@@ -10,8 +10,8 @@ import logging
 from core import config
 from PySide6.QtDBus import QDBusInterface, QDBusConnection
 from PySide6.QtCore import QObject, Slot, QCoreApplication
-from timetracker.system_utils import SystemUtils as TimeTrackUtils
-from timetracker.desktop_utils_interface import DesktopUtilsInterface
+from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
+from core.timetracker.desktop_utils_interface import DesktopUtilsInterface
 
 logger = logging.getLogger(__name__)
 

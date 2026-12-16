@@ -11,7 +11,7 @@ from core.launchers.launcher_factory import create_launcher
 from core.game_manager import GameManager
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
-from timetracker.tracking_controller import TrackingController
+from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from core.timetracker.log_manager import LogManager
 from services.pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep

@@ -1,7 +1,7 @@
 import os
 import logging
-from timetracker.desktop_utils_interface import DesktopUtilsInterface
-from timetracker.system_utils import SystemUtils
+from core.timetracker.desktop_utils_interface import DesktopUtilsInterface
+from core.timetracker.system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
 

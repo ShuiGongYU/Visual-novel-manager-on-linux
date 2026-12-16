@@ -1,8 +1,8 @@
 import os
 import logging
 from PySide6.QtCore import QObject, QTimer, Signal
-from timetracker.system_utils import SystemUtils
-from timetracker.tracker_service import TrackerService
+from core.timetracker.system_utils import SystemUtils
+from services.timetracker.tracker_service import TrackerService
 
 logger = logging.getLogger(__name__)
 

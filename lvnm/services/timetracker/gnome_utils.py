@@ -4,8 +4,8 @@ import os
 import threading
 import time
 from PySide6.QtDBus import QDBus, QDBusConnection, QDBusMessage
-from timetracker.desktop_utils_interface import DesktopUtilsInterface
-from timetracker.system_utils import SystemUtils as TimeTrackUtils
+from core.timetracker.desktop_utils_interface import DesktopUtilsInterface
+from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
 
 logger = logging.getLogger(__name__)
 

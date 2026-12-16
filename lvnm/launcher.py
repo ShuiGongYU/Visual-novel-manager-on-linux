@@ -60,6 +60,9 @@ def main():
     
     app = QApplication(sys.argv)
     DesktopService.register_resolution_probes()
+    from core.launchers.launcher_base_game import LauncherBaseGame
+    from services.timetracker.utils_factory import get_desktop_utils
+    LauncherBaseGame.desktop_utils_provider = staticmethod(get_desktop_utils)
 
     translator = install_translator(app, settings)
 

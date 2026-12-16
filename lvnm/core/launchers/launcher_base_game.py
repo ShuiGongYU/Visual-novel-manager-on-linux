@@ -20,6 +20,8 @@ from core.system_utils import SystemUtils
 logger = logging.getLogger(__name__)
 
 class LauncherBaseGame(ABC):
+    # 由 services 层注入的桌面窗口探测工厂
+    desktop_utils_provider = None
     PREFIXES_DATA = Path(config.PREFIXES_DATA)
     GAME_DATA = Path(config.GAMES_DATA)
 
@@ -114,11 +116,11 @@ class LauncherBaseGame(ABC):
 
     def _wait_for_process_then_run_script(self, script_path: str, target_process: str, cmdline_hint: str = None):
         """Calls _poll_for_window_and_execute to poll until the game window is opened then runs the script"""
-        from timetracker.utils_factory import get_desktop_utils
-        from timetracker.x11_utils import X11Utils
+        from core.timetracker.x11_utils import X11Utils
 
         is_proton_wayland = self.env.get("PROTON_ENABLE_WAYLAND") == "1"
-        is_x11_utils = isinstance(get_desktop_utils(), X11Utils)
+        utils = LauncherBaseGame.desktop_utils_provider() if LauncherBaseGame.desktop_utils_provider else None
+        is_x11_utils = isinstance(utils, X11Utils)
 
         def on_found(wid, title):
             if wid:
@@ -150,10 +152,9 @@ class LauncherBaseGame(ABC):
     def _poll_for_window_and_execute(self, target_process: str, on_found, cmdline_hint: str = None, 
             max_attempts: int = 20, poll_interval: float = 2.0, fallback_check=None, label: str = "poll"):
         """Spawns a background thread that polls  for a window owned by target_process, then calls on_found"""
-        from timetracker.system_utils import SystemUtils as TimeTrackUtils
-        from timetracker.utils_factory import get_desktop_utils
+        from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
 
-        utils = get_desktop_utils()
+        utils = LauncherBaseGame.desktop_utils_provider() if LauncherBaseGame.desktop_utils_provider else None
 
         def _poll():
             for attempt in range(1, max_attempts + 1):

@@ -1,8 +1,8 @@
 import logging
 from PySide6.QtCore import QObject, Signal
-from timetracker.tracker_worker import TrackerWorker, GamescopeWorker
-from timetracker.utils_factory import get_desktop_utils
-from timetracker.gamescope_utils import GamescopeUtils
+from services.timetracker.tracker_worker import TrackerWorker, GamescopeWorker
+from services.timetracker.utils_factory import get_desktop_utils
+from core.timetracker.gamescope_utils import GamescopeUtils
 
 logger = logging.getLogger(__name__)
 
