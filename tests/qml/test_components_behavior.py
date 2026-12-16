@@ -3,6 +3,17 @@ from PySide6.QtCore import QObject, Qt
 from PySide6.QtTest import QTest
 
 
+def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
+    # 轮询等待异步状态，避免固定等待时长导致的偶发失败
+    elapsed = 0
+    while elapsed < timeout_ms:
+        if predicate():
+            return True
+        QTest.qWait(10)
+        elapsed += 10
+    return predicate()
+
+
 def test_lsegmented_indicator_target(qapp, qml_create):
     seg = qml_create(
         """
@@ -119,11 +130,9 @@ CrossFade {
     # reduceMotion 下切换也能完成
     qml_theme_controller.set_reduce_motion(True)
     fade.setProperty("currentIndex", 0)
-    QTest.qWait(180)
     layer0 = fade.findChild(QObject, "layer0")
     layer1 = fade.findChild(QObject, "layer1")
-    assert layer0.property("opacity") == pytest.approx(1.0)
-    assert layer1.property("opacity") == pytest.approx(0.0)
+    assert _wait_until(lambda: layer0.property("opacity") == pytest.approx(1.0) and layer1.property("opacity") == pytest.approx(0.0))
 
 
 def test_lnavrail_keyboard_navigation(qapp, qml_create):
@@ -150,7 +159,7 @@ Window {
 """
     )
     win.requestActivate()
-    qapp.processEvents()
+    assert QTest.qWaitForWindowActive(win)
     rail = win.findChild(QObject, "rail")
     assert rail is not None
     rail.forceActiveFocus()
@@ -186,13 +195,12 @@ ApplicationWindow {
 """
     )
     win.requestActivate()
-    QTest.qWait(20)
+    # Esc 需要弹层持有活动焦点，必须等窗口真正激活
+    assert QTest.qWaitForWindowActive(win)
     drawer = win.findChild(QObject, "drawer")
     assert drawer is not None
     drawer.open()
-    QTest.qWait(20)
-    assert drawer.property("opened") is True
+    assert _wait_until(lambda: drawer.property("opened") is True)
 
     QTest.keyClick(win, Qt.Key.Key_Escape)
-    QTest.qWait(20)
-    assert drawer.property("opened") is False
+    assert _wait_until(lambda: drawer.property("opened") is False)
