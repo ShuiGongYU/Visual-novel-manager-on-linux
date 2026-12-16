@@ -8,6 +8,7 @@ from core.gdrive_manager import GdriveManager
 from services.workers.gdrive_workers import GdriveDeviceFlowWorker
 from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from ui.savedata_management_dialog import SavedataManagementDialog
 from ui.settings_page import SettingsPage
 
@@ -89,7 +90,7 @@ class SavedataTab(SettingsPage):
 
         # Guide link
         gdrive_guide_label = QLabel(f'Google cloud setup guide: <a href="{config.GDRIVE_SETUP_GUIDE}"> {config.GDRIVE_SETUP_GUIDE} </a>')
-        gdrive_guide_label.linkActivated.connect(SystemUtils.open_url)
+        gdrive_guide_label.linkActivated.connect(DesktopService.open_url)
         gdrive_guide_label.setStyleSheet("color: #888; font-style: italic; margin-bottom: 5px;")
         gdrive_guide_label.setWordWrap(True)
         gdrive_layout.addRow(gdrive_guide_label)
@@ -209,7 +210,7 @@ class SavedataTab(SettingsPage):
         layout.addLayout(code_row)
 
         self._gdrive_link_label = QLabel("")
-        self._gdrive_link_label.linkActivated.connect(SystemUtils.open_url)
+        self._gdrive_link_label.linkActivated.connect(DesktopService.open_url)
         layout.addWidget(self._gdrive_link_label)
 
         progress = QProgressBar()

@@ -12,9 +12,6 @@ import logging
 import urllib.request
 import threading
 from pathlib import Path
-from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
 from core.steam_manager import SteamManager
 from core.settings_manager import SettingsManager
 
@@ -422,77 +419,6 @@ class SystemUtils:
         return shutil.which("firejail")
 
     @staticmethod
-    def apply_ui_zoom(zoom_factor: float):
-        """
-        Applies a global font-based zoom to the entire application.
-        1.0 = Normal, 1.2 = 20% larger, etc.
-        """
-        app = QApplication.instance()
-        if not app:
-            return
-
-        # Fetch the current global font
-        font = app.font()
-        
-        # Determine a reasonable base size if none is set (usually 9 or 10)
-        # We use pointSizeF to allow for smooth fractional scaling
-        base_size = 10 
-        font.setPointSizeF(base_size * zoom_factor)
-        
-        # Apply it globally. All widgets will resize their layouts to fit this text.
-        app.setFont(font)
-
-        # from ui.main_window import MainWindow
-        # # Then find the MainWindow instance and update sidebar
-        # from ui.main_window import MainWindow
-        # for widget in app.topLevelWidgets():
-        #     if isinstance(widget, MainWindow):
-        #         widget.update_sidebar_font()
-        #         break
-
-    @staticmethod
-    def browse_files(path: str):
-        if not path:
-            logger.error(f"Path does not exist: {path}")
-            raise ValueError(f"Path does not exist: {path}")
-
-        # Get the directory containing the file
-        if os.path.isdir(path):
-            folder_path = os.path.abspath(path)
-        else:
-            folder_path = os.path.dirname(os.path.abspath(path))
-
-        if os.path.exists(folder_path):
-            runtime = SystemUtils.get_runtime_type()
-            if runtime == "appimage":
-                # running from appimage
-                clean_env = SystemUtils.get_clean_env()
-                clean_env.pop("LD_LIBRARY_PATH", None)
-                logger.debug("browse_files using xdg-open")
-                subprocess.Popen(["xdg-open", folder_path], env=clean_env)
-            else:
-                QDesktopServices.openUrl(QUrl.fromLocalFile(folder_path))
-        else:
-            logger.error(f"Path does not exist: {folder_path}")
-            raise ValueError(f"Path does not exist: {folder_path}")
-
-    @staticmethod
-    def open_url(url: str):
-        """Open external URLs"""
-        runtime = SystemUtils.get_runtime_type()
-        if runtime == "appimage":
-            clean_env = SystemUtils.get_clean_env()
-            # Completely clear LD_LIBRARY_PATH so the host system opens the browser safely
-            clean_env.pop("LD_LIBRARY_PATH", None)
-            logger.debug(f"open_url using xdg-open for: {url}")
-            try:
-                subprocess.Popen(["xdg-open", url], env=clean_env)
-            except Exception as e:
-                logger.error(f"Failed to execute xdg-open: {e}")
-        else:
-            QDesktopServices.openUrl(QUrl(url))
-
-    @staticmethod
     def get_cover_path(cover_path: str = "", vndb_id: str = "") -> str:
         """
         Searches for a cover image matching cover_path or the VNDB ID in the covers directory.
@@ -622,23 +548,6 @@ class SystemUtils:
         return None
 
     @staticmethod
-    def get_mainscreen_resolution_qt() -> tuple[int, int] | None:
-        """Estimate screen pixels from Qt when the compositor mode is unavailable."""
-        app = QApplication.instance()
-        screen = app.primaryScreen() if app else None
-        if not screen:
-            return None
-
-        size = screen.size()
-        scale = screen.devicePixelRatio()
-        if size.width() <= 0 or size.height() <= 0 or scale <= 0:
-            return None
-
-        resolution = round(size.width() * scale), round(size.height() * scale)
-        logger.debug(f"Qt screen estimate: {size.width()}x{size.height()} at {scale}x -> {resolution[0]}x{resolution[1]}")
-        return resolution
-
-    @staticmethod
     def get_mainscreen_resolution_kscreen() -> tuple[int, int] | None:
         """Read KDE's active output mode, which is independent of desktop scaling."""
         command = ["flatpak-spawn", "--host", "kscreen-doctor", "-j"] if SystemUtils.get_runtime_type() == "flatpak" else ["kscreen-doctor", "-j"]
@@ -669,27 +578,6 @@ class SystemUtils:
         width = ((edid_bytes[58] >> 4) << 8) | edid_bytes[56]
         height = ((edid_bytes[61] >> 4) << 8) | edid_bytes[59]
         return (width, height) if width > 0 and height > 0 else None
-
-    @staticmethod
-    def get_mainscreen_resolution_flatpak_edid() -> tuple[int, int] | None:
-        """Read the primary output's EDID on the host when Flatpak hides sysfs."""
-        app = QApplication.instance()
-        screen = app.primaryScreen() if app else None
-        output_name = screen.name() if screen else ""
-        if not output_name or not re.fullmatch(r"[A-Za-z0-9_.-]+", output_name):
-            return None
-
-        script = 'for file in /sys/class/drm/card*-"$1"/edid; do if [ -r "$file" ]; then cat "$file"; exit 0; fi; done; exit 1'
-        try:
-            result = subprocess.run(["flatpak-spawn", "--host", "sh", "-c", script, "sh", output_name], capture_output=True, timeout=5, check=True)
-        except (OSError, subprocess.SubprocessError) as error:
-            logger.debug(f"Host EDID lookup unavailable for {output_name}: {error}")
-            return None
-
-        resolution = SystemUtils._parse_edid_resolution(result.stdout)
-        if resolution:
-            logger.debug(f"Host EDID for {output_name}: {resolution[0]}x{resolution[1]}")
-        return resolution
 
     @staticmethod
     def get_mainscreen_resolution() -> tuple[int, int]:
@@ -745,14 +633,25 @@ class SystemUtils:
                 result = SystemUtils.get_mainscreen_resolution_kscreen()
                 if result:
                     return result
-            result = SystemUtils.get_mainscreen_resolution_flatpak_edid()
-            if result:
-                return result
-            result = SystemUtils.get_mainscreen_resolution_qt()
-            if result:
-                return result
+            try:
+                from services.desktop_service import DesktopService
+                result = DesktopService.get_mainscreen_resolution_flatpak_edid()
+                if result:
+                    return result
+                result = DesktopService.get_mainscreen_resolution_qt()
+                if result:
+                    return result
+            except ImportError:
+                pass
 
-        return SystemUtils.get_mainscreen_resolution_xrandr() or SystemUtils.get_mainscreen_resolution_qt()
+        result = SystemUtils.get_mainscreen_resolution_xrandr()
+        if result:
+            return result
+        try:
+            from services.desktop_service import DesktopService
+            return DesktopService.get_mainscreen_resolution_qt()
+        except ImportError:
+            return None
 
     @staticmethod
     def get_tool_path(tool_name: str) -> str:

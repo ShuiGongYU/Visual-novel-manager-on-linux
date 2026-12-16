@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, Signal, QTimer, QSize
 from pathlib import Path
 from game_manager import GameManager
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from game_process_manager import GameProcessManager
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from prefix_manager import PrefixManager
@@ -369,7 +370,7 @@ class GameListItem(QWidget):
 
     def browse_game(self, path):
         try:
-            SystemUtils.browse_files(path)
+            DesktopService.browse_files(path)
         except ValueError as e:
             QMessageBox.critical(self, self.tr("Error"), self.tr(str(e)))
 

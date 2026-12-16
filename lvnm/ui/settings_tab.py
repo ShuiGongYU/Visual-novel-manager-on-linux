@@ -12,6 +12,7 @@ from ui.env_var_manager_dialog import EnvVarManagerDialog
 from ui.settings_page import SettingsPage
 from PySide6.QtCore import Qt
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from core.execution_manager import ExecutionManager
 from game_manager import GameManager
 from core.logging_manager import setup_logging
@@ -137,7 +138,7 @@ class SettingsTab(SettingsPage):
 
         sgdb_link = QLabel('<a href="https://www.steamgriddb.com/profile/preferences/api" style="color: #3498db; text-decoration: none;">🔗 Get Key</a>')
         sgdb_link = QLabel('Get Key: <a href="https://www.steamgriddb.com/profile/preferences/api"> https://www.steamgriddb.com/profile/preferences/api </a>')
-        sgdb_link.linkActivated.connect(SystemUtils.open_url)
+        sgdb_link.linkActivated.connect(DesktopService.open_url)
         sgdb_link.setToolTip(self.tr("Open SteamGridDB API settings in browser"))
 
         sgdb_container.addWidget(sgdb_link)
@@ -584,7 +585,7 @@ class SettingsTab(SettingsPage):
         mapping = {0: 0.7, 1: 0.8, 2: 0.9, 3: 1.0, 4: 1.1, 5: 1.25, 6: 1.35, 7: 1.5, 8: 1.75}
         new_zoom = mapping[index]
         self.save_setting(config.USER_CONF_UI_ZOOM, new_zoom)        
-        SystemUtils.apply_ui_zoom(new_zoom)
+        DesktopService.apply_ui_zoom(new_zoom)
         self.theme_manager.update_theme()
 
     def change_log_level(self, index):

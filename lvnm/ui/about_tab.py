@@ -2,7 +2,7 @@ from core import config
 from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
-from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from ui.platform_ui import PlatformUi
 
 class AboutTab(QWidget):
@@ -34,19 +34,19 @@ class AboutTab(QWidget):
         about_layout.setLabelAlignment(Qt.AlignLeft)
 
         self.version_label_val = QLabel(config.VERSION)
-        self.version_label_val.linkActivated.connect(SystemUtils.open_url)
+        self.version_label_val.linkActivated.connect(DesktopService.open_url)
         about_layout.addRow(QLabel(self.tr("LVNM version:")), self.version_label_val)
 
         github_label = QLabel(f'<a href="{config.GIT_URL}">{config.GIT_URL}</a>')
-        github_label.linkActivated.connect(SystemUtils.open_url)
+        github_label.linkActivated.connect(DesktopService.open_url)
         about_layout.addRow(QLabel(self.tr("Github:")), github_label)
 
         github_wiki_label = QLabel(f'<a href="{config.GIT_WIKI_URL}">{config.GIT_WIKI_URL}</a>')
-        github_wiki_label.linkActivated.connect(SystemUtils.open_url)
+        github_wiki_label.linkActivated.connect(DesktopService.open_url)
         about_layout.addRow(QLabel(self.tr("Github Wiki:")), github_wiki_label)
 
         wineprefixes_label = QLabel(f'<a href="{config.WINEPREFIX_URL}">{config.WINEPREFIX_URL}</a>')
-        wineprefixes_label.linkActivated.connect(SystemUtils.open_url)
+        wineprefixes_label.linkActivated.connect(DesktopService.open_url)
         self.platform_ui.add_row(about_layout, QLabel(self.tr("Wineprefixes guide:")), wineprefixes_label, requires=Feature.WINE_CONFIGURATION)
         return about_group
 

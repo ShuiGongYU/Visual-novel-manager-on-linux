@@ -11,6 +11,7 @@ from PySide6.QtCore import Qt, QTimer, QTranslator, QLocale
 from core import config
 from ui.main_window import MainWindow
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from cli_handler import CliHandler
 from core.settings_manager import SettingsManager
 
@@ -63,7 +64,7 @@ def main():
 
     # Load UI size
     zoom = settings.get("ui_zoom", 1.0) # Default to 1.0
-    SystemUtils.apply_ui_zoom(zoom)
+    DesktopService.apply_ui_zoom(zoom)
 
     logger = logging.getLogger(__name__)
     logger.debug(sys.argv)

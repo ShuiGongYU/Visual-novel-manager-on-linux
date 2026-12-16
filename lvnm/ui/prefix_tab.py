@@ -16,6 +16,7 @@ from core.settings_manager import SettingsManager
 from core.runner_manager import RunnerManagerInterface
 from launchers.launcher_wine_game import LauncherWineGame
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 
 logger = logging.getLogger(__name__)
 
@@ -335,7 +336,7 @@ class PrefixTab(QWidget):
             return
         prefix = PrefixManager(prefix_name)
         logger.debug(prefix.prefix_path)
-        SystemUtils.browse_files(prefix.prefix_path)
+        DesktopService.browse_files(prefix.prefix_path)
     
     def open_context_menu(self, position):
         """Creates and shows the right-click menu for prefixes"""

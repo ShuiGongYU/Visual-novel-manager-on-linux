@@ -15,6 +15,7 @@ from game_manager import GameManager
 from prefix_manager import PrefixManager
 from core.model.game_card import GameCard, GameScope, SavedataConfig
 from system_utils import SystemUtils
+from services.desktop_service import DesktopService
 from vndb_manager import VndbManager
 from core.steamgrid_manager import SteamGridDbManager
 from services.workers.vndb_workers import VndbWorker
@@ -117,15 +118,15 @@ class GameSidebar(QFrame):
         links_col.setContentsMargins(15, 0, 0, 0)
         
         self.lbl_vndb_link = QLabel()
-        self.lbl_vndb_link.linkActivated.connect(SystemUtils.open_url)
+        self.lbl_vndb_link.linkActivated.connect(DesktopService.open_url)
         self.lbl_vndb_link.setStyleSheet("font-size: 14px;margin-top: 20px")
         
         self.lbl_egs_link = QLabel()
-        self.lbl_egs_link.linkActivated.connect(SystemUtils.open_url)
+        self.lbl_egs_link.linkActivated.connect(DesktopService.open_url)
         self.lbl_egs_link.setStyleSheet("font-size: 14px;")
 
         self.lbl_egs2_link = QLabel()
-        self.lbl_egs2_link.linkActivated.connect(SystemUtils.open_url)
+        self.lbl_egs2_link.linkActivated.connect(DesktopService.open_url)
         self.lbl_egs2_link.setStyleSheet("font-size: 14px;")
         
         links_col.addWidget(self.lbl_vndb_link)
