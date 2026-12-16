@@ -18,6 +18,8 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.platform = platform
         self.platform_ui = PlatformUi(platform)
+        self._force_close = False
+        self._sync_wait_dialog = None
         self.setWindowTitle(f"LVNM - {config.VERSION}")
         self.resize(1200, 800)
 
@@ -188,8 +190,10 @@ class MainWindow(QMainWindow):
         """
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("mainSplitter", self.splitter.saveState())
+        # 退出兜底会走 os._exit，需立即落盘
+        self.settings.sync()
 
-        if not getattr(self, "_force_close", False) and ManagedThread.has_running_critical():
+        if not self._force_close and ManagedThread.has_running_critical():
             msg_box = QMessageBox(self)
             msg_box.setIcon(QMessageBox.Question)
             msg_box.setWindowTitle(self.tr("Cloud Sync in Progress"))
@@ -234,10 +238,10 @@ class MainWindow(QMainWindow):
         timer.setInterval(100)
 
         def _check_finished():
-            if ManagedThread.has_running_critical():
+            if self._force_close or ManagedThread.has_running_critical():
                 return
             timer.stop()
-            if getattr(self, "_sync_wait_dialog", None) is not None:
+            if self._sync_wait_dialog is not None:
                 self._sync_wait_dialog.close()
                 self._sync_wait_dialog.deleteLater()
                 self._sync_wait_dialog = None
