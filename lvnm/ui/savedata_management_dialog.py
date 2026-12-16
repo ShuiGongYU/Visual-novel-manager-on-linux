@@ -418,7 +418,7 @@ class SavedataManagementDialog(QDialog):
             steps.append(TrackingSyncStep(game_data['path'], self.tr("Syncing time tracking data...")))
             
             self._pending_pipeline = PreLaunchSyncPipeline(steps, parent=self)
-            self._pending_progress = bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=False)
+            bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=False)
             self._pending_pipeline.finished.connect(
                 lambda proceed, name=game_data['name']: self._on_sync_finished(name)
             )

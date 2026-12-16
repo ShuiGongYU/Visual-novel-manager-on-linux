@@ -119,10 +119,10 @@ class PreLaunchSyncPipeline(QObject):
     # True -> 继续启动游戏；False -> 取消
     finished = Signal(bool)
 
-    def __init__(self, steps: List[SyncStep], parent=None, failure_handler=None):
+    def __init__(self, steps: List[SyncStep], parent=None):
         super().__init__(parent)
         self._steps = steps
-        self._failure_handler = failure_handler
+        self._failure_handler = None
         self._index = 0
 
     def set_failure_handler(self, handler: Callable[[str], bool]):

@@ -800,7 +800,7 @@ class GameSidebar(QFrame):
                 return
  
             self._pending_pipeline = PreLaunchSyncPipeline(steps, parent=self)
-            self._pending_progress = bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=True)
+            bind_sync_pipeline_ui(self, self._pending_pipeline, allow_proceed_on_error=True)
             self._pending_pipeline.finished.connect(
                 lambda proceed, n=name: self._on_pipeline_finished(n, proceed)
             )

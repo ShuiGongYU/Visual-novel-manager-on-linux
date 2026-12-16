@@ -12,6 +12,8 @@ from core import config
 from ui.main_window import MainWindow
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
+from services.timetracker.utils_factory import get_desktop_utils
+from core.launchers.launcher_base_game import LauncherBaseGame
 from cli_handler import CliHandler
 from core.settings_manager import SettingsManager
 
@@ -60,8 +62,6 @@ def main():
     
     app = QApplication(sys.argv)
     DesktopService.register_resolution_probes()
-    from core.launchers.launcher_base_game import LauncherBaseGame
-    from services.timetracker.utils_factory import get_desktop_utils
     LauncherBaseGame.desktop_utils_provider = staticmethod(get_desktop_utils)
 
     translator = install_translator(app, settings)
