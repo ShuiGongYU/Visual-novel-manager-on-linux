@@ -30,7 +30,7 @@ from ui.savedata_config_dialog import SavedataConfigDialog
 from timetracker.log_manager import LogManager
 from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
-from platform_profile import CURRENT_PLATFORM, Feature, IS_WINDOWS, PlatformProfile
+from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 from launchers.launcher_wine_game import umu_runtime_events
 
@@ -725,10 +725,7 @@ class GameSidebar(QFrame):
         self.combo_prefix.clear()
         self.prefixes = self._get_all_prefixes()
         self.combo_prefix.addItems(self.prefixes.keys())
-        if IS_WINDOWS:
-            self.combo_prefix.setCurrentText(config.WINDOWS_PREFIX_NAME)
-        else:
-            self.combo_prefix.setCurrentIndex(-1) # No selection initially
+        self.combo_prefix.setCurrentIndex(-1) # No selection initially
         self.prefix_warning.setVisible(False)
         self.combo_prefix.blockSignals(False)
 
@@ -901,7 +898,7 @@ class GameSidebar(QFrame):
         self.current_game.name = self.edit_name.text()
         self.current_game.path = self.edit_path.text()
         selected_prefix = self.combo_prefix.currentText()
-        self.current_game.prefix = selected_prefix or (config.WINDOWS_PREFIX_NAME if IS_WINDOWS else "")
+        self.current_game.prefix = selected_prefix or ""
         self.current_game.vndb = self.edit_vndb.text().strip()
         self.current_game.gdrive = self.gdrive_sync_checkbox.isChecked()
 
@@ -1376,7 +1373,7 @@ class GameSidebar(QFrame):
             return
         if not self.edit_name.text().strip():
             return
-        if getattr(self, "_create_mode_defaults", None) is not None and (not self.edit_path.text().strip() or not (self.combo_prefix.currentText() or IS_WINDOWS)):
+        if getattr(self, "_create_mode_defaults", None) is not None and (not self.edit_path.text().strip() or not self.combo_prefix.currentText()):
             return
         self._autosave_in_progress = True
         try:

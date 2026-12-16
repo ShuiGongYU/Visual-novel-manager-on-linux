@@ -1,6 +1,5 @@
 import logging
 
-from platform_profile import IS_WINDOWS
 from system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
@@ -11,11 +10,6 @@ def get_desktop_utils():
     Returns an INSTANCE of the correct utility class.
     """
     logger.info("Detecting current Desktop Environment")
-
-    if IS_WINDOWS:
-        from timetracker.windows_utils import WindowsUtils
-        logger.info("Using native WindowsUtils")
-        return WindowsUtils()
 
     if SystemUtils.is_desktop_environment("KDE"):
         from timetracker.kde_utils import KdeUtils

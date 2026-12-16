@@ -18,7 +18,7 @@ from ui.import_game_dialog import ImportGameDialog
 from model.game_card import GameCard
 from settings_manager import SettingsManager
 from timetracker.log_manager import LogManager
-from platform_profile import CURRENT_PLATFORM, Feature, IS_WINDOWS, PlatformProfile
+from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)
@@ -518,8 +518,7 @@ class GameTab(QWidget):
         self.game_list.clearSelection()
         
         # Create a blank game card to populate the sidebar text fields
-        default_prefix = config.WINDOWS_PREFIX_NAME if IS_WINDOWS else ""
-        empty_card = GameCard(name="", path="", prefix=default_prefix, vndb="")
+        empty_card = GameCard(name="", path="", prefix="", vndb="")
         self.card = empty_card
         self.sidebar.load_create_game(empty_card)
         

@@ -13,15 +13,16 @@ from ui.main_window import MainWindow
 from system_utils import SystemUtils
 from cli_handler import CliHandler
 from settings_manager import SettingsManager
-from platform_profile import IS_WINDOWS
 
 def install_translator(app, settings):
     language = settings.get(config.USER_CONF_LANGUAGE, "")
+    supported_codes = {lang["code"] for lang in config.LANGUAGES}
+    if language not in supported_codes:
+        language = ""
     locale = QLocale(language) if language else QLocale.system()
 
     translator = QTranslator(app)
-    use_japanese = language == "jp" or (not language and locale.language() == QLocale.Language.Japanese)
-    loaded = translator.load("lvnm_jp", str(config.LOCALE_DIR)) if use_japanese else translator.load(locale, "lvnm", "_", str(config.LOCALE_DIR))
+    loaded = translator.load(locale, "lvnm", "_", str(config.LOCALE_DIR))
     if loaded:
         app.installTranslator(translator)
         return translator
@@ -38,8 +39,7 @@ def main():
         os.environ['REQUESTS_CA_BUNDLE'] = cert_path
     
     # QFileDialog native system integration
-    if not IS_WINDOWS:
-        os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
+    os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
 
     # Close with ctrl c in terminal
     signal.signal(signal.SIGINT, signal.SIG_DFL)

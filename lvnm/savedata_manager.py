@@ -14,7 +14,6 @@ from prefix_manager import PrefixManager
 from settings_manager import SettingsManager
 from gdrive_manager import GdriveManager
 from game_manager import GameManager
-from platform_profile import IS_WINDOWS
 
 logger = logging.getLogger(__name__)
 
@@ -35,13 +34,6 @@ class SavedataManager(QObject):
         "roaming_app_data": ("AppData", "Roaming"),
         "local_app_data_low": ("AppData", "LocalLow"),
         "local_app_data": ("AppData", "Local"),
-    }
-    WINDOWS_KNOWN_FOLDER_IDS = {
-        "saved_games": "4C5C32FF-BB9D-43B0-BF1B-4A39D828C65C",
-        "documents": "FDD39AD0-238F-46AF-ADB4-6C85480369C7",
-        "roaming_app_data": "3EB685DB-65F9-4CF6-A03A-E3EF65729F3D",
-        "local_app_data_low": "A520A1A4-1780-4FF6-BD18-167343C5AF16",
-        "local_app_data": "F1B32785-6FBA-4FCF-9D55-7B8E7F157091",
     }
     SAVEDATA_SEARCH_MAX_DEPTH = 4
 
@@ -337,72 +329,6 @@ class SavedataManager(QObject):
         return Path(*parts[:2], target_user, *parts[3:])
 
     @staticmethod
-    def _windows_known_folder_path(folder_name: str) -> Path | None:
-        """Resolve a Windows known folder, respecting redirected user folders."""
-        if not IS_WINDOWS or folder_name not in SavedataManager.WINDOWS_KNOWN_FOLDER_IDS:
-            return None
-
-        try:
-            import ctypes
-            import uuid
-            from ctypes import wintypes
-
-            class GUID(ctypes.Structure):
-                _fields_ = [
-                    ("Data1", wintypes.DWORD),
-                    ("Data2", wintypes.WORD),
-                    ("Data3", wintypes.WORD),
-                    ("Data4", ctypes.c_ubyte * 8),
-                ]
-
-                @classmethod
-                def from_string(cls, value: str):
-                    return cls.from_buffer_copy(uuid.UUID(value).bytes_le)
-
-            folder_id = GUID.from_string(SavedataManager.WINDOWS_KNOWN_FOLDER_IDS[folder_name])
-            shell32 = ctypes.WinDLL("shell32", use_last_error=True)
-            ole32 = ctypes.WinDLL("ole32", use_last_error=True)
-            shell32.SHGetKnownFolderPath.argtypes = [
-                ctypes.POINTER(GUID),
-                wintypes.DWORD,
-                wintypes.HANDLE,
-                ctypes.POINTER(ctypes.c_void_p),
-            ]
-            shell32.SHGetKnownFolderPath.restype = ctypes.c_long
-            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
-            ole32.CoTaskMemFree.restype = None
-
-            result = ctypes.c_void_p()
-            status = shell32.SHGetKnownFolderPath(ctypes.byref(folder_id), 0, None, ctypes.byref(result))
-            if status == 0 and result.value:
-                try:
-                    return Path(ctypes.wstring_at(result.value))
-                finally:
-                    ole32.CoTaskMemFree(result)
-        except (AttributeError, OSError, TypeError, ValueError) as error:
-            logger.debug(f"Could not resolve Windows known folder '{folder_name}': {error}")
-
-        user_profile = Path(os.environ.get("USERPROFILE", str(Path.home())))
-        local_app_data = Path(os.environ.get("LOCALAPPDATA", str(user_profile / "AppData" / "Local")))
-        fallbacks = {
-            "saved_games": user_profile / "Saved Games",
-            "documents": user_profile / "Documents",
-            "roaming_app_data": Path(os.environ.get("APPDATA", str(user_profile / "AppData" / "Roaming"))),
-            "local_app_data_low": local_app_data.parent / "LocalLow",
-            "local_app_data": local_app_data,
-        }
-        return fallbacks.get(folder_name)
-
-    @staticmethod
-    def _windows_known_folders() -> dict[str, Path]:
-        folders = {}
-        for name in SavedataManager.WINDOWS_USER_FOLDER_PARTS:
-            path = SavedataManager._windows_known_folder_path(name)
-            if path is not None:
-                folders[name] = path
-        return folders
-
-    @staticmethod
     def _prefix_user_folder_reference(relative: Path) -> dict | None:
         """Translate drive_c/users/<user>/... into a portable known-folder reference."""
         parts = relative.parts
@@ -426,9 +352,6 @@ class SavedataManager(QObject):
 
     @staticmethod
     def _savedata_search_roots(game_data: dict) -> list[Path]:
-        if IS_WINDOWS:
-            return list(SavedataManager._windows_known_folders().values())
-
         prefix_info = PrefixManager.get_prefix_info(game_data.get("prefix", ""))
         if not prefix_info or not prefix_info.get("path"):
             return []
@@ -562,9 +485,6 @@ class SavedataManager(QObject):
     @staticmethod
     def is_savedata_inside_prefix(game_data: dict) -> bool:
         """Checks whether every configured savedata source lives inside the game's prefix."""
-        if IS_WINDOWS:
-            return False
-
         prefix_name = game_data.get("prefix", "")
         savedata_config = SavedataManager.get_savedata_config(game_data)
         sources = SavedataManager._active_sources(savedata_config)
@@ -596,19 +516,6 @@ class SavedataManager(QObject):
                 return {"kind": "install", "rel_path": src.relative_to(install_dir).as_posix()}
             except ValueError:
                 pass
-
-        if IS_WINDOWS:
-            for folder_name, folder_path in SavedataManager._windows_known_folders().items():
-                try:
-                    relative = src.relative_to(folder_path)
-                    return {
-                        "kind": "windows_user_folder",
-                        "folder": folder_name,
-                        "rel_path": relative.as_posix(),
-                    }
-                except ValueError:
-                    continue
-            return None
 
         prefix_info = PrefixManager.get_prefix_info(game_data.get("prefix", ""))
         if prefix_info and prefix_info.get("path"):
@@ -669,9 +576,6 @@ class SavedataManager(QObject):
             folder_name = str(reference.get("folder", ""))
             if folder_name not in SavedataManager.WINDOWS_USER_FOLDER_PARTS:
                 return None
-            if IS_WINDOWS:
-                root = SavedataManager._windows_known_folder_path(folder_name)
-                return root / relative if root is not None else None
 
             prefix_info = PrefixManager.get_prefix_info(game_data.get("prefix", ""))
             if not prefix_info or not prefix_info.get("path"):
@@ -690,13 +594,6 @@ class SavedataManager(QObject):
             )
 
         if kind == "prefix":
-            if IS_WINDOWS:
-                known_reference = SavedataManager._prefix_user_folder_reference(relative)
-                if known_reference is None:
-                    logger.warning(f"Cannot translate non user Wine prefix savedata location to Windows: {rel_path}")
-                    return None
-                return SavedataManager._resolve_portable_path(game_data, known_reference)
-
             prefix_info = PrefixManager.get_prefix_info(game_data.get("prefix", ""))
             if not prefix_info or not prefix_info.get("path"):
                 logger.error("_resolve_portable_location: no prefix set for game")

@@ -1,6 +1,5 @@
 import logging
 import config
-from platform_profile import IS_WINDOWS
 from model.game_card import GameCard
 from game_manager import GameManager
 from prefix_manager import PrefixManager
@@ -19,12 +18,7 @@ def create_launcher(name: str, card_override: GameCard = None, is_steam: bool = 
         raise ValueError(f"Prefix for '{game.name}' not found.")
 
     logger.debug(f"prefix_info {prefix_info}")
-    runner_type = prefix_info.get("type", config.WINDOWS if IS_WINDOWS else "wine")
-
-    if runner_type == config.WINDOWS:
-        from launchers.launcher_windows import LauncherWindows
-        logger.debug(f"create_launcher: '{name}' -> LauncherWindows")
-        return LauncherWindows(name, card_override)
+    runner_type = prefix_info.get("type", "wine")
 
     if runner_type == config.NATIVE:
         from launchers.launcher_native_game import LauncherNativeGame

@@ -1,6 +1,6 @@
 from pathlib import Path
 import tempfile
-from platform_profile import IS_WINDOWS, get_data_dir
+from platform_profile import get_data_dir
 
 VERSION = 'v0.6.2'
 
@@ -251,15 +251,11 @@ EMULATION_PC98 = "emulation-pc98"
 # Native games
 NATIVE_PREFIX_NAME = "Native"
 NATIVE = "native"
-WINDOWS_PREFIX_NAME = "Windows"
-WINDOWS = "windows"
 
 # Available UI languages ("" = follow system locale)
 LANGUAGES = [
     {"code": "", "name": "System"},
     {"code": "en", "name": "English"},
-    {"code": "de", "name": "Deutsch"},
-    {"code": "jp", "name": "日本語"},
 ]
 
 # User config
@@ -273,8 +269,7 @@ RT_UPSCALING_INSTALLED = False
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 COVERS_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
-if not IS_WINDOWS:
-    WINE_RUNNERS_DIR.mkdir(parents=True, exist_ok=True)
-    # PROTON_RUNNERS_DIR.mkdir(parents=True, exist_ok=True) # Don't create in case steam not installed
-    PREFIXES_DIR.mkdir(parents=True, exist_ok=True)
-    DXVK_DIR.mkdir(parents=True, exist_ok=True)
+WINE_RUNNERS_DIR.mkdir(parents=True, exist_ok=True)
+# PROTON_RUNNERS_DIR.mkdir(parents=True, exist_ok=True) # Don't create in case steam not installed
+PREFIXES_DIR.mkdir(parents=True, exist_ok=True)
+DXVK_DIR.mkdir(parents=True, exist_ok=True)

@@ -11,7 +11,7 @@ from pathlib import Path
 from game_manager import GameManager
 from system_utils import SystemUtils
 from game_process_manager import GameProcessManager
-from platform_profile import CURRENT_PLATFORM, Feature, IS_WINDOWS, PlatformProfile
+from platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from prefix_manager import PrefixManager
 from timetracker.log_manager import LogManager
 from settings_manager import SettingsManager
@@ -399,10 +399,10 @@ class GameListItem(QWidget):
         try:
             SystemUtils.create_desktop_shortcut(self.game_card.name, self.game_card.cover_path)
         except FileNotFoundError:
-            extension = ".cmd" if IS_WINDOWS else ".desktop"
+            extension = ".desktop"
             default_name = f"lvnm-{self.game_card.name}{extension}"
             default_path = str(Path.home() / default_name)
-            file_filter = self.tr("Windows Command Launcher (*.cmd)") if IS_WINDOWS else self.tr("Desktop Entry (*.desktop)")
+            file_filter = self.tr("Desktop Entry (*.desktop)")
             file_path, _ = QFileDialog.getSaveFileName(
                 self,
                 self.tr("Save shortcut as"),

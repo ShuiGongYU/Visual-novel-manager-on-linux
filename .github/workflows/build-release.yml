@@ -16,11 +16,8 @@ jobs:
   flatpak:
     uses: ./.github/workflows/build-flatpak.yml
 
-  windows:
-    uses: ./.github/workflows/build-windows.yml
-
   publish-release:
-    needs: [appimage, flatpak, windows]
+    needs: [appimage, flatpak]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
@@ -38,7 +35,7 @@ jobs:
           merge-multiple: true
 
       - name: Generate checksums
-        run: sha256sum LVNM-x86_64.AppImage LVNM-x86_64.flatpak LVNM-Windows-x86_64.zip > SHA256SUMS
+        run: sha256sum LVNM-x86_64.AppImage LVNM-x86_64.flatpak > SHA256SUMS
 
       - name: Set Release Variables
         run: |
@@ -79,7 +76,7 @@ jobs:
               END { if (!found) exit 1 }
             ' CHANGELOG.md > release-notes.md
           else
-            printf 'Automated build for commit: %s\nDownload the AppImage, Flatpak bundle, or portable Windows zip below.\n' "$GITHUB_SHA" > release-notes.md
+            printf 'Automated build for commit: %s\nDownload the AppImage or Flatpak bundle below.\n' "$GITHUB_SHA" > release-notes.md
           fi
 
       - name: Move Continuous Tag
@@ -100,7 +97,6 @@ jobs:
           files: |
             LVNM-x86_64.AppImage
             LVNM-x86_64.flatpak
-            LVNM-Windows-x86_64.zip
             SHA256SUMS
           draft: false
           prerelease: ${{ env.IS_PRERELEASE == 'true' }}

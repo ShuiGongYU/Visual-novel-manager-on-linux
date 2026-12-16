@@ -5,7 +5,6 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QVBoxLayout, QWidget
 )
 from pc98_manager import Pc98Manager
-from platform_profile import IS_WINDOWS
 from system_utils import SystemUtils
 from ui.settings_page import SettingsPage
 
@@ -42,21 +41,13 @@ class EmulationTab(SettingsPage):
         # Retrieve current settings
         emulation_settings = self.user_settings.get(config.USER_CONF_EMULATION, {})
 
-        linux_path_placeholders = [
+        path_placeholders = [
             self.tr("/path/to/duckstation.AppImage or duckstation-qt"),
             self.tr("/path/to/pcsx2.AppImage or pcsx2-qt"),
             self.tr("/path/to/rpcs3.AppImage or rpcs3"),
             self.tr("/path/to/emulator.AppImage or process"),
             self.tr("/path/to/emulator.AppImage or process"),
         ]
-        windows_path_placeholders = [
-            self.tr("C:\\path\\to\\duckstation-qt.exe"),
-            self.tr("C:\\path\\to\\pcsx2-qt.exe"),
-            self.tr("C:\\path\\to\\rpcs3.exe"),
-            self.tr("C:\\path\\to\\emulator.exe"),
-            self.tr("C:\\path\\to\\emulator.exe"),
-        ]
-        path_placeholders = windows_path_placeholders if IS_WINDOWS else linux_path_placeholders
         emulator_definitions = [
             (
                 self.tr("PSX"),
@@ -141,7 +132,7 @@ class EmulationTab(SettingsPage):
 
         pc98_path_row = QHBoxLayout()
         pc98_path_edit = QLineEdit(emulation_settings.get(config.USER_CONF_EMULATION_PC98_PATH, ""))
-        pc98_path_edit.setPlaceholderText(self.tr("C:\\path\\to\\retroarch.exe") if IS_WINDOWS else self.tr("/path/to/retroarch or retroarch"))
+        pc98_path_edit.setPlaceholderText(self.tr("/path/to/retroarch or retroarch"))
         pc98_path_btn = QPushButton(self.tr("Browse..."))
         pc98_path_row.addWidget(pc98_path_edit)
         pc98_path_row.addWidget(pc98_path_btn)
@@ -150,7 +141,7 @@ class EmulationTab(SettingsPage):
 
         pc98_core_row = QHBoxLayout()
         pc98_core_edit = QLineEdit(emulation_settings.get(config.USER_CONF_EMULATION_PC98_CORE_PATH, ""))
-        pc98_core_edit.setPlaceholderText(self.tr("C:\\path\\to\\np2kai_libretro.dll") if IS_WINDOWS else self.tr("/path/to/np2kai_libretro.so"))
+        pc98_core_edit.setPlaceholderText(self.tr("/path/to/np2kai_libretro.so"))
         pc98_core_btn = QPushButton(self.tr("Browse..."))
         pc98_core_row.addWidget(pc98_core_edit)
         pc98_core_row.addWidget(pc98_core_btn)
@@ -192,7 +183,7 @@ class EmulationTab(SettingsPage):
         return emulation_group
 
     def browse_emulator_path(self, target_edit):
-        name_filter = self.tr("Executables (*.exe);;All Files (*)") if IS_WINDOWS else self.tr("Executables (*.AppImage);;All Files (*)")
+        name_filter = self.tr("Executables (*.AppImage);;All Files (*)")
         file_path, _ = QFileDialog.getOpenFileName(
             self,
             self.tr("Select Emulator Executable"),
@@ -204,7 +195,7 @@ class EmulationTab(SettingsPage):
             self.flush_pending_text_settings()
 
     def browse_pc98_core_path(self, target_edit):
-        name_filter = self.tr("Libretro cores (*.dll);;All Files (*)") if IS_WINDOWS else self.tr("Libretro cores (*.so);;All Files (*)")
+        name_filter = self.tr("Libretro cores (*.so);;All Files (*)")
         file_path, _ = QFileDialog.getOpenFileName(self, self.tr("Select NP2kai Core"), "", name_filter)
         if file_path:
             target_edit.setText(file_path)
