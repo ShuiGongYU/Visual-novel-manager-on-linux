@@ -16,6 +16,11 @@ class DesktopService:
     """封装依赖 Qt 桌面/窗口系统的功能（打开链接、文件浏览、缩放与屏幕信息）。"""
 
     @staticmethod
+    def register_resolution_probes():
+        SystemUtils.flatpak_edid_resolution_probe = DesktopService.get_mainscreen_resolution_flatpak_edid
+        SystemUtils.qt_resolution_probe = DesktopService.get_mainscreen_resolution_qt
+
+    @staticmethod
     def apply_ui_zoom(zoom_factor: float):
         """
         Applies a global font-based zoom to the entire application.

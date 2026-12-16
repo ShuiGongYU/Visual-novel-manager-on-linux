@@ -18,7 +18,10 @@ from core.settings_manager import SettingsManager
 logger = logging.getLogger(__name__)
 
 class SystemUtils:
-    
+    # 由 services 层注入的 Qt 分辨率探测
+    flatpak_edid_resolution_probe = None
+    qt_resolution_probe = None
+
     GSTREAMER_PACKAGES = [
         "gstreamer", 
         "gst-plugins-ugly", 
@@ -633,25 +636,16 @@ class SystemUtils:
                 result = SystemUtils.get_mainscreen_resolution_kscreen()
                 if result:
                     return result
-            try:
-                from services.desktop_service import DesktopService
-                result = DesktopService.get_mainscreen_resolution_flatpak_edid()
+            for probe in (SystemUtils.flatpak_edid_resolution_probe, SystemUtils.qt_resolution_probe):
+                result = probe() if probe else None
                 if result:
                     return result
-                result = DesktopService.get_mainscreen_resolution_qt()
-                if result:
-                    return result
-            except ImportError:
-                pass
 
         result = SystemUtils.get_mainscreen_resolution_xrandr()
         if result:
             return result
-        try:
-            from services.desktop_service import DesktopService
-            return DesktopService.get_mainscreen_resolution_qt()
-        except ImportError:
-            return None
+        probe = SystemUtils.qt_resolution_probe
+        return probe() if probe else None
 
     @staticmethod
     def get_tool_path(tool_name: str) -> str:

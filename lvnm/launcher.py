@@ -59,6 +59,7 @@ def main():
     )
     
     app = QApplication(sys.argv)
+    DesktopService.register_resolution_probes()
 
     translator = install_translator(app, settings)
 
