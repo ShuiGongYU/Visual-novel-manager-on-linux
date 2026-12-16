@@ -1,5 +1,5 @@
 import logging
-from typing import Callable, List, Protocol
+from typing import Callable, List, Optional, Protocol
 from PySide6.QtCore import QObject, Signal
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
@@ -52,14 +52,25 @@ class SavedataSyncStep:
 
         deferred = result.get("deferred_conflicts") or []
         if deferred and self.conflict_prompt is not None:
-            resolution = self.conflict_prompt(deferred)
-            if resolution == "cancel":
-                self._on_cancelled()
-                return
-            if resolution in ("prefer_local", "prefer_remote"):
-                self._run_sync(conflict_resolution=resolution)
-                return
-            # resolution == "defer": Launch without syncing these
+            answered = False
+
+            def respond(resolution: str) -> None:
+                nonlocal answered
+                if answered:
+                    return
+                answered = True
+                if resolution == "cancel":
+                    if self._on_cancelled is not None:
+                        self._on_cancelled()
+                    return
+                if resolution in ("prefer_local", "prefer_remote"):
+                    self._run_sync(conflict_resolution=resolution)
+                    return
+                # resolution == "defer": Launch without syncing these
+                self._on_success()
+
+            self.conflict_prompt(deferred, respond)
+            return
 
         self._on_success()
 
@@ -122,10 +133,10 @@ class PreLaunchSyncPipeline(QObject):
     def __init__(self, steps: List[SyncStep], parent=None):
         super().__init__(parent)
         self._steps = steps
-        self._failure_handler = None
+        self._failure_handler: Optional[Callable[[str, Callable[[bool], None]], None]] = None
         self._index = 0
 
-    def set_failure_handler(self, handler: Callable[[str], bool]):
+    def set_failure_handler(self, handler: Callable[[str, Callable[[bool], None]], None]):
         self._failure_handler = handler
 
     def start(self):
@@ -152,8 +163,20 @@ class PreLaunchSyncPipeline(QObject):
 
     def _on_step_failed(self, error_message: str):
         self.progress_closed.emit()
-        proceed = bool(self._failure_handler(error_message)) if self._failure_handler else False
-        self.finished.emit(proceed)
+        if self._failure_handler is None:
+            self.finished.emit(False)
+            return
+
+        responded = False
+
+        def respond(proceed: bool) -> None:
+            nonlocal responded
+            if responded:
+                return
+            responded = True
+            self.finished.emit(bool(proceed))
+
+        self._failure_handler(error_message, respond)
 
     def _on_step_cancelled(self):
         self.progress_closed.emit()

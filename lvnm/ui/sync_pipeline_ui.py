@@ -13,7 +13,7 @@ def bind_sync_pipeline_ui(parent, pipeline, allow_proceed_on_error: bool = True)
     pipeline.step_changed.connect(progress.setLabelText)
     pipeline.progress_closed.connect(progress.close)
 
-    def handle_failure(error_message: str) -> bool:
+    def handle_failure(error_message: str, respond) -> None:
         if allow_proceed_on_error:
             reply = QMessageBox.question(
                 parent,
@@ -26,14 +26,15 @@ def bind_sync_pipeline_ui(parent, pipeline, allow_proceed_on_error: bool = True)
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
-            return reply == QMessageBox.Yes
+            respond(reply == QMessageBox.Yes)
+            return
 
         QMessageBox.critical(
             parent,
             QCoreApplication.translate("SyncPipelineUI", "Sync Failed"),
             QCoreApplication.translate("SyncPipelineUI", "Cloud sync failed:\n\n{}").format(error_message),
         )
-        return False
+        respond(False)
 
     pipeline.set_failure_handler(handle_failure)
     return progress

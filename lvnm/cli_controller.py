@@ -310,7 +310,9 @@ class CliController(QObject):
         self._sync_savedata_to_cloud(game, game_card.to_dict())
         steps = [SavedataSyncStep(
             game, game_card.to_dict(), f"Syncing save data with Google Drive...",
-            conflict_prompt=lambda conflicts: prompt_savedata_conflict(None, game, conflicts)
+            conflict_prompt=lambda conflicts, respond: respond(
+                prompt_savedata_conflict(None, game, conflicts)
+            ),
         )]
 
         if tracking_enabled and self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_GDRIVE_SYNC, False):

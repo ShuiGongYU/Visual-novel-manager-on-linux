@@ -785,7 +785,9 @@ class GameSidebar(QFrame):
                 steps.append(SavedataSyncStep(
                     name, game_to_start.to_dict(),
                     self.tr("Syncing save data with Google Drive..."),
-                    conflict_prompt=lambda conflicts: prompt_savedata_conflict(self, name, conflicts)
+                    conflict_prompt=lambda conflicts, respond: respond(
+                        prompt_savedata_conflict(self, name, conflicts)
+                    ),
                 ))
  
             if self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_GDRIVE_SYNC, False) and self.savedata_settings.get(config.USER_CONF_SAVEDATA_ENABLED, False) and game_to_start.gdrive:

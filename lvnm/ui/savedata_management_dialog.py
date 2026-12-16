@@ -413,7 +413,9 @@ class SavedataManagementDialog(QDialog):
 
             steps.append(SavedataSyncStep(
                 game_data['name'], game_data, self.tr("Syncing save data with Google Drive..."),
-                conflict_prompt=lambda conflicts: prompt_savedata_conflict(self, game_data['name'], conflicts)
+                conflict_prompt=lambda conflicts, respond: respond(
+                    prompt_savedata_conflict(self, game_data['name'], conflicts)
+                ),
             ))
             steps.append(TrackingSyncStep(game_data['path'], self.tr("Syncing time tracking data...")))
             
