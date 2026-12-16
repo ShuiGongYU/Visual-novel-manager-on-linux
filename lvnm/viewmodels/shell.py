@@ -9,6 +9,7 @@ from core import config
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from viewmodels.legacy_bridge import LegacyBridge
+from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.window_controller import WindowController
 
@@ -82,6 +83,7 @@ def build_page_specs(
             title="All Games",
             icon="gamepad-2",
             section="library",
+            qml="pages/LibraryPage.qml",
             legacy_factory=_create_game_tab,
         ),
         PageSpec(
@@ -159,17 +161,19 @@ def create_main_window(
     platform: PlatformProfile = CURRENT_PLATFORM,
 ) -> QQuickWindow:
     """组装导航模型、旧页面桥接与窗口控制器并加载 QML 主窗口。"""
-    bridge = LegacyBridge()
+    bridge = LegacyBridge(platform=platform)
     specs = build_page_specs(platform, bridge=bridge)
     bridge.set_specs(specs)
 
     main_nav = NavigationModel(specs, platform, {"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
+    library_vm = LibraryViewModel(bridge=bridge, platform=platform)
     window_ctrl = WindowController()
 
     singletons = {
         "NavigationModel": main_nav,
         "SettingsNavigationModel": settings_nav,
+        "LibraryViewModel": library_vm,
         "WindowController": window_ctrl,
         "LegacyBridge": bridge,
     }
