@@ -7,7 +7,7 @@ _LVNM_DIR = _REPO_ROOT / "lvnm"
 if str(_LVNM_DIR) not in sys.path:
     sys.path.insert(0, str(_LVNM_DIR))
 
-from PySide6.QtCore import QEventLoop, QMetaObject, QTimer, Qt, QUrl
+from PySide6.QtCore import QAbstractTableModel, QEventLoop, QMetaObject, QModelIndex, QTimer, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
@@ -24,7 +24,38 @@ SECTIONS = (
     "feedback",
     "containers",
     "motion",
+    "forms",
+    "lists",
 )
+
+
+class GalleryTableModel(QAbstractTableModel):
+    """画廊 LTable 演示用静态表格模型。"""
+
+    _HEADERS = ("游戏名称", "时长", "Prefix", "状态")
+    _ROWS = (
+        ("Summer Pockets", "42.5 小时", "key-vn", "已完成"),
+        ("CLANNAD", "68.0 小时", "key-vn", "已完成"),
+        ("ATRI -My Dear Moments-", "14.2 小时", "default", "在玩"),
+        ("White Album 2", "18.8 小时", "wa2", "在玩"),
+    )
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._ROWS)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._HEADERS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            if 0 <= section < len(self._HEADERS):
+                return self._HEADERS[section]
+        return None
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+            return None
+        return self._ROWS[index.row()][index.column()]
 
 
 def _collect_icon_names() -> list[str]:
@@ -83,6 +114,12 @@ def _capture_screenshots(window: QQuickWindow, theme_ctrl, out_dir: Path) -> Non
         QMetaObject.invokeMethod(window, "closeOverlays", Qt.ConnectionType.DirectConnection)
         _wait_ms(80)
 
+        QMetaObject.invokeMethod(window, "openSheet", Qt.ConnectionType.DirectConnection)
+        _wait_ms(120)
+        window.grabWindow().save(str(out_dir / "dark-sheet.png"))
+        QMetaObject.invokeMethod(window, "closeOverlays", Qt.ConnectionType.DirectConnection)
+        _wait_ms(80)
+
         # 4. reduceTransparency 开启的材质分区
         theme_ctrl.set_reduce_transparency(True)
         window.setProperty("currentSection", SECTIONS.index("materials"))
@@ -133,7 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     theme_ctrl.set_reduce_motion(args.reduce_motion)
     theme_ctrl.set_reduce_transparency(args.reduce_transparency)
 
+    table_model = GalleryTableModel(engine)
     engine.rootContext().setContextProperty("galleryIconNames", _collect_icon_names())
+    engine.rootContext().setContextProperty("galleryTableModel", table_model)
     gallery_qml = _REPO_ROOT / "tools" / "gallery" / "Gallery.qml"
     engine.load(QUrl.fromLocalFile(str(gallery_qml)))
 

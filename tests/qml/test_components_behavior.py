@@ -272,3 +272,196 @@ QtObject {
     qml_theme_controller.set_mode("dark")
     qapp.processEvents()
     assert probe.property("accentColor") == QColor("#0A84FF")
+
+
+def test_lmenu_keyboard_navigation_and_trigger(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 400
+    height: 300
+    visible: true
+    property int triggeredItem: -1
+
+    LMenu {
+        objectName: "menu"
+        LMenuItem {
+            text: "第一项"
+            onTriggered: triggeredItem = 0
+        }
+        LMenuItem {
+            text: "第二项"
+            onTriggered: triggeredItem = 1
+        }
+    }
+}
+"""
+    )
+    win.requestActivate()
+    assert QTest.qWaitForWindowActive(win)
+    menu = win.findChild(QObject, "menu")
+    assert menu is not None
+
+    QMetaObject.invokeMethod(menu, "open", Qt.ConnectionType.DirectConnection)
+    assert _wait_until(lambda: menu.property("opened") is True)
+
+    QTest.keyClick(win, Qt.Key.Key_Down)
+    QTest.keyClick(win, Qt.Key.Key_Down)
+    QTest.keyClick(win, Qt.Key.Key_Return)
+    assert _wait_until(lambda: win.property("triggeredItem") == 1)
+
+
+def test_lcombobox_selection(qapp, qml_create):
+    combo = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+LComboBox {
+    textRole: "name"
+    valueRole: "val"
+    model: [
+        { name: "Wine 9.0", val: "wine" },
+        { name: "Proton-GE", val: "proton" }
+    ]
+}
+"""
+    )
+    qapp.processEvents()
+    assert combo.property("currentIndex") == 0
+    assert combo.property("currentValue") == "wine"
+
+    combo.setProperty("currentIndex", 1)
+    qapp.processEvents()
+    assert combo.property("currentText") == "Proton-GE"
+    assert combo.property("currentValue") == "proton"
+
+
+def test_lcheckbox_toggle_and_tristate(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+Window {
+    width: 300
+    height: 200
+    visible: true
+
+    LCheckBox {
+        objectName: "cb"
+        focus: true
+        text: "同步"
+        tristate: true
+    }
+}
+"""
+    )
+    win.requestActivate()
+    assert QTest.qWaitForWindowActive(win)
+    cb = win.findChild(QObject, "cb")
+    assert cb is not None
+    cb.forceActiveFocus()
+    qapp.processEvents()
+    assert cb.property("checkState") == Qt.CheckState.Unchecked
+
+    QTest.keyClick(win, Qt.Key.Key_Space)
+    assert _wait_until(lambda: cb.property("checkState") == Qt.CheckState.PartiallyChecked)
+
+    QTest.keyClick(win, Qt.Key.Key_Space)
+    assert _wait_until(lambda: cb.property("checkState") == Qt.CheckState.Checked)
+    assert cb.property("checked") is True
+
+
+def test_lspinbox_step_and_bounds(qapp, qml_create):
+    spin = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+LSpinBox {
+    from: 0
+    to: 10
+    value: 9
+    suffix: "分钟"
+}
+"""
+    )
+    qapp.processEvents()
+    assert spin.property("displayText") == "9 分钟"
+
+    QMetaObject.invokeMethod(spin, "increase", Qt.ConnectionType.DirectConnection)
+    qapp.processEvents()
+    assert spin.property("value") == 10
+
+    QMetaObject.invokeMethod(spin, "increase", Qt.ConnectionType.DirectConnection)
+    qapp.processEvents()
+    assert spin.property("value") == 10
+
+    spin.setProperty("value", 0)
+    QMetaObject.invokeMethod(spin, "decrease", Qt.ConnectionType.DirectConnection)
+    qapp.processEvents()
+    assert spin.property("value") == 0
+
+
+def test_lsheet_escape_closes(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 600
+    height: 450
+    visible: true
+
+    LSheet {
+        objectName: "sheet"
+        title: "表单面板"
+    }
+}
+"""
+    )
+    win.requestActivate()
+    assert QTest.qWaitForWindowActive(win)
+    sheet = win.findChild(QObject, "sheet")
+    assert sheet is not None
+
+    sheet.open()
+    assert _wait_until(lambda: sheet.property("opened") is True)
+
+    QTest.keyClick(win, Qt.Key.Key_Escape)
+    assert _wait_until(lambda: sheet.property("opened") is False)
+
+
+def test_ltoast_auto_dismiss(qapp, qml_create):
+    toast = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+LToast {
+    width: 400
+    height: 200
+}
+"""
+    )
+    qapp.processEvents()
+    assert toast.property("count") == 0
+
+    QMetaObject.invokeMethod(
+        toast,
+        "show",
+        Qt.ConnectionType.DirectConnection,
+        Q_ARG("QVariant", "同步成功"),
+        Q_ARG("QVariant", "success"),
+        Q_ARG("QVariant", 80),
+    )
+    qapp.processEvents()
+    assert toast.property("count") == 1
+    assert _wait_until(lambda: toast.property("count") == 0, timeout_ms=1000)

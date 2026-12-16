@@ -14,8 +14,8 @@ ApplicationWindow {
     title: "LVNM 设计系统画廊"
     color: Theme.windowBackground
 
-    // 9 个可展示分区对应的 navRail model 索引
-    readonly property var _sectionModelIndices: [1, 2, 3, 5, 6, 7, 8, 10, 11]
+    // 11 个可展示分区对应的 navRail model 索引
+    readonly property var _sectionModelIndices: [1, 2, 3, 5, 6, 7, 8, 10, 11, 13, 14]
     property int currentSection: 0
     onCurrentSectionChanged: {
         if (currentSection >= 0 && currentSection < _sectionModelIndices.length)
@@ -33,9 +33,15 @@ ApplicationWindow {
         demoDialog.open()
     }
 
+    function openSheet() {
+        demoSheet.open()
+    }
+
     function closeOverlays() {
         demoDrawer.close()
         demoDialog.close()
+        demoSheet.close()
+        demoMenu.close()
         prefPopup.close()
     }
 
@@ -616,7 +622,8 @@ ApplicationWindow {
 
                         LCard {
                             Layout.fillWidth: true
-                            RowLayout {
+                            Flow {
+                                width: parent.width
                                 spacing: Theme.spaceMd
                                 LButton {
                                     variant: "prominent"
@@ -629,6 +636,25 @@ ApplicationWindow {
                                     iconName: "triangle-alert"
                                     text: "打开警告框 (LDialog)"
                                     onClicked: demoDialog.open()
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    iconName: "layers"
+                                    text: "打开表单面板 (LSheet)"
+                                    onClicked: demoSheet.open()
+                                }
+                                LButton {
+                                    id: menuTriggerBtn
+                                    variant: "bordered"
+                                    iconName: "ellipsis"
+                                    text: "打开菜单 (LMenu)"
+                                    onClicked: demoMenu.popup(menuTriggerBtn, 0, menuTriggerBtn.height + Theme.spaceXs)
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    iconName: "info"
+                                    text: "弹出 Toast"
+                                    onClicked: demoToast.show("存档已同步到云端", "success")
                                 }
                             }
                         }
@@ -810,6 +836,138 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                // 9. 表单与输入（LFormSection / LFormRow / LComboBox / LCheckBox / LSpinBox / LTextArea）
+                ScrollView {
+                    anchors.fill: parent
+                    contentWidth: availableWidth
+                    ScrollBar.vertical: LScrollBar {}
+
+                    ColumnLayout {
+                        x: win._sidebarWidth + Theme.floatInset * 2 + Theme.contentInset
+                        y: win._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
+                        width: parent.width - x - Theme.contentInset
+                        spacing: Theme.spaceLg
+
+                        LFormSection {
+                            Layout.fillWidth: true
+                            title: "通用与启动设置"
+
+                            LFormRow {
+                                label: "默认运行环境"
+                                description: "选择创建新 Prefix 时默认使用的 Wine / Proton 版本"
+                                LComboBox {
+                                    sourceItem: backdropHost
+                                    model: ["Proton-GE 9-20", "Wine 9.0 Staging", "UMU Launcher"]
+                                    currentIndex: 0
+                                }
+                            }
+
+                            LFormRow {
+                                label: "AFK 自动暂停阈值"
+                                description: "无键鼠操作超过设定分钟数后停止计时"
+                                LSpinBox {
+                                    from: 1
+                                    to: 120
+                                    value: 15
+                                    suffix: "分钟"
+                                }
+                            }
+
+                            LFormRow {
+                                label: "启动前自动同步存档"
+                                LCheckBox {
+                                    text: "启用"
+                                    checked: true
+                                }
+                            }
+
+                            LFormRow {
+                                label: "三态复选框示例"
+                                LCheckBox {
+                                    text: "部分同步"
+                                    tristate: true
+                                    checkState: Qt.PartiallyChecked
+                                }
+                            }
+
+                            LFormRow {
+                                label: "环境变量与高级选项"
+                                description: "配置全局 DXVK、Locale 与 Gamescope 参数"
+                                navigable: true
+                                onClicked: demoToast.show("进入高级设置子页", "info")
+                            }
+                        }
+
+                        LCard {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: Theme.spaceSm
+                                Text { text: "LTEXTAREA (MONO LOG)"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                LTextArea {
+                                    Layout.fillWidth: true
+                                    mono: true
+                                    readOnly: true
+                                    text: "[22:50:12] INFO  launch: prefix=/home/lin/Games/prefixes/default\n[22:50:13] INFO  runner: proton-ge-9-20 ready\n[22:50:14] INFO  timetracker: session started"
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 10. 表格与列表（LListRow / LTable）
+                ScrollView {
+                    anchors.fill: parent
+                    contentWidth: availableWidth
+                    ScrollBar.vertical: LScrollBar {}
+
+                    ColumnLayout {
+                        x: win._sidebarWidth + Theme.floatInset * 2 + Theme.contentInset
+                        y: win._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
+                        width: parent.width - x - Theme.contentInset
+                        spacing: Theme.spaceLg
+
+                        LCard {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: Theme.spaceSm
+                                Text { text: "LLISTROW"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                LListRow {
+                                    Layout.fillWidth: true
+                                    iconName: "cpu"
+                                    title: "GE-Proton9-20"
+                                    subtitle: "/home/lin/.local/share/Steam/compatibilitytools.d/GE-Proton9-20"
+                                    selected: true
+                                    LBadge { text: "已安装"; variant: "success" }
+                                }
+                                LListRow {
+                                    Layout.fillWidth: true
+                                    iconName: "layers"
+                                    title: "default-prefix"
+                                    subtitle: "Wine 9.0 · x86_64 · 12 个游戏"
+                                    LBadge { text: "64-bit"; variant: "neutral" }
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceSm
+                            Text { text: "LTABLE (SORTABLE)"; font: Theme.footnote; color: Theme.secondaryLabel }
+                            LTable {
+                                Layout.fillWidth: true
+                                model: galleryTableModel
+                                selectedRow: 0
+                                sortColumn: 1
+                                onSortRequested: function(col, order) {
+                                    demoToast.show("请求排序列 " + col, "info")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -851,7 +1009,10 @@ ApplicationWindow {
                         { text: "反馈", icon: "info" },
                         { section: "容器与动效" },
                         { text: "容器", icon: "gamepad-2" },
-                        { text: "动效", icon: "refresh-cw" }
+                        { text: "动效", icon: "refresh-cw" },
+                        { section: "表单与列表" },
+                        { text: "表单", icon: "sliders-horizontal" },
+                        { text: "表格与列表", icon: "chart-column" }
                     ]
                     onActivated: function(idx) {
                         var secIdx = win._sectionModelIndices.indexOf(idx)
@@ -862,7 +1023,7 @@ ApplicationWindow {
 
                 Item { Layout.fillHeight: true }
 
-                LBadge { text: "18 COMPONENTS"; variant: "accent" }
+                LBadge { text: "31 COMPONENTS"; variant: "accent" }
             }
         }
 
@@ -1055,6 +1216,63 @@ ApplicationWindow {
                 LButton { variant: "prominent"; text: "保留存档"; onClicked: demoDialog.accept() }
             }
         }
+    }
+
+    // 模态表单面板
+    LSheet {
+        id: demoSheet
+        parent: mainCanvas
+        sourceItem: backdropHost
+        title: "新建 Prefix"
+
+        LFormSection {
+            Layout.fillWidth: true
+            LFormRow {
+                label: "Prefix 名称"
+                LTextField { placeholderText: "例如 key-vn" }
+            }
+            LFormRow {
+                label: "Runner"
+                LComboBox {
+                    sourceItem: backdropHost
+                    model: ["Proton-GE 9-20", "Wine 9.0"]
+                }
+            }
+        }
+
+        footerData: [
+            Item { Layout.fillWidth: true },
+            LButton { variant: "bordered"; text: "取消"; onClicked: demoSheet.close() },
+            LButton { variant: "prominent"; text: "创建"; onClicked: demoSheet.close() }
+        ]
+    }
+
+    // 右键/下拉菜单
+    LMenu {
+        id: demoMenu
+        sourceItem: backdropHost
+
+        LMenuItem { iconName: "play"; text: "启动游戏"; shortcutText: "Return" }
+        LMenuItem { iconName: "check"; text: "自动同步存档"; checkable: true; checked: true }
+        LMenu {
+            title: "运行于 Prefix"
+            sourceItem: backdropHost
+            LMenuItem { text: "default" }
+            LMenuItem { text: "key-vn" }
+        }
+        LMenuSeparator {}
+        LMenuItem { iconName: "trash-2"; text: "从库中移除"; destructive: true }
+    }
+
+    // 短提示堆叠容器
+    LToast {
+        id: demoToast
+        parent: mainCanvas
+        sourceItem: backdropHost
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Theme.spaceXl
+        z: 10
     }
 
     function rebuildColorModel() {
