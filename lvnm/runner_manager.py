@@ -77,7 +77,7 @@ class RunnerManagerInterface:
             with tarfile.open(tar_path, mode) as tar:
                 members = tar.getmembers()
                 root_folder = members[0].name.split('/')[0] if members else f"runner-{tag}"
-                tar.extractall(path=dest_dir)
+                tar.extractall(path=dest_dir, filter="tar")
                 
             logger.info(f"Success! Runner installed at: {dest_dir / root_folder}")
             if tar_path.exists():

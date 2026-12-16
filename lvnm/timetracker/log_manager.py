@@ -532,7 +532,7 @@ class LogManager(QObject):
 
         # Prevent launching duplicate threads for the same app
         if worker_key in self._gdrive_sync_workers:
-            logger.warning(f"Tracking sync already in progress for '{app_name}'. Skipping duplicate request.")
+            logger.warning(f"Tracking sync already in progress for '{worker_key}'. Skipping duplicate request.")
             return
  
         worker = TrackingSyncWorker(game_or_path)

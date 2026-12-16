@@ -185,10 +185,6 @@ def test_rename_prefix_updates_json_key_and_game_references(tmp_path):
     assert GameManager.get_game("G1").prefix == "new-name"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="prefix_manager.py:341 误写为类型注解 `prefix_data['path']: str(new_path)` 而非赋值，导致 JSON 中 path 未更新",
-)
 def test_rename_prefix_updates_path_in_json(tmp_path):
     old_dir = config.PREFIXES_DIR / "old-p"
     old_dir.mkdir(parents=True)

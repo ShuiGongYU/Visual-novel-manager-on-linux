@@ -1,9 +1,9 @@
 import io
+import os
 import json
 import tarfile
 import urllib.error
 import urllib.request
-from pathlib import Path
 
 import pytest
 import config
@@ -133,6 +133,29 @@ def test_extract_tar_extracts_real_archive_and_deletes_tarball(tmp_path):
     bad_tar = tmp_path / "bad.tar.gz"
     bad_tar.write_bytes(b"not a tar")
     assert RunnerManagerInterface.extract_tar(bad_tar, dest_dir, "bad", compression="gz") is False
+
+
+def test_extract_tar_rejects_path_traversal_and_keeps_exec_bit(tmp_path):
+    dest_dir = tmp_path / "dest"
+    dest_dir.mkdir()
+
+    evil_tar = tmp_path / "evil.tar.gz"
+    with tarfile.open(evil_tar, "w:gz") as tar:
+        info = tarfile.TarInfo("../escaped.txt")
+        info.size = 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    assert RunnerManagerInterface.extract_tar(evil_tar, dest_dir, "evil", compression="gz") is False
+    assert not (tmp_path / "escaped.txt").exists()
+
+    # runner 内可执行文件解压后必须保留执行权限
+    good_tar = tmp_path / "good.tar.gz"
+    with tarfile.open(good_tar, "w:gz") as tar:
+        info = tarfile.TarInfo("runner/bin/wine")
+        info.size = 1
+        info.mode = 0o755
+        tar.addfile(info, io.BytesIO(b"x"))
+    assert RunnerManagerInterface.extract_tar(good_tar, dest_dir, "good", compression="gz") is True
+    assert os.access(dest_dir / "runner" / "bin" / "wine", os.X_OK)
 
 
 def test_protonge_releases_and_download_resolution(monkeypatch):

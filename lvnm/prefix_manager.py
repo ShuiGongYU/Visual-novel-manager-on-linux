@@ -338,7 +338,7 @@ class PrefixManager:
                     # Extract the old data and update the specific fields
                     prefix_data = json_file.pop(old_name)
                     prefix_data["name"] = new_name
-                    prefix_data["path"]: str(new_path)
+                    prefix_data["path"] = str(new_path)
                     prefix_data["update_date"] = datetime.today().strftime('%Y-%m-%d %H:%M:%S')
                     
                     # Insert under the new key
@@ -401,7 +401,7 @@ class PrefixManager:
                         
                         # Extract
                         with tarfile.open(archive_path, "r:gz") as tar:
-                            tar.extractall(path=tmp_path)
+                            tar.extractall(path=tmp_path, filter="tar")
                         
                         # Find extracted folder (usually dxvk-v2.x)
                         extracted = next(tmp_path.glob("dxvk-*"))

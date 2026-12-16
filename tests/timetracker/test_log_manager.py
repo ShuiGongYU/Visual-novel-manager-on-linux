@@ -235,10 +235,6 @@ def test_sync_tracking_to_gdrive_upload_download_and_skip(qapp, tmp_path, monkey
     assert downloads == [("remote-1", f"{log_name}.csv")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="timetracker/log_manager.py:535 日志中引用了未定义的变量 app_name，重复触发同步时会抛出 NameError",
-)
 def test_start_gdrive_sync_duplicate_worker_logs_without_name_error(qapp, monkeypatch):
     lm = LogManager()
     lm._gdrive_sync_workers["vn.exe"] = object()
