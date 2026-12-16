@@ -113,8 +113,8 @@ Item {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.leftMargin: Math.min(root.radius, width / 4)
-        anchors.rightMargin: Math.min(root.radius, width / 4)
+        anchors.leftMargin: Math.min(root.radius, root.width / 4)
+        anchors.rightMargin: Math.min(root.radius, root.width / 4)
         height: Theme.borderWidth
         color: root._spec.highlight
     }

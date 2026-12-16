@@ -1034,7 +1034,7 @@ ApplicationWindow {
         title: "删除游戏档案"
 
         ColumnLayout {
-            width: Theme.space3xl * 10
+            width: Math.max(Theme.space3xl * 10, dialogButtons.implicitWidth)
             spacing: Theme.spaceMd
 
             Text {
@@ -1046,6 +1046,7 @@ ApplicationWindow {
             }
 
             RowLayout {
+                id: dialogButtons
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
                 LButton { variant: "bordered"; destructive: true; text: "彻底删除"; onClicked: demoDialog.accept() }

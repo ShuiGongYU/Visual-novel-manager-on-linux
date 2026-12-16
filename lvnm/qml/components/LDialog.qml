@@ -39,9 +39,9 @@ Dialog {
     scale: 1.05 - 0.05 * enterSpring.value
     opacity: enterSpring.value
 
+    // 遮罩强度走颜色透明度：Popup 显隐时会直接改写 dimmer 的 opacity，绑定会被打断
     Overlay.modal: Rectangle {
-        color: Theme.scrim
-        opacity: enterSpring.value
+        color: Qt.rgba(Theme.scrim.r, Theme.scrim.g, Theme.scrim.b, Theme.scrim.a * enterSpring.value)
     }
 
     background: LGlass {
