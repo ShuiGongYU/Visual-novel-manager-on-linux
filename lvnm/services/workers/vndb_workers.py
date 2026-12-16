@@ -1,9 +1,10 @@
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
 
 from core.vndb_manager import VndbManager
+from services.managed_thread import ManagedThread
 
 
-class VndbWorker(QThread):
+class VndbWorker(ManagedThread):
     # Signal that sends (game_name, results_list)
     finished = Signal(str, list)
 
@@ -19,7 +20,7 @@ class VndbWorker(QThread):
         self.finished.emit(self.game_name, results or [])
 
 
-class VndbSearchWorker(QThread):
+class VndbSearchWorker(ManagedThread):
     results_ready = Signal(str, list, bool)
 
     def __init__(self, search_term):
@@ -37,7 +38,7 @@ class VndbSearchWorker(QThread):
             self.results_ready.emit(self.search_term, results, has_more)
 
 
-class VndbReleaseImagesWorker(QThread):
+class VndbReleaseImagesWorker(ManagedThread):
     images_ready = Signal(list)
 
     def __init__(self, vndb_id, main_cover_url=None):

@@ -1,14 +1,17 @@
 import logging
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
+
+from services.managed_thread import ManagedThread
 
 logger = logging.getLogger(__name__)
 
 
-class GdriveSyncWorker(QThread):
+class GdriveSyncWorker(ManagedThread):
     """
     Runs SavedataManager.sync_savedata_to_gdrive() in a background thread
     """
+    critical_on_exit = True
     sync_succeeded = Signal(str, dict)
     sync_failed = Signal(str, str)
 

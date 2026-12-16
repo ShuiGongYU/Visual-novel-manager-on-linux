@@ -1,9 +1,10 @@
 import logging
 from core import config
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFormLayout, QFrame, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.system_utils import SystemUtils
+from services.managed_thread import ManagedThread
 from ui.platform_ui import PlatformUi
 
 logger = logging.getLogger(__name__)
@@ -129,7 +130,7 @@ class SystemInfoTab(QWidget):
                 self._sysinfo_values[key].setText(self.check(gstreamer.get(pkg)))
 
 
-class SystemInfoWorker(QThread):
+class SystemInfoWorker(ManagedThread):
     results_ready = Signal(dict, dict)
 
     def run(self):

@@ -3,13 +3,14 @@ import datetime
 import os
 import threading
 import logging
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
 from core.timetracker.system_utils import SystemUtils
 from core.timetracker.log_manager import LogManager
+from services.managed_thread import ManagedThread
 
 logger = logging.getLogger(__name__)
 
-class TrackerWorker(QThread):
+class TrackerWorker(ManagedThread):
     log_message = Signal(str)
     stats_updated = Signal(dict)
 
@@ -114,7 +115,7 @@ class TrackerWorker(QThread):
         # Accumulator for sub-second precision
         accumulator = 0.0
 
-        while self.running:
+        while self.running and not self.isInterruptionRequested():
             now = time.monotonic()
             delta = now - last_tick
             last_tick = now

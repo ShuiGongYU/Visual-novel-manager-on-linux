@@ -8,9 +8,10 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QHBoxLayout, QLabel, QApplication, QStyle,
     QMessageBox
 )
-from PySide6.QtCore import Qt, QTimer, QSize, QEvent, Signal, QThread
+from PySide6.QtCore import Qt, QTimer, QSize, QEvent, Signal
 from PySide6.QtGui import QPixmap
 from core.steamgrid_manager import SteamGridDbManager
+from services.managed_thread import ManagedThread
 from services.workers.steamgrid_workers import SteamGridDbImagesWorker
 
 logger = logging.getLogger(__name__)
@@ -296,7 +297,7 @@ class SgdbResultWidget(QWidget):
         layout.addLayout(text_layout)
 
 
-class SgdbAutocompleteWorker(QThread):
+class SgdbAutocompleteWorker(ManagedThread):
     """Searches SteamGridDB and fetches 1 grid per result to use as a thumbnail."""
     results_ready = Signal(str, list)
 

@@ -1,9 +1,10 @@
 from core import config
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QScrollArea, QVBoxLayout, QWidget
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
+from services.managed_thread import ManagedThread
 from ui.platform_ui import PlatformUi
 
 class AboutTab(QWidget):
@@ -55,7 +56,7 @@ class AboutTab(QWidget):
         if tag and url and tag.lstrip("v") != config.VERSION.lstrip("v"):
             self.version_label_val.setText(f'{config.VERSION} <a href="{url}">{self.tr("Newest version available:")} {tag}</a>')
 
-class UpdateCheckWorker(QThread):
+class UpdateCheckWorker(ManagedThread):
     results_ready = Signal(str, str)
 
     def run(self):

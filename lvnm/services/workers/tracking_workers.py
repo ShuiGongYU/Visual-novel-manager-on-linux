@@ -1,12 +1,15 @@
 import logging
 
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
+
+from services.managed_thread import ManagedThread
 
 logger = logging.getLogger(__name__)
 
 
-class TrackingSyncWorker(QThread):
+class TrackingSyncWorker(ManagedThread):
     """Runs LogManager.sync_tracking_to_gdrive() in a background thread."""
+    critical_on_exit = True
     sync_succeeded = Signal(object, dict)
     sync_failed = Signal(object, str)
 

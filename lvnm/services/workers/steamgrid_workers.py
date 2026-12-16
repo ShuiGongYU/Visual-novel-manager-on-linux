@@ -1,9 +1,10 @@
-from PySide6.QtCore import QThread, Signal
+from PySide6.QtCore import Signal
 
 from core.steamgrid_manager import SteamGridDbManager
+from services.managed_thread import ManagedThread
 
 
-class SteamGridDbSearchWorker(QThread):
+class SteamGridDbSearchWorker(ManagedThread):
     """Searches SteamGridDB by game name. Emits a list of game dicts."""
     results_ready = Signal(list)
 
@@ -22,7 +23,7 @@ class SteamGridDbSearchWorker(QThread):
             self.results_ready.emit(results)
 
 
-class SteamGridDbImagesWorker(QThread):
+class SteamGridDbImagesWorker(ManagedThread):
     """
     Fetches vertical grids and horizontal heroes for a given SteamGridDB game ID.
     Emits two lists: (grid_results, hero_results) where each item is a dict with
@@ -54,7 +55,7 @@ class SteamGridDbImagesWorker(QThread):
             self.images_ready.emit(grids, heroes + steam)
 
 
-class SteamGridDbCoverWorker(QThread):
+class SteamGridDbCoverWorker(ManagedThread):
     """Fetches and stores one automatic vertical cover for a saved game."""
     cover_ready = Signal(str, str, str)
 
