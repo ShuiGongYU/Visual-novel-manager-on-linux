@@ -6,8 +6,8 @@ from PySide6.QtCore import QObject, Signal, QTimer
 from game_manager import GameManager
 from timetracker.tracking_controller import TrackingController
 from savedata_manager import SavedataManager
-from services.workers.tracking_workers import TrackingSyncWorker
-from timetracker.log_manager import LogManager
+from services.savedata_sync_service import SavedataSyncService
+from services.tracking_sync_service import TrackingSyncService
 from launchers.launcher_factory import create_launcher
 from launchers.launcher_base_game import LauncherBaseGame
 
@@ -192,5 +192,5 @@ class GameProcessManager(QObject):
     def _sync_savedata_and_tracking(self, name, runner):
         game = GameManager.get_game(name)
         if game and game.gdrive:
-            SavedataManager.get_instance().start_gdrive_sync(name, game.to_dict())
-            LogManager.get_instance().start_gdrive_sync(game)
+            SavedataSyncService.get_instance().start_gdrive_sync(name, game.to_dict())
+            TrackingSyncService.get_instance().start_gdrive_sync(game)

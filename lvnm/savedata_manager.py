@@ -7,19 +7,16 @@ import shutil
 import os
 import tempfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from PySide6.QtCore import Signal, QObject
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.gdrive_manager import GdriveManager
 from game_manager import GameManager
-from services.workers.savedata_workers import GdriveSyncWorker
 
 logger = logging.getLogger(__name__)
 
-class SavedataManager(QObject):
-    _instance = None
+class SavedataManager:
 
     SAVEDATA_FOLDER_NAMES = ["savedata", "UserData", "save"]
     PREFIX_SAVEDATA_SEARCH_DIRS = [
@@ -47,19 +44,7 @@ class SavedataManager(QObject):
     CONFLICT_PREFER_LOCAL = "prefer_local"
     CONFLICT_PREFER_REMOTE = "prefer_remote"
 
-    gdrive_sync_succeeded = Signal(str, dict)
-    gdrive_sync_failed = Signal(str, str)
-
-    @classmethod
-    def get_instance(cls):
-        """Singleton instance accessor"""
-        if cls._instance is None:
-            cls._instance = SavedataManager()
-        return cls._instance
-
     def __init__(self):
-        super().__init__()
-        self._gdrive_sync_workers = {}
         self.user_settings = SettingsManager()
 
     @staticmethod
@@ -190,32 +175,6 @@ class SavedataManager(QObject):
                 if local_path.is_file():
                     managed_files[SavedataManager._cloud_path(source, rel_path)] = local_path
         return managed_files
-
-    def start_gdrive_sync(self, name: str, game_data: dict, conflict_resolution: str = "defer"):
-        """Runs the Gdrive sync in a background thread so it doesn't block the UI."""
-        savedata_settings = self.user_settings.get(config.USER_CONF_SAVEDATA, {})
-        if not savedata_settings.get(config.USER_CONF_SAVEDATA_ENABLED, False):
-            return
-
-        # Safety guard: Prevent launching duplicate threads for the same game
-        if name in self._gdrive_sync_workers:
-            logger.warning(f"Gdrive sync already in progress for '{name}'. Skipping duplicate request.")
-            return
-
-        worker = GdriveSyncWorker(game_data, conflict_resolution=conflict_resolution)
-        worker.sync_succeeded.connect(self._on_gdrive_sync_succeeded)
-        worker.sync_failed.connect(self._on_gdrive_sync_failed)
-        worker.finished.connect(lambda: self._gdrive_sync_workers.pop(name, None))
-
-        self._gdrive_sync_workers[name] = worker  # Retain reference against GC
-        worker.start()
-
-    def _on_gdrive_sync_succeeded(self, name: str, result: dict):
-        logger.info(f"Gdrive sync completed for '{name}': {result}")
-        self.gdrive_sync_succeeded.emit(name, result)
-
-    def _on_gdrive_sync_failed(self, name: str, error_message: str):
-        self.gdrive_sync_failed.emit(name, error_message)
 
     @staticmethod
     def copy_savedata_to_prefix(game_data: dict, prefix_name: str, overwrite: bool = False):

@@ -2,8 +2,8 @@ import logging
 from typing import Callable, List, Protocol
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QMessageBox, QProgressDialog
-from savedata_manager import SavedataManager
-from timetracker.log_manager import LogManager
+from services.savedata_sync_service import SavedataSyncService
+from services.tracking_sync_service import TrackingSyncService
 
 logger = logging.getLogger(__name__)
 
@@ -41,10 +41,10 @@ class SavedataSyncStep:
         self._run_sync(conflict_resolution="defer")
 
     def _run_sync(self, conflict_resolution):
-        manager = SavedataManager.get_instance()
-        manager.gdrive_sync_succeeded.connect(self._handle_succeeded)
-        manager.gdrive_sync_failed.connect(self._handle_failed)
-        manager.start_gdrive_sync(self.name, self.game_data, conflict_resolution=conflict_resolution)
+        service = SavedataSyncService.get_instance()
+        service.gdrive_sync_succeeded.connect(self._handle_succeeded)
+        service.gdrive_sync_failed.connect(self._handle_failed)
+        service.start_gdrive_sync(self.name, self.game_data, conflict_resolution=conflict_resolution)
 
     def _handle_succeeded(self, name, result):
         if name != self.name:
@@ -71,9 +71,9 @@ class SavedataSyncStep:
         self._on_failure(error_message)
 
     def _disconnect(self):
-        manager = SavedataManager.get_instance()
-        manager.gdrive_sync_succeeded.disconnect(self._handle_succeeded)
-        manager.gdrive_sync_failed.disconnect(self._handle_failed)
+        service = SavedataSyncService.get_instance()
+        service.gdrive_sync_succeeded.disconnect(self._handle_succeeded)
+        service.gdrive_sync_failed.disconnect(self._handle_failed)
 
 
 class TrackingSyncStep:
@@ -88,10 +88,10 @@ class TrackingSyncStep:
     def start(self, on_success, on_failure, on_cancelled=None):
         self._on_success = on_success
         self._on_failure = on_failure
-        manager = LogManager.get_instance()
-        manager.gdrive_sync_succeeded.connect(self._handle_succeeded)
-        manager.gdrive_sync_failed.connect(self._handle_failed)
-        manager.start_gdrive_sync(self.game)
+        service = TrackingSyncService.get_instance()
+        service.gdrive_sync_succeeded.connect(self._handle_succeeded)
+        service.gdrive_sync_failed.connect(self._handle_failed)
+        service.start_gdrive_sync(self.game)
 
     def _handle_succeeded(self, game, result):
         if game != self.game:
@@ -106,9 +106,9 @@ class TrackingSyncStep:
         self._on_failure(error_message)
 
     def _disconnect(self):
-        manager = LogManager.get_instance()
-        manager.gdrive_sync_succeeded.disconnect(self._handle_succeeded)
-        manager.gdrive_sync_failed.disconnect(self._handle_failed)
+        service = TrackingSyncService.get_instance()
+        service.gdrive_sync_succeeded.disconnect(self._handle_succeeded)
+        service.gdrive_sync_failed.disconnect(self._handle_failed)
 
 
 class PreLaunchSyncPipeline(QObject):

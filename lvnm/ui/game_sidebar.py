@@ -29,12 +29,13 @@ from ui.vndb_autocomplete import VndbAutocompleteLineEdit
 from ui.sgdb_autocomplete import SgdbAutocompleteLineEdit
 from ui.savedata_management_dialog import SavedataManagementDialog
 from ui.savedata_config_dialog import SavedataConfigDialog
-from timetracker.log_manager import LogManager
+from services.savedata_sync_service import SavedataSyncService
+from services.tracking_sync_service import TrackingSyncService
+from services.umu_runtime_service import UmuRuntimeService
 from pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
 from ui.savedata_conflict_prompt import prompt_savedata_conflict
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from ui.platform_ui import PlatformUi
-from launchers.launcher_wine_game import umu_runtime_events
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +75,14 @@ class GameSidebar(QFrame):
         self.process_manager = GameProcessManager.get_instance()
         self.process_manager.game_started.connect(self.on_game_started_signal)
         self.process_manager.game_stopped.connect(self.on_game_stopped_signal)
-        umu_runtime_events.setup_started.connect(self._show_runtime_progress)
-        umu_runtime_events.setup_finished.connect(self._hide_runtime_progress)
+        umu_service = UmuRuntimeService.get_instance()
+        umu_service.setup_started.connect(self._show_runtime_progress)
+        umu_service.setup_finished.connect(self._hide_runtime_progress)
         self.process_manager.tracking_updated.connect(self.on_tracking_updated_signal)
-        SavedataManager.get_instance().gdrive_sync_failed.connect(self.on_gdrive_sync_failed)
-        SavedataManager.get_instance().gdrive_sync_succeeded.connect(self.on_gdrive_sync_succeeded)
-        LogManager.get_instance().gdrive_sync_failed.connect(self.on_tracking_sync_failed)
-        LogManager.get_instance().gdrive_sync_succeeded.connect(self.on_tracking_sync_succeeded)
+        SavedataSyncService.get_instance().gdrive_sync_failed.connect(self.on_gdrive_sync_failed)
+        SavedataSyncService.get_instance().gdrive_sync_succeeded.connect(self.on_gdrive_sync_succeeded)
+        TrackingSyncService.get_instance().gdrive_sync_failed.connect(self.on_tracking_sync_failed)
+        TrackingSyncService.get_instance().gdrive_sync_succeeded.connect(self.on_tracking_sync_succeeded)
 
         # State tracking for pre-game cloud syncs
         self.game_pending_launch = None

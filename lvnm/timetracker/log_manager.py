@@ -10,32 +10,15 @@ from datetime import datetime, timedelta
 from core.settings_manager import SettingsManager
 from core.emulation_manager import EmulationManager
 from core.gdrive_manager import GdriveManager
-from PySide6.QtCore import Signal, QObject
-from services.workers.tracking_workers import TrackingSyncWorker
 
 logger = logging.getLogger(__name__)
 
-class LogManager(QObject):
-    _instance = None
-
-    # Signals for the UI
-    gdrive_sync_succeeded = Signal(object, dict)
-    gdrive_sync_failed = Signal(object, str)
-
+class LogManager:
     def __init__(self):
-        super().__init__()
         self.user_settings = SettingsManager()
         self.log_dir.mkdir(parents=True, exist_ok=True)
         self.header = "Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags\n"
         self.metadata_file = config.LAST_PLAYED_METADATA
-        self._gdrive_sync_workers = {}
-
-    @classmethod
-    def get_instance(cls):
-        """Singleton class used for the Gdrive sync/signal API."""
-        if cls._instance is None:
-            cls._instance = LogManager()
-        return cls._instance
 
     @property
     def log_dir(self) -> Path:
@@ -523,30 +506,3 @@ class LogManager(QObject):
         except Exception as e:
             logger.error(f"Error syncing tracking log to GDrive for '{game_or_path}': {e}", exc_info=True)
             raise RuntimeError(f"Error syncing tracking log to GDrive for '{game_or_path}': {e}")
-
-
-    def start_gdrive_sync(self, game_or_path):
-        """
-        Runs the tracking-log Gdrive sync for `app_name` in a background thread
-        """
-        worker_key = getattr(game_or_path, "name", str(game_or_path))
-
-        # Prevent launching duplicate threads for the same app
-        if worker_key in self._gdrive_sync_workers:
-            logger.warning(f"Tracking sync already in progress for '{worker_key}'. Skipping duplicate request.")
-            return
- 
-        worker = TrackingSyncWorker(game_or_path)
-        worker.sync_succeeded.connect(self._on_gdrive_sync_succeeded)
-        worker.sync_failed.connect(self._on_gdrive_sync_failed)
-        worker.finished.connect(lambda: self._gdrive_sync_workers.pop(worker_key, None))
- 
-        self._gdrive_sync_workers[worker_key] = worker
-        worker.start()
- 
-    def _on_gdrive_sync_succeeded(self, game_or_path, result: dict):
-        logger.info(f"Tracking sync completed for '{game_or_path}': {result.get('status')}")
-        self.gdrive_sync_succeeded.emit(game_or_path, result)
- 
-    def _on_gdrive_sync_failed(self, game_or_path, error_message: str):
-        self.gdrive_sync_failed.emit(game_or_path, error_message)

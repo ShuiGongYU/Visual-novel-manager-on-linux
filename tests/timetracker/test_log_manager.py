@@ -236,6 +236,8 @@ def test_sync_tracking_to_gdrive_upload_download_and_skip(qapp, tmp_path, monkey
 
 
 def test_start_gdrive_sync_duplicate_worker_logs_without_name_error(qapp, monkeypatch):
-    lm = LogManager()
-    lm._gdrive_sync_workers["vn.exe"] = object()
-    lm.start_gdrive_sync("vn.exe")
+    from services.tracking_sync_service import TrackingSyncService
+
+    service = TrackingSyncService()
+    service._gdrive_sync_workers["vn.exe"] = object()
+    service.start_gdrive_sync("vn.exe")

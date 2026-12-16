@@ -9,7 +9,7 @@ import threading
 import atexit
 import tempfile
 from pathlib import Path
-from PySide6.QtCore import QObject, Signal
+from core.events import Event
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
 from system_utils import SystemUtils
@@ -720,9 +720,10 @@ class LauncherWineGame(LauncherBaseGame):
             logging.debug(f"   {' '.join(self.cmd)}")
             logging.debug("="*60)
 
-# Signal object to send events when umu is downloading steam runtime
-class UmuRuntimeEvents(QObject):
-    setup_started = Signal(str)
-    setup_finished = Signal(str)
+# Event object to notify when umu is downloading steam runtime
+class UmuRuntimeEvents:
+    def __init__(self):
+        self.setup_started = Event()
+        self.setup_finished = Event()
 
 umu_runtime_events = UmuRuntimeEvents()
