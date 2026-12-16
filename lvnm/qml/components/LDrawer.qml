@@ -129,7 +129,7 @@ Popup {
                 LIconButton {
                     id: closeBtn
                     iconName: "x"
-                    tooltipText: "关闭"
+                    tooltipText: qsTr("Close")
                     onClicked: root.close()
                 }
             }

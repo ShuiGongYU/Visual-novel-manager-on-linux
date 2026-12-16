@@ -85,11 +85,28 @@ Item {
                 width: implicitWidth
                 height: implicitHeight
 
+                property bool _leaving: false
+
+                opacity: fadeSpring.value
+                scale: 0.96 + 0.04 * fadeSpring.value
+
+                SpringValue {
+                    id: fadeSpring
+                    preset: Motion.fade
+                    value: 0
+                    target: toastPill._leaving ? 0 : 1
+                    // 淡出结束后再移除，避免硬切换
+                    onSettledChanged: {
+                        if (settled && toastPill._leaving)
+                            root.dismissById(toastPill.toastId)
+                    }
+                }
+
                 Timer {
                     interval: Math.max(1, toastPill.duration)
                     running: toastPill.duration > 0
                     repeat: false
-                    onTriggered: root.dismissById(toastPill.toastId)
+                    onTriggered: toastPill._leaving = true
                 }
 
                 RowLayout {

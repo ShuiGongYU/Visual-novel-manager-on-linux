@@ -17,7 +17,8 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: Overlay.overlay
-    closePolicy: closeOnEscape ? (Popup.CloseOnEscape | Popup.CloseOnPressOutside) : Popup.CloseOnPressOutside
+    // 表单面板点外部不关闭，避免丢失未保存输入
+    closePolicy: closeOnEscape ? Popup.CloseOnEscape : Popup.NoAutoClose
     padding: Theme.spaceXl
     implicitWidth: Math.max(sheetWidth, contentCol.implicitWidth + leftPadding + rightPadding)
     implicitHeight: contentCol.implicitHeight + topPadding + bottomPadding
@@ -68,7 +69,7 @@ Popup {
 
             LIconButton {
                 iconName: "x"
-                tooltipText: "关闭"
+                tooltipText: qsTr("Close")
                 onClicked: root.close()
             }
         }

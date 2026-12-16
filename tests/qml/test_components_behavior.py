@@ -308,9 +308,12 @@ ApplicationWindow {
 
     QMetaObject.invokeMethod(menu, "open", Qt.ConnectionType.DirectConnection)
     assert _wait_until(lambda: menu.property("opened") is True)
+    # 弹出后焦点转移是异步的，按键前须等菜单拿到焦点
+    assert _wait_until(lambda: menu.property("activeFocus") is True)
 
     QTest.keyClick(win, Qt.Key.Key_Down)
     QTest.keyClick(win, Qt.Key.Key_Down)
+    assert _wait_until(lambda: menu.property("currentIndex") == 1)
     QTest.keyClick(win, Qt.Key.Key_Return)
     assert _wait_until(lambda: win.property("triggeredItem") == 1)
 
