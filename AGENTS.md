@@ -7,7 +7,7 @@ LVNM（linux-vn-manager）是面向 Linux 的视觉小说启动器，封装 Wine
 ## 1. 运行与环境
 
 - Python 3.13，依赖见 `requirements.txt`（PySide6 6.11）
-- 源码以 `lvnm/` 为根，模块之间用顶层导入（`import config`、`from game_manager import GameManager`），必须在 `lvnm/` 目录内或把它加入 `sys.path` 后运行
+- 源码以 `lvnm/` 为根，模块之间按包导入（`from core import config`、`from core.game_manager import GameManager`、`from services.desktop_service import DesktopService`），必须在 `lvnm/` 目录内或把它加入 `sys.path` 后运行
 
 ```bash
 python -m venv venv && venv/bin/pip install -r requirements.txt
@@ -22,16 +22,14 @@ cd lvnm && ../venv/bin/python launcher.py -h     # CLI 选项
 
 | 路径 | 内容 |
 |---|---|
-| `lvnm/launcher.py` | 入口：日志、翻译、GUI / CLI 分流 |
-| `lvnm/config.py` | 路径、URL、常量、环境变量模板、语言列表 |
-| `lvnm/*_manager.py` | 业务：game / prefix / runner / savedata / gdrive / steam / vndb / steamgrid 等 |
-| `lvnm/launchers/` | 启动器工厂：wine、native、emulator |
-| `lvnm/timetracker/` | 时长统计，按桌面环境适配（X11、KDE、GNOME、Hyprland、gamescope） |
-| `lvnm/model/` | dataclass 数据模型（`GameCard`、`Prefix`） |
+| `lvnm/launcher.py` | 入口：日志、翻译、GUI / CLI 分流，启动时向 core 注入 Qt 探测 |
+| `lvnm/core/` | 纯 Python：`config`、各 `*_manager`、`model/`、`launchers/`、`timetracker/` 的平台适配、`events.Event` |
+| `lvnm/services/` | Qt 边界：`workers/`、`ManagedThread`、同步服务、`DesktopService`、`timetracker/` 的 Qt / DBus 部分、启动前同步管线 |
 | `lvnm/ui/` | 旧 Qt Widgets 界面，迁移期间逐页删除 |
 | `lvnm/locale/` | Qt 翻译文件 `.ts` / `.qm` |
 | `lvnm/vn_winestuff/` | 解码器安装脚本等 Wine 辅助资源 |
 | `game_import_jsons/` | 引擎 / 厂商的游戏导入模板 |
+| `tools/` | 开发工具（QML 组件画廊等），不随程序打包 |
 | `flatpak/`、`.github/workflows/` | 打包与 CI |
 
 ## 3. 通用编码约定
@@ -51,8 +49,8 @@ lvnm/
 ├── services/    Qt 边界：QThread / 线程池任务、Signal、下载进度、登录流程
 ├── viewmodels/  暴露给 QML 的 QObject 与 QAbstractListModel，一页一个
 ├── qml/
-│   ├── theme/       Theme.qml、Motion.qml、字体、图标
-│   ├── components/  复用组件
+│   ├── theme/       模块 theme：Theme.qml、Motion.qml、SpringValue.qml、fonts/、icons/
+│   ├── components/  模块 components：复用组件，统一 L 前缀（LButton、LDrawer…）
 │   ├── pages/       各页面
 │   └── dialogs/
 ├── i18n/        翻译文件与 LanguageManager
@@ -76,6 +74,9 @@ lvnm/
 - 列表数据用 `QAbstractListModel`，不要在 QML 里拼 JS 数组充当模型
 - 业务逻辑不得写在 QML 中；QML 只做展示和把用户操作转发给 VM
 - 统计图表使用 QtGraphs，不使用 QtCharts
+- QML 以文件目录 + `qmldir` 形式加载（引擎 `addImportPath`），不编译 qrc；引擎统一由 `app.py` 的 `create_qml_engine()` 创建
+- 图标使用 Lucide 子集（`qml/theme/icons/`），通过 `image://icon/<名称>?color=#RRGGBB` 按色渲染，用 `LIcon` 引用，不要直接加载 SVG 文件
+- 离屏截图：`QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl`，否则会退回软件渲染，特效不生效
 
 ## 5. 设计规范（d3motion-pro）
 
@@ -100,14 +101,14 @@ lvnm/
 
 ### 5.3 字体
 
-- 打包 Plus Jakarta Sans 和 JetBrains Mono，用 `FontLoader` 加载；中日文回退到系统的 Noto Sans CJK
+- 打包 Plus Jakarta Sans 和 JetBrains Mono 的可变字体（`qml/theme/fonts/`，附 OFL 许可证），用 `FontLoader` 加载；中日文回退到系统的 Noto Sans CJK
 - 标题字重 700–800，字距 -0.025em 到 -0.035em
 - 分组标签：10px、大写、字距 0.08em
 - 所有会变化的数字（时长、计数、计时）必须开启 `tnum`，避免数字变化时宽度跳动
 
 ### 5.4 动效
 
-- 参数放在 `Motion.qml` 单例，统一用自定义的 `SpringBehavior`（`FrameAnimation` 驱动，半隐式欧拉积分，子步长 1/120 秒）。不用 QML 自带的 `SpringAnimation`，也不用线性或通用缓动
+- 参数放在 `Motion.qml` 单例，统一用自定义的 `SpringValue` 数值对象（`FrameAnimation` 驱动，半隐式欧拉积分，子步长 1/120 秒，静止后停止计算），写法为 `SpringValue { id: sx; target: …; preset: Motion.soft }` 再绑定 `x: sx.value`。不用 QML 自带的 `SpringAnimation`，也不用线性或通用缓动
 
 | 预设 | 刚度, 阻尼 | 用途 |
 |---|---|---|
