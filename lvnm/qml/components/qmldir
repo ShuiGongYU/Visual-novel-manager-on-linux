@@ -1,2 +1,18 @@
 module components
+CrossFade 1.0 CrossFade.qml
+LBadge 1.0 LBadge.qml
+LButton 1.0 LButton.qml
+LCard 1.0 LCard.qml
+LDialog 1.0 LDialog.qml
+LDrawer 1.0 LDrawer.qml
 LIcon 1.0 LIcon.qml
+LIconButton 1.0 LIconButton.qml
+LNavRail 1.0 LNavRail.qml
+LPanel 1.0 LPanel.qml
+LProgressBar 1.0 LProgressBar.qml
+LScrollBar 1.0 LScrollBar.qml
+LSegmented 1.0 LSegmented.qml
+LSlider 1.0 LSlider.qml
+LSwitch 1.0 LSwitch.qml
+LTextField 1.0 LTextField.qml
+LToolTip 1.0 LToolTip.qml
