@@ -9,7 +9,7 @@ from core.logging_manager import setup_logging
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import Qt, QTimer, QTranslator, QLocale
 from core import config
-from ui.main_window import MainWindow
+from viewmodels.shell import create_main_window
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from services.game_process_manager import GameProcessManager
@@ -89,7 +89,7 @@ def main():
     # Launch UI
     if len(sys.argv) == 1:
         SystemUtils.init_software_config()
-        window = MainWindow()
+        window = create_main_window(app, settings)
         window.show()
         QTimer.singleShot(0, SystemUtils.print_diagnostic_report)
     else:

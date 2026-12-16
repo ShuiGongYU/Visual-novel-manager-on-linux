@@ -407,13 +407,9 @@ class ThemeManager(QObject):
         full_qss = (self.BASE_STYLE + self.GAME_LIST_ITEM_QSS).format(**colors)
         
         # Apply to the WHOLE application
-        QApplication.instance().setStyleSheet(full_qss)
-
-        from ui.main_window import MainWindow
-        for widget in QApplication.instance().topLevelWidgets():
-            if isinstance(widget, MainWindow):
-                widget.update_sidebar_font()
-                break
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.setStyleSheet(full_qss)
 
         self.theme_changed.emit()
 
