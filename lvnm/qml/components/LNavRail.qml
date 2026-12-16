@@ -2,21 +2,46 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 竖向导航栏：选中高亮胶囊上下沿分别使用 lead / trail 弹簧产生拉伸效果
+// macOS Source List 侧栏：支持分组标题、单个 standard 弹簧指示块、键盘切换跳过分组
 Control {
     id: root
 
     property var model: []
     property int currentIndex: 0
 
-    readonly property alias pillTopSpring: pillTop
-    readonly property alias pillBottomSpring: pillBottom
+    readonly property alias pillSpring: pillY
     signal activated(int index)
 
-    property int _lastIndex: 0
+    function _isSection(item) {
+        return item && item.section !== undefined
+    }
+
+    function _firstSelectableIndex() {
+        for (var i = 0; i < itemRepeater.count; i++) {
+            if (!_isSection(root.model[i]))
+                return i
+        }
+        return -1
+    }
+
+    function _stepSelectable(delta) {
+        var count = itemRepeater.count
+        if (count <= 0)
+            return
+        var idx = root.currentIndex + delta
+        while (idx >= 0 && idx < count) {
+            if (!_isSection(root.model[idx])) {
+                _select(idx)
+                return
+            }
+            idx += delta
+        }
+    }
 
     function _select(idx) {
         if (!root.enabled || idx < 0 || idx >= itemRepeater.count)
+            return
+        if (_isSection(root.model[idx]))
             return
         if (root.currentIndex !== idx)
             root.currentIndex = idx
@@ -25,25 +50,15 @@ Control {
 
     function _syncPill(immediate) {
         var item = itemRepeater.itemAt(root.currentIndex)
-        if (!item)
+        if (!item || _isSection(root.model[root.currentIndex]))
             return
-        var topY = item.y
-        var bottomY = item.y + item.height
         if (immediate) {
-            pillTop.preset = Motion.soft
-            pillBottom.preset = Motion.soft
-            pillTop.jump(topY)
-            pillBottom.jump(bottomY)
-            _lastIndex = root.currentIndex
-            return
+            pillY.jump(item.y)
+            pillH.jump(item.height)
+        } else {
+            pillY.target = item.y
+            pillH.target = item.height
         }
-        // 向下移动时下沿领先、上沿跟随；向上移动时上沿领先、下沿跟随
-        var movingDown = root.currentIndex > _lastIndex
-        pillTop.preset = movingDown ? Motion.trail : Motion.lead
-        pillBottom.preset = movingDown ? Motion.lead : Motion.trail
-        pillTop.target = topY
-        pillBottom.target = bottomY
-        _lastIndex = root.currentIndex
     }
 
     focusPolicy: Qt.StrongFocus
@@ -52,21 +67,20 @@ Control {
     implicitHeight: navColumn.implicitHeight + topPadding + bottomPadding
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
-    Keys.onUpPressed: _select(Math.max(0, currentIndex - 1))
-    Keys.onDownPressed: _select(Math.min(itemRepeater.count - 1, currentIndex + 1))
+    Keys.onUpPressed: _stepSelectable(-1)
+    Keys.onDownPressed: _stepSelectable(1)
 
     onCurrentIndexChanged: _syncPill(false)
 
     SpringValue {
-        id: pillTop
-        objectName: "pillTopSpring"
-        preset: Motion.soft
+        id: pillY
+        objectName: "pillSpring"
+        preset: Motion.standard
     }
 
     SpringValue {
-        id: pillBottom
-        objectName: "pillBottomSpring"
-        preset: Motion.soft
+        id: pillH
+        preset: Motion.standard
     }
 
     background: Rectangle {
@@ -90,67 +104,87 @@ Control {
 
         Rectangle {
             x: 0
-            y: Math.min(pillTop.value, pillBottom.value)
+            y: pillY.value
             width: parent.width
-            height: Math.max(0, Math.abs(pillBottom.value - pillTop.value))
-            radius: Theme.radiusRow
-            color: Theme.bgFill
+            height: pillH.value
+            radius: Theme.radiusControl
+            color: Window.active ? Theme.accentSubtle : Theme.fill
             visible: itemRepeater.count > 0 && height > 0
         }
 
         Column {
             id: navColumn
             width: parent.width
-            spacing: Theme.spaceXs
+            spacing: Theme.spaceXs / 2
 
             Repeater {
                 id: itemRepeater
                 model: root.model
 
-                onCountChanged: Qt.callLater(function() { root._syncPill(true) })
+                onCountChanged: Qt.callLater(function() {
+                    if (root.currentIndex >= 0 && root.currentIndex < root.model.length && root._isSection(root.model[root.currentIndex])) {
+                        var first = root._firstSelectableIndex()
+                        if (first >= 0)
+                            root.currentIndex = first
+                    }
+                    root._syncPill(true)
+                })
 
                 delegate: Item {
                     id: navItem
                     required property var modelData
                     required property int index
 
-                    readonly property bool selected: index === root.currentIndex
-                    readonly property string itemText: modelData && modelData.text !== undefined ? String(modelData.text) : ""
-                    readonly property string itemIcon: modelData && modelData.icon !== undefined ? String(modelData.icon) : ""
+                    readonly property bool isSection: root._isSection(modelData)
+                    readonly property bool selected: !isSection && index === root.currentIndex
+                    readonly property string itemText: isSection
+                        ? String(modelData.section)
+                        : (modelData && modelData.text !== undefined ? String(modelData.text) : "")
+                    readonly property string itemIcon: (!isSection && modelData && modelData.icon !== undefined)
+                        ? String(modelData.icon)
+                        : ""
 
                     width: navColumn.width
-                    height: Theme.controlHeightMd + Theme.spaceXs
+                    height: isSection ? Theme.controlHeightSm : Theme.controlHeightMd
 
                     onYChanged: if (selected) root._syncPill(false)
 
+                    Text {
+                        visible: navItem.isSection
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.leftMargin: Theme.spaceMd
+                        anchors.bottomMargin: Theme.spaceXs
+                        text: navItem.itemText
+                        font: Theme._makeFont(Theme.fontSizeSubheadline, Font.DemiBold)
+                        color: Theme.secondaryLabel
+                        elide: Text.ElideRight
+                    }
+
                     Row {
+                        visible: !navItem.isSection
                         anchors.fill: parent
                         anchors.leftMargin: Theme.spaceMd
                         anchors.rightMargin: Theme.spaceMd
-                        spacing: Theme.spaceMd
+                        spacing: Theme.spaceSm
 
                         LIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: navItem.itemIcon !== ""
                             name: navItem.itemIcon
                             size: Theme.iconMd
-                            color: navItem.selected || navMouse.containsMouse
-                                ? Theme.textPrimary
-                                : Theme.textSecondary
+                            color: Theme.accent
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            width: parent.width - (navItem.itemIcon !== "" ? (Theme.iconMd + Theme.spaceMd) : 0)
+                            width: parent.width - (navItem.itemIcon !== "" ? (Theme.iconMd + Theme.spaceSm) : 0)
                             text: navItem.itemText
-                            font: Qt.font({
-                                family: Theme.fontSans,
-                                pixelSize: Theme.fontSizeBody,
-                                weight: navItem.selected ? Theme.weightDemiBold : Theme.weightMedium
-                            })
+                            font: navItem.selected ? Theme.headline : Theme.body
                             color: navItem.selected || navMouse.containsMouse
-                                ? Theme.textPrimary
-                                : Theme.textSecondary
+                                ? Theme.label
+                                : Theme.secondaryLabel
                             elide: Text.ElideRight
                         }
                     }
@@ -158,8 +192,9 @@ Control {
                     MouseArea {
                         id: navMouse
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        enabled: !navItem.isSection
+                        hoverEnabled: !navItem.isSection
+                        cursorShape: navItem.isSection ? Qt.ArrowCursor : Qt.PointingHandCursor
                         onClicked: {
                             root.forceActiveFocus()
                             root._select(navItem.index)
@@ -170,5 +205,12 @@ Control {
         }
     }
 
-    Component.onCompleted: Qt.callLater(function() { root._syncPill(true) })
+    Component.onCompleted: Qt.callLater(function() {
+        if (root.currentIndex >= 0 && root.currentIndex < root.model.length && root._isSection(root.model[root.currentIndex])) {
+            var first = root._firstSelectableIndex()
+            if (first >= 0)
+                root.currentIndex = first
+        }
+        root._syncPill(true)
+    })
 }

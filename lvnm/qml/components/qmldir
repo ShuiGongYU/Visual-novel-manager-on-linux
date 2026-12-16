@@ -5,6 +5,7 @@ LButton 1.0 LButton.qml
 LCard 1.0 LCard.qml
 LDialog 1.0 LDialog.qml
 LDrawer 1.0 LDrawer.qml
+LGlass 1.0 LGlass.qml
 LIcon 1.0 LIcon.qml
 LIconButton 1.0 LIconButton.qml
 LNavRail 1.0 LNavRail.qml

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 滑块控件：拖动或悬停时手柄由 pop 弹簧放大
+// 滑块控件：细轨道与带阴影白色圆形手柄，拖动 1:1 跟手
 Slider {
     id: root
 
@@ -10,38 +10,42 @@ Slider {
     implicitHeight: Theme.controlHeightSm
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
-    SpringValue {
-        id: handleScale
-        preset: Motion.pop
-        value: 1
-        target: root.pressed ? 1.25 : (root.hovered ? 1.1 : 1.0)
-    }
-
     background: Rectangle {
         x: root.leftPadding
         y: root.topPadding + root.availableHeight / 2 - height / 2
         width: root.availableWidth
         height: Theme.spaceXs
-        radius: Theme.radiusPill
-        color: Theme.bgFill
+        radius: Theme.radiusCapsule
+        color: Theme.fill
 
         Rectangle {
             width: root.visualPosition * parent.width
             height: parent.height
-            radius: Theme.radiusPill
+            radius: Theme.radiusCapsule
             color: Theme.accent
         }
     }
 
-    handle: Rectangle {
+    handle: Item {
         x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
         y: root.topPadding + root.availableHeight / 2 - height / 2
         width: Theme.spaceLg
         height: Theme.spaceLg
-        radius: Theme.radiusPill
-        color: Theme.thumbColor
-        scale: handleScale.value
-        border.width: root.visualFocus ? Theme.focusRingWidth : Theme.borderWidth
-        border.color: root.visualFocus ? Theme.focusRing : Theme.borderMedium
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: Theme.borderWidth
+            anchors.bottomMargin: -Theme.borderWidth
+            radius: Theme.radiusCapsule
+            color: Theme.thumbShadow
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCapsule
+            color: Theme.thumbColor
+            border.width: root.visualFocus ? Theme.focusRingWidth : 0
+            border.color: Theme.focusRing
+        }
     }
 }

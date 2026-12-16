@@ -2,33 +2,32 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 卡片容器：bgCard 底色与 panel 圆角，可选悬停微抬升
+// 卡片容器：contentBackground 底色与 card 圆角，无描边，轻阴影区分
 Control {
     id: root
 
-    property bool hoverLift: false
-    readonly property int innerRadius: Theme.inner(Theme.radiusPanel, padding)
+    readonly property int innerRadius: Theme.inner(Theme.radiusCard, padding)
     default property alias contentData: bodyContainer.data
 
     padding: Theme.spaceLg
     implicitWidth: bodyContainer.implicitWidth + leftPadding + rightPadding
     implicitHeight: bodyContainer.implicitHeight + topPadding + bottomPadding
 
-    SpringValue {
-        id: liftSpring
-        preset: Motion.soft
-        target: (root.hoverLift && root.hovered && root.enabled) ? -Theme.spaceXs : 0
-    }
+    background: Item {
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: -Theme.borderWidth
+            anchors.topMargin: Theme.borderWidth
+            anchors.bottomMargin: -Theme.spaceXs / 2
+            radius: Theme.radiusCard + Theme.borderWidth
+            color: Theme.cardShadow
+        }
 
-    transform: Translate {
-        y: liftSpring.value
-    }
-
-    background: Rectangle {
-        radius: Theme.radiusPanel
-        color: Theme.bgCard
-        border.width: Theme.borderWidth
-        border.color: (root.hoverLift && root.hovered) ? Theme.borderMedium : Theme.borderSubtle
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCard
+            color: Theme.contentBackground
+        }
     }
 
     contentItem: Item {

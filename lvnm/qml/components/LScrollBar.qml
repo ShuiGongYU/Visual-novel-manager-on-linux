@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 细滚动条：悬停加宽，闲置淡出
+// macOS 覆盖式滚动条：闲置隐藏，滚动时出现，悬停加宽
 ScrollBar {
     id: root
 
@@ -15,7 +15,7 @@ ScrollBar {
 
     SpringValue {
         id: thicknessSpring
-        preset: Motion.pop
+        preset: Motion.quick
         value: Theme.spaceXs
         target: (root.hovered || root.pressed) ? Theme.spaceSm : Theme.spaceXs
     }
@@ -24,14 +24,14 @@ ScrollBar {
         id: opacitySpring
         preset: Motion.fade
         value: 0
-        target: root._activeState ? 1.0 : 0.2
+        target: root._activeState ? 1.0 : 0.0
     }
 
     contentItem: Rectangle {
         implicitWidth: root._isVertical ? thicknessSpring.value : Theme.space3xl
         implicitHeight: root._isVertical ? Theme.space3xl : thicknessSpring.value
-        radius: Theme.radiusPill
-        color: (root.hovered || root.pressed) ? Theme.textSecondary : Theme.textMuted
+        radius: Theme.radiusCapsule
+        color: (root.hovered || root.pressed) ? Theme.secondaryLabel : Theme.tertiaryLabel
         opacity: opacitySpring.value
     }
 }

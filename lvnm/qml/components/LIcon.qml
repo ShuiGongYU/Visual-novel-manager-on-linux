@@ -6,8 +6,8 @@ Image {
     id: root
 
     property string name: ""
-    property color color: Theme.textPrimary
-    property int size: 18
+    property color color: Theme.label
+    property int size: Theme.iconMd
 
     width: size
     height: size

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 分段选择控件：选中指示块使用 settle 弹簧滑动
+// 胶囊分段控件：浮起指示块使用 standard 弹簧滑动
 Control {
     id: root
 
@@ -59,24 +59,22 @@ Control {
     SpringValue {
         id: pillX
         objectName: "indicatorSpring"
-        preset: Motion.settle
+        preset: Motion.standard
     }
 
     SpringValue {
         id: pillW
-        preset: Motion.settle
+        preset: Motion.standard
     }
 
     background: Rectangle {
-        radius: Theme.radiusRow
-        color: Theme.bgInput
-        border.width: Theme.borderWidth
-        border.color: Theme.borderSubtle
+        radius: Theme.radiusCapsule
+        color: Theme.secondaryFill
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: Theme.radiusRow + Theme.focusRingWidth
+            radius: Theme.radiusCapsule
             color: Qt.rgba(0, 0, 0, 0)
             border.width: Theme.focusRingWidth
             border.color: Theme.focusRing
@@ -89,15 +87,23 @@ Control {
         implicitHeight: segRow.implicitHeight
 
         Rectangle {
+            x: pillX.value
+            y: Theme.borderWidth
+            width: pillW.value
+            height: parent.height
+            radius: Theme.radiusCapsule
+            color: Theme.thumbShadow
+            visible: itemRepeater.count > 0 && width > 0
+        }
+
+        Rectangle {
             id: pill
             x: pillX.value
             y: 0
             width: pillW.value
             height: parent.height
-            radius: Theme.inner(Theme.radiusRow, root.padding)
-            color: Theme.bgElevated
-            border.width: Theme.borderWidth
-            border.color: Theme.borderSubtle
+            radius: Theme.radiusCapsule
+            color: Theme.segmentedThumb
             visible: itemRepeater.count > 0 && width > 0
         }
 
@@ -138,21 +144,17 @@ Control {
                             visible: segItem.itemIcon !== ""
                             name: segItem.itemIcon
                             size: Theme.iconSm
-                            color: segItem.selected ? Theme.textPrimary : Theme.textSecondary
+                            color: segItem.selected ? Theme.label : Theme.secondaryLabel
                         }
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: segItem.itemText !== ""
                             text: segItem.itemText
-                            font: Qt.font({
-                                family: Theme.fontSans,
-                                pixelSize: Theme.fontSizeCaption,
-                                weight: Theme.weightDemiBold
-                            })
+                            font: segItem.selected ? Theme.headline : Theme.callout
                             color: segItem.selected || itemMouse.containsMouse
-                                ? Theme.textPrimary
-                                : Theme.textSecondary
+                                ? Theme.label
+                                : Theme.secondaryLabel
                         }
                     }
 

@@ -2,9 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 模态对话框：基于 Dialog，scale 0.96→1 与透明度由 fade 弹簧驱动
+// 系统风格警告框：居中 thick 玻璃材质，scrim 遮罩并后推背景内容
 Dialog {
     id: root
+
+    property Item backgroundItem: null
+    property Item sourceItem: backgroundItem
 
     modal: true
     focus: true
@@ -17,6 +20,10 @@ Dialog {
         preset: Motion.fade
         value: 0
         target: root.opened ? 1 : 0
+        onValueChanged: {
+            if (root.backgroundItem)
+                root.backgroundItem.scale = 1.0 - 0.02 * value
+        }
     }
 
     onAboutToShow: {
@@ -24,30 +31,24 @@ Dialog {
         enterSpring.velocity = 0
     }
 
-    scale: 0.96 + 0.04 * enterSpring.value
+    onClosed: {
+        if (root.backgroundItem)
+            root.backgroundItem.scale = 1.0
+    }
+
+    scale: 1.05 - 0.05 * enterSpring.value
     opacity: enterSpring.value
 
     Overlay.modal: Rectangle {
-        color: Theme.overlay
+        color: Theme.scrim
         opacity: enterSpring.value
     }
 
-    background: Item {
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -Theme.spaceXs
-            radius: Theme.radiusSheet + Theme.spaceXs
-            color: Theme.shadowColor
-            opacity: Theme.dark ? 0.5 : 0.22
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            radius: Theme.radiusSheet
-            color: Theme.bgElevated
-            border.width: Theme.borderWidth
-            border.color: Theme.borderMedium
-        }
+    background: LGlass {
+        level: "thick"
+        radius: Theme.radiusSheet
+        sourceItem: root.sourceItem
+        active: root.opened
     }
 
     header: Item {
@@ -63,8 +64,8 @@ Dialog {
             anchors.rightMargin: root.rightPadding
             anchors.topMargin: root.topPadding
             text: root.title
-            font: Theme.heading
-            color: Theme.textPrimary
+            font: Theme.title2
+            color: Theme.label
             elide: Text.ElideRight
         }
     }

@@ -1,7 +1,7 @@
 import QtQuick
 import theme 1.0
 
-// 小胶囊徽标：支持 neutral / accent / success / warning / danger 变体与等宽数字
+// 胶囊徽标：系统色淡底 + 实色文字，numeric 开启 tnum
 Rectangle {
     id: root
 
@@ -11,11 +11,11 @@ Rectangle {
 
     readonly property color _fgColor: {
         switch (variant) {
-        case "accent": return Theme.accentHover
+        case "accent": return Theme.accent
         case "success": return Theme.success
         case "warning": return Theme.warning
         case "danger": return Theme.danger
-        default: return Theme.textSecondary
+        default: return Theme.secondaryLabel
         }
     }
 
@@ -25,26 +25,20 @@ Rectangle {
         case "success": return Theme.successSubtle
         case "warning": return Theme.warningSubtle
         case "danger": return Theme.dangerSubtle
-        default: return Theme.bgFill
+        default: return Theme.fill
         }
     }
 
     implicitWidth: badgeText.implicitWidth + Theme.spaceSm * 2
     implicitHeight: badgeText.implicitHeight + Theme.spaceXs * 2
-    radius: Theme.radiusPill
+    radius: Theme.radiusCapsule
     color: _bgColor
 
     Text {
         id: badgeText
         anchors.centerIn: parent
         text: root.text
-        font: root.numeric
-            ? Theme.numeric
-            : Qt.font({
-                family: Theme.fontSans,
-                pixelSize: Theme.fontSizeCaption,
-                weight: Theme.weightDemiBold
-            })
+        font: root.numeric ? Theme.numeric : Theme.subheadline
         color: root._fgColor
     }
 }

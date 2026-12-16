@@ -2,36 +2,37 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 按钮控件：支持 primary / ink / ghost 三种变体与可选图标
+// 胶囊按钮：prominent / bordered / plain 三种风格，按下即时缩放 0.97
 Button {
     id: root
 
-    property string variant: "ink"
+    property string variant: "bordered"
     property string iconName: ""
     property int iconSize: Theme.iconSm
+    property bool destructive: false
 
     readonly property color _fgColor: {
-        if (variant === "primary")
+        if (destructive && variant !== "prominent")
+            return Theme.danger
+        if (variant === "prominent")
             return Theme.accentOn
-        if (variant === "ink")
-            return Theme.inkOn
-        return Theme.textPrimary
+        return Theme.label
     }
 
     readonly property color _bgColor: {
-        if (variant === "primary") {
-            if (root.down)
-                return Qt.darker(Theme.accent, 1.12)
-            return root.hovered ? Theme.accentHover : Theme.accent
+        if (variant === "prominent") {
+            if (destructive)
+                return root.down ? Qt.darker(Theme.danger, 1.12) : Theme.danger
+            return root.down ? Theme.accentPressed : Theme.accent
         }
-        if (variant === "ink") {
+        if (variant === "bordered") {
             if (root.down)
-                return Qt.darker(Theme.ink, 1.08)
-            return root.hovered ? Qt.tint(Theme.ink, Theme.bgHover) : Theme.ink
+                return Theme.pressedFill
+            return root.hovered ? Theme.hoverFill : Theme.fill
         }
         if (root.down)
-            return Theme.bgFill
-        return root.hovered ? Theme.bgHover : Qt.rgba(0, 0, 0, 0)
+            return Theme.pressedFill
+        return root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0)
     }
 
     implicitHeight: Theme.controlHeightMd
@@ -44,23 +45,21 @@ Button {
 
     SpringValue {
         id: scaleSpring
-        preset: Motion.pop
+        preset: Motion.quick
         value: 1
-        target: root.down ? 0.96 : (root.hovered && root.enabled ? 1.01 : 1.0)
+        target: (root.down && root.enabled) ? 0.97 : 1.0
     }
 
     scale: scaleSpring.value
 
     background: Rectangle {
-        radius: Theme.radiusSm
+        radius: Theme.radiusCapsule
         color: root._bgColor
-        border.width: root.variant === "ghost" ? Theme.borderWidth : 0
-        border.color: root.hovered ? Theme.borderMedium : Theme.borderSubtle
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: Theme.radiusSm + Theme.focusRingWidth
+            radius: Theme.radiusCapsule
             color: Qt.rgba(0, 0, 0, 0)
             border.width: Theme.focusRingWidth
             border.color: Theme.focusRing
@@ -84,11 +83,7 @@ Button {
             anchors.verticalCenter: parent.verticalCenter
             visible: root.text !== ""
             text: root.text
-            font: Qt.font({
-                family: Theme.fontSans,
-                pixelSize: Theme.fontSizeBody,
-                weight: Theme.weightDemiBold
-            })
+            font: Theme.headline
             color: root._fgColor
         }
     }

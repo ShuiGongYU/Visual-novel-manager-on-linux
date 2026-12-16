@@ -2,13 +2,12 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 图标按钮：支持方形圆角或正圆，内置悬停提示
+// 圆形图标按钮：plain 风格，悬停显示中性填充，按下即时缩放
 Button {
     id: root
 
     property string iconName: ""
     property int iconSize: Theme.iconMd
-    property bool circular: false
     property string tooltipText: ""
 
     implicitWidth: Theme.controlHeightMd
@@ -18,23 +17,21 @@ Button {
 
     SpringValue {
         id: scaleSpring
-        preset: Motion.pop
+        preset: Motion.quick
         value: 1
-        target: root.down ? 0.92 : 1.0
+        target: (root.down && root.enabled) ? 0.97 : 1.0
     }
 
     scale: scaleSpring.value
 
     background: Rectangle {
-        radius: root.circular ? Theme.radiusPill : Theme.radiusSm
-        color: root.down ? Theme.bgFill : (root.hovered ? Theme.bgHover : Qt.rgba(0, 0, 0, 0))
-        border.width: Theme.borderWidth
-        border.color: root.hovered ? Theme.borderMedium : Theme.borderSubtle
+        radius: Theme.radiusCapsule
+        color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: root.circular ? Theme.radiusPill : (Theme.radiusSm + Theme.focusRingWidth)
+            radius: Theme.radiusCapsule
             color: Qt.rgba(0, 0, 0, 0)
             border.width: Theme.focusRingWidth
             border.color: Theme.focusRing
@@ -47,7 +44,7 @@ Button {
             anchors.centerIn: parent
             name: root.iconName
             size: root.iconSize
-            color: root.hovered ? Theme.textPrimary : Theme.textSecondary
+            color: root.hovered ? Theme.label : Theme.secondaryLabel
         }
     }
 
