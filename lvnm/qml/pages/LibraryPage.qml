@@ -250,7 +250,7 @@ Item {
         }
     }
 
-    // 1. 分段封面网格（全部游戏且配置了自定义标签时显示）
+    // 分段封面网格（全部游戏且配置了自定义标签时显示）
     ListView {
         id: sectionsListView
         objectName: "sectionsListView"
@@ -360,7 +360,7 @@ Item {
         }
     }
 
-    // 2. 平铺封面网格（无标签或已选中单个标签筛选时显示）
+    // 平铺封面网格（无标签或已选中单个标签筛选时显示）
     GridView {
         id: flatGridView
         objectName: "flatGridView"
@@ -392,7 +392,7 @@ Item {
         }
     }
 
-    // 3. 空状态：库中尚无游戏
+    // 空状态：库中尚无游戏
     LCard {
         id: emptyLibraryCard
         objectName: "emptyLibraryCard"
@@ -459,7 +459,7 @@ Item {
         }
     }
 
-    // 4. 空状态：搜索或标签筛选无结果
+    // 空状态：搜索或标签筛选无结果
     LCard {
         id: noSearchResultsCard
         objectName: "noSearchResultsCard"

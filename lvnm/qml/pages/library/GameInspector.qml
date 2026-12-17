@@ -126,7 +126,7 @@ LDrawer {
                 width: scrollArea.width
                 spacing: Theme.spaceLg
 
-                // 1. 顶部媒体区与启停操作（仅编辑模式）
+                // 顶部媒体区与启停操作（仅编辑模式）
                 ColumnLayout {
                     Layout.fillWidth: true
                     visible: GameEditor.mode === "edit"
@@ -259,7 +259,7 @@ LDrawer {
                     }
                 }
 
-                // 2. 实时计时区（仅运行且启用计时时显示）
+                // 实时计时区（仅运行且启用计时时显示）
                 LFormSection {
                     Layout.fillWidth: true
                     visible: GameEditor.mode === "edit" && Boolean(root.selectedGame && root.selectedGame.trackingActive)
@@ -320,7 +320,7 @@ LDrawer {
                     }
                 }
 
-                // 3. 基本信息分组
+                // 基本信息分组
                 LFormSection {
                     Layout.fillWidth: true
                     title: qsTr("Game")
@@ -459,7 +459,17 @@ LDrawer {
                     }
                 }
 
-                // 4. Gamescope 分组
+                // 新建模式必填提示
+                Text {
+                    Layout.fillWidth: true
+                    visible: GameEditor.mode === "create"
+                    text: qsTr("Name, path and prefix are required to add the game.")
+                    font: Theme.footnote
+                    color: Theme.secondaryLabel
+                    wrapMode: Text.WordWrap
+                }
+
+                // Gamescope 分组
                 LFormSection {
                     Layout.fillWidth: true
                     visible: GameEditor.features.gamescope
@@ -517,7 +527,7 @@ LDrawer {
                     }
                 }
 
-                // 5. 环境变量分组
+                // 环境变量分组
                 LFormSection {
                     Layout.fillWidth: true
                     visible: GameEditor.features.wineConfiguration
@@ -546,7 +556,7 @@ LDrawer {
                     }
                 }
 
-                // 6. 高级设置与图片管理过渡入口
+                // 高级设置与图片管理过渡入口
                 LFormSection {
                     Layout.fillWidth: true
 
@@ -570,19 +580,10 @@ LDrawer {
                     }
                 }
 
-                // 新建模式必填提示
-                Text {
-                    Layout.fillWidth: true
-                    visible: GameEditor.mode === "create"
-                    text: qsTr("Name, path and prefix are required to add the game.")
-                    font: Theme.footnote
-                    color: Theme.secondaryLabel
-                    wrapMode: Text.WordWrap
-                }
             }
         }
 
-        // 7. 底部操作栏：编辑模式 Export / Delete；新建模式仅 Cancel
+        // 底部操作栏：编辑模式 Export / Delete；新建模式仅 Cancel
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.spaceSm

@@ -240,7 +240,7 @@ LSheet {
         }
     }
 
-    // 1. 按文件夹模式
+    // 按文件夹模式
     RowLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.space3xl * 8
@@ -420,7 +420,7 @@ LSheet {
         }
     }
 
-    // 2. 按指定文件模式
+    // 按指定文件模式
     ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.space3xl * 8

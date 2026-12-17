@@ -218,7 +218,7 @@ def _capture(
     theme_ctrl.set_reduce_motion(True)
     theme_ctrl.set_accent(accent)
 
-    # 1. 游戏库页浅色与深色截图
+    # 游戏库页浅色与深色截图
     QTest.qWaitForWindowExposed(main_win)
     main_win.requestActivate()
     QTest.qWaitForWindowActive(main_win)
@@ -227,7 +227,7 @@ def _capture(
         _wait_ms(180)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
-    # 2. 检查器编辑态（深/浅色）
+    # 检查器编辑态（深/浅色）
     lib_vm.set_selected_name("Summer Pockets")
     game_editor.load("Summer Pockets")
     inspector = main_win.findChild(QObject, "inspectorDrawer")
@@ -241,7 +241,7 @@ def _capture(
         _wait_ms(120)
         main_win.grabWindow().save(str(out_dir / "dark-inspector.png"))
 
-        # 3. 名称自动补全下拉截图
+        # 名称自动补全下拉截图
         name_field = inspector.findChild(QObject, "inspectorNameField")
         if name_field is not None:
             thumb_file = Path(_TEMP_HOME) / "auto_thumb.png"
@@ -269,7 +269,7 @@ def _capture(
             game_editor.nameSuggestions.clear()
             _wait_ms(80)
 
-        # 4. 存档源配置面板截图
+        # 存档源配置面板截图
         savedata_sheet = inspector.findChild(QObject, "savedataConfigSheet")
         if savedata_sheet is not None:
             savedata_sheet.openWithConfig(
@@ -295,7 +295,7 @@ def _capture(
         QMetaObject.invokeMethod(inspector, "close")
         _wait_ms(140)
 
-    # 5. 检查器新建态（深/浅色）
+    # 检查器新建态（深/浅色）
     game_editor.startCreate()
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
@@ -305,7 +305,7 @@ def _capture(
     game_editor.close()
     _wait_ms(140)
 
-    # 6. 右键菜单打开状态
+    # 右键菜单打开状态
     sections_view = main_win.findChild(QObject, "sectionsListView")
     lib_page = sections_view.parent() if sections_view is not None else None
     if lib_page is not None and sections_view is not None:
@@ -317,7 +317,7 @@ def _capture(
             QMetaObject.invokeMethod(ctx_menu, "close")
             _wait_ms(100)
 
-    # 7. 删除确认对话框
+    # 删除确认对话框
     del_item = main_win.findChild(QObject, "menuDeleteItem")
     del_dlg = main_win.findChild(QObject, "deleteConfirmDialog")
     if lib_page is not None and sections_view is not None and del_item is not None and del_dlg is not None:
@@ -329,7 +329,7 @@ def _capture(
         QMetaObject.invokeMethod(del_dlg, "close")
         _wait_ms(100)
 
-    # 8. 退出确认对话框截图
+    # 退出确认对话框截图
     win_ctrl.simulate_critical = True
     main_win.requestActivate()
     main_win.close()

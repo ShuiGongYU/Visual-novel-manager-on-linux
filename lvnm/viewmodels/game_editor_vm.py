@@ -1,3 +1,4 @@
+import json
 import logging
 import urllib.parse
 from pathlib import Path
@@ -69,7 +70,7 @@ class GameEditorViewModel(QObject):
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
-        self._bridge = bridge
+        self._bridge: Optional[Any] = None
         self._platform = platform
         self._metadata_service = metadata_service or GameMetadataService.get_instance()
         self._session = session_service or GameSessionService.get_instance()
@@ -116,9 +117,28 @@ class GameEditorViewModel(QObject):
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
         self._process_mgr.game_started.connect(self._on_game_started)
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
+        self.set_bridge(bridge)
 
     def set_bridge(self, bridge: Optional[Any]) -> None:
+        if self._bridge is not None and hasattr(self._bridge, "legacyGamesChanged"):
+            try:
+                self._bridge.legacyGamesChanged.disconnect(self._reload_card_snapshot)
+            except (RuntimeError, TypeError):
+                pass
         self._bridge = bridge
+        if bridge is not None and hasattr(bridge, "legacyGamesChanged"):
+            bridge.legacyGamesChanged.connect(self._reload_card_snapshot)
+
+    def _reload_card_snapshot(self) -> None:
+        # 旧窗口可能改了表单外字段（图片、高级设置），换成磁盘最新记录，避免下次自动保存回写旧快照
+        if self._mode != "edit" or not self._original_name:
+            return
+        latest = GameManager.get_game(self._original_name)
+        if latest is None:
+            return
+        self._current_card = latest
+        self.mediaChanged.emit()
+        self.savedataChanged.emit()
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -997,8 +1017,6 @@ class GameEditorViewModel(QObject):
                 logger.error("No json data to export")
                 return
             with open(save_path, "w", encoding="utf-8") as handle:
-                import json
-
                 json.dump(json_data, handle, indent=4, ensure_ascii=False)
             self.toastRequested.emit(
                 self._tr("Game '{}' exported").format(self._original_name),

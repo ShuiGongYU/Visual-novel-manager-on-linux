@@ -246,7 +246,7 @@ def test_metadata_fetch_branches_and_api_key_error(qapp, monkeypatch):
     vm.errorOccurred.connect(lambda t, m: errors.append((t, m)))
     vm.load("MetaGame")
 
-    # 1. 非法 sgdb ID 仅记日志不调用服务
+    # 非法 sgdb ID 仅记日志不调用服务
     vm.set_metadata_id("sgdb_bad")
     vm.textEdited()
     vm.editingFinished()
@@ -254,7 +254,7 @@ def test_metadata_fetch_branches_and_api_key_error(qapp, monkeypatch):
     assert meta.vndb_calls == []
     assert meta.sgdb_calls == []
 
-    # 2. 合法 sgdb ID 且返回 False -> 发 errorOccurred
+    # 合法 sgdb ID 且返回 False -> 发 errorOccurred
     vm.set_metadata_id("sgdb12345")
     vm.textEdited()
     vm.editingFinished()
@@ -262,7 +262,7 @@ def test_metadata_fetch_branches_and_api_key_error(qapp, monkeypatch):
     assert meta.sgdb_calls == [("MetaGame", 12345)]
     assert errors and errors[0][0] == "No API Key"
 
-    # 3. 合法 VNDB ID 且变更 -> 触发 fetch_vndb；同名再编辑其他字段时因 metadataId 未变不重复拉取
+    # 合法 VNDB ID 且变更 -> 触发 fetch_vndb；同名再编辑其他字段时因 metadataId 未变不重复拉取
     vm.set_metadata_id("v11")
     vm.textEdited()
     vm.editingFinished()
@@ -380,3 +380,28 @@ def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):
     expected_clear["cover_path"] = ""
     expected_clear["cover_source_url"] = ""
     assert _raw_record("RenamedGame") == expected_clear
+
+
+class _SignalBridge(QObject):
+    legacyGamesChanged = Signal()
+
+
+def test_external_legacy_edit_not_overwritten_by_autosave(qapp, tmp_path, monkeypatch):
+    _setup_prefixes()
+    GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
+    bridge = _SignalBridge()
+    vm, _ = _make_vm(monkeypatch, bridge=bridge)
+    vm.load("CLANNAD")
+
+    # 检查器打开期间，旧窗口改了表单外字段
+    GameManager.update_game("CLANNAD", {"cover_path": "/covers/new.jpg", "arguments": "-x"})
+    bridge.legacyGamesChanged.emit()
+
+    vm.set_path("/games/clannad_hd.exe")
+    vm.textEdited()
+    vm.flush()
+
+    card = GameManager.get_game("CLANNAD")
+    assert card.path == "/games/clannad_hd.exe"
+    assert card.cover_path == "/covers/new.jpg"
+    assert card.arguments == "-x"
