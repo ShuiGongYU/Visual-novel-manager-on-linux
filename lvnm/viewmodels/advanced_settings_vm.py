@@ -92,6 +92,17 @@ class AdvancedSettingsModel(QObject):
         self._disable_network = False
         self._registry_alternatives: list[str] = []
         self._registry_copy_targets: list[str] = []
+        self._dirty = False
+
+        # 只在用户改过高级字段时写回，避免主表单自动保存改写旧值
+        for sig in (
+            self.umuStoreChanged, self.umuGameIdChanged, self.preLaunchArgsChanged,
+            self.argumentsChanged, self.pc98Changed, self.preLaunchScriptChanged,
+            self.preLaunchScriptWaitChanged, self.exitScriptChanged,
+            self.autostartUseGlobalChanged, self.autostartChanged,
+            self.registryPathChanged, self.disableNetworkChanged,
+        ):
+            sig.connect(self._mark_dirty)
 
     def set_console(self, console: Optional[ConsoleSession]) -> None:
         self._console = console
@@ -99,6 +110,10 @@ class AdvancedSettingsModel(QObject):
     @staticmethod
     def _tr(text: str) -> str:
         return QCoreApplication.translate("AdvancedSettingsModel", text)
+
+    def _mark_dirty(self) -> None:
+        if not self._loading:
+            self._dirty = True
 
     def _notify_changed(self) -> None:
         if not self._loading and self._on_changed is not None:
@@ -112,6 +127,7 @@ class AdvancedSettingsModel(QObject):
     ) -> None:
         """从 GameCard 与当前选中 prefix 类型加载高级设置。"""
         self._loading = True
+        self._dirty = False
         try:
             self._prefix_type = prefix_type or "wine"
             self._current_prefix = current_prefix or ""
@@ -190,7 +206,10 @@ class AdvancedSettingsModel(QObject):
             self.registryCopyTargetsChanged.emit()
 
     def write_to_card(self, card: GameCard) -> None:
-        """按旧 AdvancedSettingsDialog.accept 规则条件写回 GameCard。"""
+        """按旧 AdvancedSettingsDialog.accept 规则条件写回 GameCard；未改动时不写。"""
+        if not self._dirty:
+            return
+        self._dirty = False
         card.umu_store = self._umu_store
         card.umu_gameid = self._umu_game_id
         card.pre_launch_args = self._pre_launch_args

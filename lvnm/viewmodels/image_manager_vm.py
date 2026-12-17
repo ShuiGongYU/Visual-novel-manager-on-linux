@@ -471,9 +471,13 @@ class ImageManagerModel(QObject):
                 updates[url_field] = ""
 
         if updates:
+            try:
+                GameManager.update_game(self._current_game.name, updates)
+            except RuntimeError as exc:
+                self.errorOccurred.emit(self._tr("Image not saved"), str(exc))
+                return False
             for field, value in updates.items():
                 setattr(self._current_game, field, value)
-            GameManager.update_game(self._current_game.name, updates)
 
         self.saved.emit(self._current_game.name)
         return True

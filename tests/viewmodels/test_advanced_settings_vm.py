@@ -231,3 +231,31 @@ def test_advanced_settings_registry_detect_and_copy(qapp, monkeypatch):
     vm.advanced.set_registry_path("HKCU\\K0")
     vm.advanced.copyRegistry("wine-b")
     assert _wait_until(lambda: cleaned == [True] and console.succeeded is True)
+
+
+def test_main_form_autosave_leaves_untouched_advanced_fields(qapp, monkeypatch):
+    _setup_prefixes()
+    # 网络隔离不可用时，旧值只在用户改高级设置时才会被改写
+    monkeypatch.setattr(SystemUtils, "get_runtime_type", staticmethod(lambda: "native"))
+    monkeypatch.setattr(SystemUtils, "get_firejail_path", staticmethod(lambda: None))
+    GameManager.add_game("/games/w.exe", "WineGame", "wine-a", "")
+    GameManager.update_game("WineGame", {"disable_network": True, "registry_path": " HKLM\\Soft "})
+
+    vm, _ = _make_vm(monkeypatch, PlatformProfile("full", frozenset(Feature)))
+    vm.load("WineGame")
+    vm.set_path("/games/w2.exe")
+    vm.textEdited()
+    vm.flush()
+
+    card = GameManager.get_game("WineGame")
+    assert card.path == "/games/w2.exe"
+    assert card.disable_network is True
+    assert card.registry_path == " HKLM\\Soft "
+
+    vm.advanced.set_arguments("-windowed")
+    vm.advanced.textEdited()
+    vm.flush()
+    card = GameManager.get_game("WineGame")
+    assert card.arguments == "-windowed"
+    assert card.disable_network is False
+    assert card.registry_path == "HKLM\\Soft"

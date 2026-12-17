@@ -199,7 +199,7 @@ ColumnLayout {
                     LTextField {
                         id: preArgsField
                         objectName: "advPreLaunchArgsField"
-                        Layout.preferredWidth: Theme.space3xl * 5 + Theme.spaceLg
+                        Layout.preferredWidth: Theme.space3xl * 4
                         onTextEdited: {
                             root.adv.preLaunchArgs = text
                             root.adv.textEdited()
@@ -213,7 +213,7 @@ ColumnLayout {
                     LTextField {
                         id: argsField
                         objectName: "advArgumentsField"
-                        Layout.preferredWidth: Theme.space3xl * 5 + Theme.spaceLg
+                        Layout.preferredWidth: Theme.space3xl * 4
                         onTextEdited: {
                             root.adv.arguments = text
                             root.adv.textEdited()
