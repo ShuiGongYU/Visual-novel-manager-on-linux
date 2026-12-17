@@ -10,8 +10,12 @@ LSheet {
     id: root
     objectName: "envVarManagerSheet"
 
+    // 与 EnvVarManager.owner 一致的面板才响应打开请求
+    property string owner: ""
+
     title: qsTr("Manage Environment Variables")
-    sheetWidth: Theme.space3xl * 27
+    // 窄窗口（如设置窗口）内不超出父级宽度
+    sheetWidth: Math.min(Theme.space3xl * 27, parent ? parent.width - Theme.space2xl * 2 : Theme.space3xl * 27)
 
     onClosed: {
         if (EnvVarManager.opened)
@@ -22,7 +26,7 @@ LSheet {
         target: EnvVarManager
 
         function onOpenedChanged() {
-            if (EnvVarManager.opened && !root.opened)
+            if (EnvVarManager.opened && !root.opened && EnvVarManager.owner === root.owner)
                 root.open()
             else if (!EnvVarManager.opened && root.opened)
                 root.close()

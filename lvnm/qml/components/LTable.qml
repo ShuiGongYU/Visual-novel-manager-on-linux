@@ -13,6 +13,10 @@ Control {
     property int sortOrder: Qt.AscendingOrder
     property bool alternatingRows: true
     property var columnWidthProvider: null
+    property int rowHeight: Theme.controlHeightMd
+    // 列表中的列用 cellComponent 渲染控件；实例需声明 row / column / rowModel 属性
+    property Component cellComponent: null
+    property var cellColumns: []
 
     signal sortRequested(int column, int order)
     signal rowClicked(int row)
@@ -117,13 +121,17 @@ Control {
             ScrollBar.horizontal: LScrollBar {}
 
             delegate: Rectangle {
+                id: cellRoot
+
                 required property int row
                 required property int column
                 required property var display
+                required property var model
 
                 readonly property bool isSelected: root.selectedRow === row
+                readonly property bool hasCell: root.cellComponent !== null && root.cellColumns.indexOf(column) >= 0
 
-                implicitHeight: Theme.controlHeightMd
+                implicitHeight: root.rowHeight
                 implicitWidth: Theme.space3xl * 3
                 color: {
                     if (isSelected)
@@ -146,6 +154,7 @@ Control {
                     anchors.fill: parent
                     anchors.leftMargin: Theme.spaceMd
                     anchors.rightMargin: Theme.spaceMd
+                    visible: !cellRoot.hasCell
                     text: display !== undefined ? String(display) : ""
                     font: Theme.body
                     color: Theme.label
@@ -170,6 +179,36 @@ Control {
                             root.rowDoubleClicked(row)
                         }
                     }
+                }
+
+                Loader {
+                    id: cellLoader
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.spaceMd
+                    anchors.rightMargin: Theme.spaceMd
+                    active: cellRoot.hasCell
+                    sourceComponent: root.cellComponent
+                }
+
+                Binding {
+                    target: cellLoader.item
+                    property: "row"
+                    value: cellRoot.row
+                    when: cellLoader.status === Loader.Ready
+                }
+
+                Binding {
+                    target: cellLoader.item
+                    property: "column"
+                    value: cellRoot.column
+                    when: cellLoader.status === Loader.Ready
+                }
+
+                Binding {
+                    target: cellLoader.item
+                    property: "rowModel"
+                    value: cellRoot.model
+                    when: cellLoader.status === Loader.Ready
                 }
             }
         }

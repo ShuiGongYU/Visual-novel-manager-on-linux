@@ -13,7 +13,19 @@ Item {
 
     signal clicked()
 
-    readonly property bool _hasTopSeparator: parent && parent.children.length > 1 && parent.children[0] !== root
+    // 仅统计前面可见且有高度的同级项，避免 Repeater 占位或隐藏行造成多余分隔线
+    readonly property bool _hasTopSeparator: {
+        if (!parent)
+            return false
+        var siblings = parent.children
+        for (var i = 0; i < siblings.length; i++) {
+            if (siblings[i] === root)
+                return false
+            if (siblings[i].visible && siblings[i].height > 0)
+                return true
+        }
+        return false
+    }
 
     width: parent ? parent.width : Theme.space3xl * 10
     implicitHeight: Math.max(Theme.controlHeightLg, contentRow.implicitHeight + Theme.spaceMd * 2)

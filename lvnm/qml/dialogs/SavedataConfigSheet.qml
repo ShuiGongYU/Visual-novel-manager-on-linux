@@ -11,6 +11,8 @@ LSheet {
     id: root
     objectName: "savedataConfigSheet"
 
+    // 需提供 validateExclusions(folder, urls) 的后端，确认后经 accepted 交回结果配置
+    property var backend: null
     property int modeIndex: 0
     property var folders: []
     property var files: []
@@ -20,6 +22,8 @@ LSheet {
     property var _prevFileGroups: []
     property string _initialDir: ""
     property string _invalidFileMsg: ""
+
+    signal accepted(var config)
 
     title: qsTr("Configure Savedata Sources")
     sheetWidth: Theme.space3xl * 21
@@ -127,7 +131,7 @@ LSheet {
         if (selectedFolderIndex < 0 || selectedFolderIndex >= folders.length)
             return
         var targetFolder = folders[selectedFolderIndex]
-        var res = GameEditor.validateExclusions(targetFolder.path, urls || [])
+        var res = backend.validateExclusions(targetFolder.path, urls || [])
         if (!res.ok) {
             _invalidFileMsg = res.error || qsTr("Excluded files must be inside the selected folder.")
             invalidFileDialog.open()
@@ -511,7 +515,7 @@ LSheet {
             variant: "prominent"
             text: qsTr("Save")
             onClicked: {
-                GameEditor.applySavedataConfig(root.buildResultConfig())
+                root.accepted(root.buildResultConfig())
                 root.close()
             }
         }

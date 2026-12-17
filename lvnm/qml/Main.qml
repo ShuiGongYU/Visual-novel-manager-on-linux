@@ -29,6 +29,7 @@ ApplicationWindow {
     property bool _initialized: false
     property var _sidebarModel: []
     property var _logWindows: ({})
+    property var _savedataWindow: null
     property string _shellErrorTitle: ""
     property string _shellErrorMessage: ""
     property bool _syncingSearch: false
@@ -102,6 +103,31 @@ ApplicationWindow {
             win.destroy()
         })
         win.show()
+    }
+
+    function openSavedataWindow() {
+        if (_savedataWindow) {
+            _savedataWindow.show()
+            _savedataWindow.raise()
+            _savedataWindow.requestActivate()
+            return
+        }
+        var comp = Qt.createComponent(Qt.resolvedUrl("SavedataWindow.qml"))
+        if (comp.status !== Component.Ready)
+            return
+        var win = comp.createObject(null)
+        if (!win)
+            return
+        _savedataWindow = win
+        win.show()
+    }
+
+    function _closeSavedataWindow() {
+        if (_savedataWindow) {
+            _savedataWindow.close()
+            _savedataWindow.destroy()
+            _savedataWindow = null
+        }
     }
 
     function _closeLogWindows() {
@@ -223,6 +249,7 @@ ApplicationWindow {
             LegacyBridge.close_all()
             root._closeSettingsWindow()
             root._closeLogWindows()
+            root._closeSavedataWindow()
             close.accepted = true
             return
         }
@@ -242,6 +269,7 @@ ApplicationWindow {
         LegacyBridge.close_all()
         root._closeSettingsWindow()
         root._closeLogWindows()
+        root._closeSavedataWindow()
         close.accepted = true
     }
 
@@ -348,6 +376,13 @@ ApplicationWindow {
             root._shellErrorTitle = title
             root._shellErrorMessage = message
             shellErrorDialog.open()
+        }
+    }
+
+    Connections {
+        target: SavedataManagement
+        function onWindowRequested() {
+            root.openSavedataWindow()
         }
     }
 

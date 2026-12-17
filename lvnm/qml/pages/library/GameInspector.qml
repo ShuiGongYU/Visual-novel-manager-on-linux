@@ -655,6 +655,8 @@ LDrawer {
 
     SavedataConfigSheet {
         id: savedataConfigSheet
+        backend: GameEditor
+        onAccepted: function(cfg) { GameEditor.applySavedataConfig(cfg) }
         parent: root.overlayParent ? root.overlayParent : root.parent
         sourceItem: root.sourceItem
     }

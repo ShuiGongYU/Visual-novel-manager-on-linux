@@ -4,8 +4,9 @@ import QtQuick.Layouts
 import theme 1.0
 import components 1.0
 import lvnm.app 1.0
+import "dialogs"
 
-// 独立设置窗口：顶部浮动玻璃分段栏切换设置子页
+// 独立设置窗口：顶部浮动玻璃分段栏切换设置子页，窗口级面板与提示框统一挂在画布上
 ApplicationWindow {
     id: settingsWin
 
@@ -20,6 +21,21 @@ ApplicationWindow {
     readonly property int _toolbarHeight: Theme.controlHeightLg + Theme.spaceMd
     property int _activeSlot: 0
     property bool _initialized: false
+
+    function notify(titleText, messageText) {
+        noticeDialog.show(titleText, messageText)
+    }
+
+    function _configureLoadedPage(item) {
+        if (!item)
+            return
+        if ("backdropSource" in item)
+            item.backdropSource = settingsBackdrop
+        if ("dialogBackground" in item)
+            item.dialogBackground = settingsCanvas
+        if ("overlayParent" in item)
+            item.overlayParent = settingsCanvas
+    }
 
     function _syncPage() {
         var src = SettingsNavigationModel.currentSource
@@ -36,57 +52,90 @@ ApplicationWindow {
         _activeSlot = nextSlot
     }
 
+    // 关闭前让输入框失焦，触发未提交文本的写盘
+    onClosing: {
+        if (activeFocusItem)
+            activeFocusItem.focus = false
+    }
+
     Item {
-        id: settingsBackdrop
+        id: settingsCanvas
         anchors.fill: parent
 
         Item {
+            id: settingsBackdrop
             anchors.fill: parent
-            anchors.topMargin: settingsWin._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
-            anchors.leftMargin: Theme.contentInset
-            anchors.rightMargin: Theme.contentInset
-            anchors.bottomMargin: Theme.contentInset
 
-            CrossFade {
-                id: pageFade
+            Item {
                 anchors.fill: parent
-                currentIndex: settingsWin._activeSlot
+                anchors.topMargin: settingsWin._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
+                anchors.leftMargin: Theme.contentInset
+                anchors.rightMargin: Theme.contentInset
+                anchors.bottomMargin: Theme.contentInset
 
-                Loader {
-                    id: slot0
+                CrossFade {
+                    id: pageFade
                     anchors.fill: parent
-                }
+                    currentIndex: settingsWin._activeSlot
 
-                Loader {
-                    id: slot1
-                    anchors.fill: parent
+                    Loader {
+                        id: slot0
+                        anchors.fill: parent
+                        onLoaded: settingsWin._configureLoadedPage(item)
+                    }
+
+                    Loader {
+                        id: slot1
+                        anchors.fill: parent
+                        onLoaded: settingsWin._configureLoadedPage(item)
+                    }
                 }
             }
         }
-    }
 
-    LGlass {
-        id: settingsToolbar
-        level: "regular"
-        radius: Theme.radiusPanel
-        sourceItem: settingsBackdrop
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.margins: Theme.floatInset
-        height: settingsWin._toolbarHeight
+        LGlass {
+            id: settingsToolbar
+            level: "regular"
+            radius: Theme.radiusPanel
+            sourceItem: settingsBackdrop
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: Theme.floatInset
+            height: settingsWin._toolbarHeight
 
-        LSegmented {
-            id: settingsSegmented
-            objectName: "settingsSegmented"
-            anchors.centerIn: parent
-            model: SettingsNavigationModel.segmentedItems
-            currentIndex: Math.max(0, SettingsNavigationModel.currentIndex)
-            onActivated: function(idx) {
-                var item = model[idx]
-                if (item && item.pageId)
-                    SettingsNavigationModel.activate(item.pageId)
+            LSegmented {
+                id: settingsSegmented
+                objectName: "settingsSegmented"
+                anchors.centerIn: parent
+                model: SettingsNavigationModel.segmentedItems
+                currentIndex: Math.max(0, SettingsNavigationModel.currentIndex)
+                onActivated: function(idx) {
+                    var item = model[idx]
+                    if (item && item.pageId)
+                        SettingsNavigationModel.activate(item.pageId)
+                }
             }
+        }
+
+        EnvVarManagerSheet {
+            id: envVarManagerSheet
+            owner: "settings"
+            parent: settingsCanvas
+            sourceItem: settingsBackdrop
+        }
+
+        GdriveLoginSheet {
+            id: gdriveLoginSheet
+            parent: settingsCanvas
+            sourceItem: settingsBackdrop
+        }
+
+        NoticeDialog {
+            id: noticeDialog
+            objectName: "settingsNoticeDialog"
+            parent: settingsCanvas
+            backgroundItem: settingsCanvas
         }
     }
 
@@ -94,6 +143,26 @@ ApplicationWindow {
         target: SettingsNavigationModel
         function onCurrentPageIdChanged() {
             settingsWin._syncPage()
+        }
+    }
+
+    Connections {
+        target: AppSettings
+        function onErrorOccurred(title, text) {
+            settingsWin.notify(title, text)
+        }
+        function onInfoRequested(title, text) {
+            settingsWin.notify(title, text)
+        }
+    }
+
+    Connections {
+        target: GdriveAuth
+        function onErrorOccurred(title, text) {
+            settingsWin.notify(title, text)
+        }
+        function onLoggedIn() {
+            settingsWin.notify(qsTr("Connected"), qsTr("Successfully signed in to Google Drive."))
         }
     }
 

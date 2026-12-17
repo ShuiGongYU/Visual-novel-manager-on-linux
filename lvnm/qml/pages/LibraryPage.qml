@@ -6,6 +6,7 @@ import theme 1.0
 import components 1.0
 import lvnm.app 1.0
 import "library"
+import "../dialogs"
 
 // 游戏库页面：封面网格、标签分段、右键菜单、只读检查器与启动前同步/冲突弹框
 Item {
@@ -33,9 +34,6 @@ Item {
     property string _pendingShortcutGame: ""
     property string _pendingFailureId: ""
     property string _pendingFailureMessage: ""
-    property string _pendingConflictId: ""
-    property string _pendingConflictGame: ""
-    property string _pendingConflictBody: ""
     property string _syncStepText: ""
     property string _errorTitle: ""
     property string _errorMessage: ""
@@ -82,42 +80,6 @@ Item {
         var hasWine = Boolean(_menuState.isWine)
         menuItem.visible = hasWine
         menuItem.height = hasWine ? menuItem.implicitHeight : 0
-    }
-
-    function _formatAge(mtimeSec) {
-        var delta = (Date.now() / 1000.0) - Number(mtimeSec)
-        if (delta < 60)
-            return qsTr("just now")
-        var minutes = delta / 60.0
-        if (minutes < 60)
-            return qsTr("%1 min ago").arg(Math.floor(minutes))
-        var hours = minutes / 60.0
-        if (hours < 24)
-            return qsTr("%1 hr ago").arg(hours.toFixed(1))
-        return qsTr("%1 days ago").arg((hours / 24.0).toFixed(1))
-    }
-
-    function _formatConflictBody(gameName, conflicts) {
-        var maxShown = 8
-        var lines = []
-        var limit = Math.min(conflicts.length, maxShown)
-        for (var i = 0; i < limit; i++) {
-            var c = conflicts[i]
-            lines.push(
-                qsTr("%1  (this device: %2, cloud: %3)")
-                    .arg(String(c.rel_path || ""))
-                    .arg(_formatAge(c.local_mtime || 0))
-                    .arg(_formatAge(c.remote_mtime || 0))
-            )
-        }
-        if (conflicts.length > maxShown)
-            lines.push(qsTr("...and %1 more").arg(conflicts.length - maxShown))
-        return qsTr(
-            "'%1' has save file(s) that look newer than what's on Google Drive, " +
-            "but this device has never synced them before:\n\n%2\n\n" +
-            "This can mean real new progress on this device, or just a freshly-created save. " +
-            "Which version do you want to keep?"
-        ).arg(gameName).arg(lines.join("\n"))
     }
 
     component GameCoverCard: Item {
@@ -928,71 +890,13 @@ Item {
         }
     }
 
-    // 存档冲突决策弹窗（四个按钮与 savedata_conflict_prompt 一致）
-    LDialog {
+    SavedataConflictDialog {
         id: savedataConflictDialog
-        objectName: "savedataConflictDialog"
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        closePolicy: Popup.NoAutoClose
-        implicitWidth: Math.max(Theme.space3xl * 16, conflictBtns.implicitWidth + leftPadding + rightPadding)
-        title: qsTr("Save Conflict Detected")
-
-        ColumnLayout {
-            width: savedataConflictDialog.availableWidth
-            spacing: Theme.spaceMd
-
-            Text {
-                Layout.fillWidth: true
-                text: root._pendingConflictBody
-                font: Theme.body
-                color: Theme.secondaryLabel
-                wrapMode: Text.WordWrap
-            }
-
-            Flow {
-                id: conflictBtns
-                Layout.fillWidth: true
-                spacing: Theme.spaceSm
-
-                LButton {
-                    variant: "prominent"
-                    text: qsTr("Keep This Device's Save")
-                    onClicked: {
-                        savedataConflictDialog.close()
-                        LibraryViewModel.answerConflict(root._pendingConflictId, "prefer_local")
-                    }
-                }
-
-                LButton {
-                    variant: "bordered"
-                    destructive: true
-                    text: qsTr("Keep Cloud Save")
-                    onClicked: {
-                        savedataConflictDialog.close()
-                        LibraryViewModel.answerConflict(root._pendingConflictId, "prefer_remote")
-                    }
-                }
-
-                LButton {
-                    variant: "bordered"
-                    text: qsTr("Sync Without These")
-                    onClicked: {
-                        savedataConflictDialog.close()
-                        LibraryViewModel.answerConflict(root._pendingConflictId, "defer")
-                    }
-                }
-
-                LButton {
-                    variant: "plain"
-                    text: qsTr("Cancel")
-                    onClicked: {
-                        savedataConflictDialog.close()
-                        LibraryViewModel.answerConflict(root._pendingConflictId, "cancel")
-                    }
-                }
-            }
+        onAnswered: function(requestId, resolution) {
+            LibraryViewModel.answerConflict(requestId, resolution)
         }
     }
 
@@ -1182,10 +1086,7 @@ Item {
         }
 
         function onConflictPrompt(requestId, gameName, conflicts) {
-            root._pendingConflictId = requestId
-            root._pendingConflictGame = gameName
-            root._pendingConflictBody = root._formatConflictBody(gameName, conflicts || [])
-            savedataConflictDialog.open()
+            savedataConflictDialog.ask(requestId, gameName, conflicts || [])
         }
 
         function onSyncProgress(_gameName, text) {
