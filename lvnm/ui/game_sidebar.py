@@ -16,10 +16,7 @@ from core.prefix_manager import PrefixManager
 from core.model.game_card import GameCard, GameScope, SavedataConfig
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
-from core.vndb_manager import VndbManager
-from core.steamgrid_manager import SteamGridDbManager
-from services.workers.vndb_workers import VndbWorker
-from services.workers.steamgrid_workers import SteamGridDbCoverWorker
+from services.game_metadata_service import GameMetadataService
 from core.settings_manager import SettingsManager
 from core.savedata_manager import SavedataManager
 from services.game_process_manager import GameProcessManager
@@ -85,6 +82,8 @@ class GameSidebar(QFrame):
         SavedataSyncService.get_instance().gdrive_sync_succeeded.connect(self.on_gdrive_sync_succeeded)
         TrackingSyncService.get_instance().gdrive_sync_failed.connect(self.on_tracking_sync_failed)
         TrackingSyncService.get_instance().gdrive_sync_succeeded.connect(self.on_tracking_sync_succeeded)
+        self._metadata_service = GameMetadataService.get_instance()
+        self._metadata_service.metadata_updated.connect(self._on_service_metadata_updated)
 
         # State tracking for pre-game cloud syncs
         self.game_pending_launch = None
@@ -1164,69 +1163,28 @@ class GameSidebar(QFrame):
         self.combo_prefix.blockSignals(False)
 
     def fetch_vndb_async(self, game_name, vndb_id):
-        # Create and start the thread
-        self.vndb_thread = VndbWorker(game_name, vndb_id, self.current_game.cover_path)
-        self.vndb_thread.finished.connect(self.on_vndb_finished)
-        self.vndb_thread.start()
+        current_cover = self.current_game.cover_path if self.current_game else ""
+        self._metadata_service.fetch_vndb(game_name, vndb_id, current_cover)
 
     def fetch_sgdb_cover_async(self, game_name, sgdb_id):
-        api_key = SteamGridDbManager._get_api_key()
-        if not api_key:
+        if not self._metadata_service.fetch_sgdb_cover(game_name, sgdb_id):
             QMessageBox.warning(
                 self,
                 self.tr("No API Key"),
                 self.tr("No SteamGridDB API key is set.\n\nPlease add your key in Settings."),
             )
-            return
 
-        self.sgdb_cover_thread = SteamGridDbCoverWorker(game_name, sgdb_id, api_key)
-        self.sgdb_cover_thread.cover_ready.connect(self.on_sgdb_cover_finished)
-        self.sgdb_cover_thread.start()
-
-    def on_sgdb_cover_finished(self, game_name, cover_path, source_url):
-        if not cover_path:
-            logger.warning(f"No SteamGridDB cover was downloaded for {game_name}.")
-            return
-
-        game_card = GameManager.get_game(game_name)
-        if not game_card:
-            return
-
-        game_card.cover_path = cover_path
-        game_card.cover_source_url = source_url
-        GameManager.update_game(game_name, game_card.to_dict())
-        self.on_metadata_updated(game_name)
+    def _on_service_metadata_updated(self, game_name):
+        if hasattr(self, "on_metadata_updated"):
+            self.on_metadata_updated(game_name)
 
         if self.current_game and self.current_game.name == game_name:
-            self.current_game.cover_path = cover_path
-            self.current_game.cover_source_url = source_url
-            self.update_game_cover()
-
-    def on_vndb_finished(self, game_name, results):
-        logger.debug(f"[on_vndb_finished] fired for '{game_name}', current_game='{self.current_game.name if self.current_game else None}'")
-        if results:
-            # Get the jp title
-            vn_id = results[0].get('id')
-            og_title = VndbManager.get_original_title(results[0])
-            target_path = results[0].get("target_path")
-            
-            # Update the JSON with jp title and cover
             game_card = GameManager.get_game(game_name)
             if game_card:
-                cover_path = SystemUtils.get_cover_path(cover_path=target_path, vndb_id=vn_id)
-                logger.debug(f"[on_vndb_finished] overwriting cover_path '{game_card.cover_path}' -> '{cover_path}'")
-                game_card.ogtitle = og_title
-                game_card.cover_path = cover_path
-                GameManager.update_game(game_name, game_card.to_dict())
-
-            self.on_metadata_updated(game_name)
-            
-            # If looking at this game, refresh the cover/links
-            if self.current_game and self.current_game.name == game_name:
-                self.current_game.ogtitle = og_title
+                self.current_game.ogtitle = game_card.ogtitle
                 self.current_game.cover_path = game_card.cover_path
-                self.update_game_cover()
-                logger.info(f"Background metadata update complete for {game_name}")
+                self.current_game.cover_source_url = game_card.cover_source_url
+            self.update_game_cover()
 
     def update_game_cover(self):
         """Shows cover if it has, also show links if it has vndb id."""
