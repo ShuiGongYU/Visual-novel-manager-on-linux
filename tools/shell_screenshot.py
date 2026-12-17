@@ -30,7 +30,11 @@ from core.game_manager import GameManager
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
+from viewmodels.console_vm import ConsoleSession
+from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_logs_vm import GameLogs
+from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 
@@ -172,23 +176,43 @@ def _seed_fake_library_data() -> None:
     pm.active_runners["Summer Pockets"] = _DummyRunner()
 
 
+def _create_singletons(bridge: _MockBridge):
+    specs = _fake_specs()
+    console = ConsoleSession()
+    env_var_mgr = EnvVarManagerModel()
+    game_import = ImportViewModel(console=console)
+    game_logs = GameLogs()
+    library_vm = LibraryViewModel(bridge=bridge)
+    game_editor = GameEditorViewModel(
+        bridge=bridge,
+        console=console,
+        env_var_manager=env_var_mgr,
+    )
+    game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.deleted.connect(library_vm.onGameDeleted)
+    game_editor.trackingStopped.connect(library_vm.clearSessionStats)
+    game_import.importFinished.connect(library_vm.refresh)
+    win_ctrl = _MockWindowController()
+    singletons = {
+        "NavigationModel": NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge),
+        "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
+        "Console": console,
+        "EnvVarManager": env_var_mgr,
+        "GameImport": game_import,
+        "GameLogs": game_logs,
+        "LibraryViewModel": library_vm,
+        "GameEditor": game_editor,
+        "WindowController": win_ctrl,
+        "LegacyBridge": bridge,
+    }
+    return singletons
+
+
 def _capture_settings_only(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
-    bridge = _MockBridge()
-    specs = _fake_specs()
-    engine, theme_ctrl = create_qml_engine(
-        app,
-        persist_theme=False,
-        singletons={
-            "NavigationModel": NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge),
-            "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
-            "LibraryViewModel": LibraryViewModel(bridge=bridge),
-            "GameEditor": GameEditorViewModel(bridge=bridge),
-            "WindowController": _MockWindowController(),
-            "LegacyBridge": bridge,
-        },
-    )
+    singletons = _create_singletons(_MockBridge())
+    engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
     theme_ctrl.set_mode("dark")
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
@@ -205,15 +229,54 @@ def _capture_settings_only(out_dir: Path, accent: str) -> int:
     return 0
 
 
+def _capture_logs_only(out_dir: Path, accent: str) -> int:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app = QGuiApplication(sys.argv[:1])
+    singletons = _create_singletons(_MockBridge())
+    pm = GameProcessManager.get_instance()
+    pm.monitor_timer.stop()
+    pm.runners_logs["Summer Pockets"] = (
+        "[INFO] Starting Proton-GE...\n"
+        "[ENVIRONMENT] Prefix: /home/user/.local/share/lvnm/prefixes/proton-ge\n"
+        "fsync: up and running.\n"
+        "wine: configuration in L'...' has been updated.\n"
+        "[TRACKER] Attached window 'Summer Pockets'\n"
+        "\n--- New Instance Started ---\n\n"
+        "[INFO] Resuming session with savedata sync enabled."
+    )
+    engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+
+    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "LogWindow.qml")))
+    log_win = comp.create()
+    if not isinstance(log_win, QQuickWindow):
+        return 1
+    log_win.setProperty("gameName", "Summer Pockets")
+    log_win.show()
+    QTest.qWaitForWindowExposed(log_win)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(180)
+        log_win.grabWindow().save(str(out_dir / f"{mode}-log-window.png"))
+    log_win.close()
+    return 0
+
+
 def _capture(
     main_win: QQuickWindow,
     theme_ctrl,
-    lib_vm: LibraryViewModel,
-    game_editor: GameEditorViewModel,
-    win_ctrl: _MockWindowController,
+    singletons: dict,
     out_dir: Path,
     accent: str,
 ) -> None:
+    lib_vm: LibraryViewModel = singletons["LibraryViewModel"]
+    game_editor: GameEditorViewModel = singletons["GameEditor"]
+    console: ConsoleSession = singletons["Console"]
+    env_mgr: EnvVarManagerModel = singletons["EnvVarManager"]
+    game_import: ImportViewModel = singletons["GameImport"]
+    win_ctrl: _MockWindowController = singletons["WindowController"]
+
     out_dir.mkdir(parents=True, exist_ok=True)
     theme_ctrl.set_reduce_motion(True)
     theme_ctrl.set_accent(accent)
@@ -227,7 +290,7 @@ def _capture(
         _wait_ms(180)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
-    # 检查器编辑态（深/浅色）
+    # 检查器编辑态、高级设置与图片管理二级面板截图
     lib_vm.set_selected_name("Summer Pockets")
     game_editor.load("Summer Pockets")
     inspector = main_win.findChild(QObject, "inspectorDrawer")
@@ -237,120 +300,150 @@ def _capture(
             theme_ctrl.set_mode(mode)
             _wait_ms(220)
             main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
-        theme_ctrl.set_mode("dark")
-        _wait_ms(120)
-        main_win.grabWindow().save(str(out_dir / "dark-inspector.png"))
 
-        # 名称自动补全下拉截图
-        name_field = inspector.findChild(QObject, "inspectorNameField")
-        if name_field is not None:
-            thumb_file = Path(_TEMP_HOME) / "auto_thumb.png"
-            _make_cover_png(thumb_file, "#54A0FF", "#2E86DE")
-            QMetaObject.invokeMethod(name_field.property("inputField"), "forceActiveFocus")
-            _wait_ms(80)
-            game_editor.nameSuggestions._set_results(
-                [
-                    {
-                        "title": "Summer Pockets",
-                        "id": "v20424",
-                        "thumbUrl": thumb_file.as_uri(),
-                        "data": {"id": "v20424", "title": "Summer Pockets"},
-                    },
-                    {
-                        "title": "Summer Pockets REFLECTION BLUE",
-                        "id": "v27437",
-                        "thumbUrl": thumb_file.as_uri(),
-                        "data": {"id": "v27437", "title": "Summer Pockets REFLECTION BLUE"},
-                    },
-                ]
-            )
-            _wait_ms(180)
-            main_win.grabWindow().save(str(out_dir / "dark-autocomplete.png"))
-            game_editor.nameSuggestions.clear()
-            _wait_ms(80)
+        # 高级设置二级面板（深色 + 浅色）
+        game_editor.openAdvanced()
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(320)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-advanced-settings.png"))
+        game_editor.closeSubpage()
+        _wait_ms(320)
 
-        # 存档源配置面板截图
-        savedata_sheet = inspector.findChild(QObject, "savedataConfigSheet")
-        if savedata_sheet is not None:
-            savedata_sheet.openWithConfig(
+        # 图片管理二级面板（加宽至 640，注入样例候选项，深色 + 浅色）
+        game_editor.openImages()
+        img_a = Path(_TEMP_HOME) / "cand_a.png"
+        img_b = Path(_TEMP_HOME) / "cand_b.png"
+        _make_cover_png(img_a, "#1B9CFC", "#3B3B98")
+        _make_cover_png(img_b, "#FD7272", "#B33771")
+        game_editor.images._set_gallery(
+            "vndb",
+            [
                 {
-                    "version": 1,
-                    "mode": "folders",
-                    "folders": [
-                        {
-                            "path": "/home/user/Games/SummerPockets/savedata",
-                            "excluded": ["config.dat", "cache/tmp.bin"],
-                            "source_id": "primary",
-                        }
-                    ],
-                    "file_groups": [],
+                    "key": f"vndb:{img_a}",
+                    "source": "vndb",
+                    "local_path": str(img_a),
+                    "source_url": "",
+                    "game_id": "v1",
+                    "meta": "",
                 },
-                "/home/user/Games/SummerPockets",
-            )
-            _wait_ms(220)
-            main_win.grabWindow().save(str(out_dir / "dark-savedata-config.png"))
-            QMetaObject.invokeMethod(savedata_sheet, "close")
+                {
+                    "key": f"vndb:{img_b}",
+                    "source": "vndb",
+                    "local_path": str(img_b),
+                    "source_url": "",
+                    "game_id": "v1",
+                    "meta": "",
+                },
+            ],
+        )
+        game_editor.images.setRole(f"vndb:{img_a}", 1)
+        game_editor.images.setRole(f"vndb:{img_b}", 2)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(340)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-image-manager.png"))
+        game_editor.closeSubpage()
+        _wait_ms(320)
+
+        # 手动计时选择窗口（深色 + 浅色）
+        game_editor._tracking_window_items = [
+            ("Summer Pockets [Proton]", 1001),
+            ("Wine System Tray", 1002),
+        ]
+        game_editor._tracking_windows = [t for t, _ in game_editor._tracking_window_items]
+        game_editor.trackingWindowsChanged.emit()
+        manual_sheet = inspector.findChild(QObject, "manualTrackingSheet")
+        if manual_sheet is not None:
+            QMetaObject.invokeMethod(manual_sheet, "open")
+            for mode in ("dark", "light"):
+                theme_ctrl.set_mode(mode)
+                _wait_ms(200)
+                main_win.grabWindow().save(str(out_dir / f"{mode}-manual-tracking.png"))
+            QMetaObject.invokeMethod(manual_sheet, "close")
             _wait_ms(120)
 
         QMetaObject.invokeMethod(inspector, "close")
         _wait_ms(140)
 
-    # 检查器新建态（深/浅色）
-    game_editor.startCreate()
-    for mode in ("light", "dark"):
+    # 环境变量管理面板（深色 + 浅色）
+    env_mgr.open()
+    for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
         _wait_ms(220)
-        main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-create.png"))
-    theme_ctrl.set_mode("dark")
-    game_editor.close()
-    _wait_ms(140)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-env-var-manager.png"))
+    env_mgr.close()
+    _wait_ms(120)
 
-    # 右键菜单打开状态
-    sections_view = main_win.findChild(QObject, "sectionsListView")
-    lib_page = sections_view.parent() if sections_view is not None else None
-    if lib_page is not None and sections_view is not None:
-        lib_page.openGameContextMenu("Summer Pockets", sections_view, 180, 180)
-        _wait_ms(180)
-        main_win.grabWindow().save(str(out_dir / "dark-context-menu.png"))
-        ctx_menu = main_win.findChild(QObject, "gameContextMenu")
-        if ctx_menu is not None:
-            QMetaObject.invokeMethod(ctx_menu, "close")
-            _wait_ms(100)
+    # 导入面板（深色 + 浅色）
+    sample_import = Path(_TEMP_HOME) / "sample_import.json"
+    sample_import.write_text(
+        json.dumps(
+            {
+                "game": {
+                    "name": "Harmonia",
+                    "path": "/home/user/Games/Harmonia/harmonia.exe",
+                    "vndb": "v16510",
+                    "update_date": "2026-12-10 18:00:00",
+                    "envvar": {"WINEFSYNC": "1"},
+                    "gamescope": {"enabled": "true", "parameters": "-W 1920 -H 1080"},
+                },
+                "prefix": {
+                    "name": "proton-ge",
+                    "type": "proton",
+                    "runner": "GE-Proton9-20",
+                    "fonts": True,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    game_import.openFile(sample_import.as_uri())
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-import.png"))
+    game_import.close()
+    _wait_ms(120)
 
-    # 删除确认对话框
-    del_item = main_win.findChild(QObject, "menuDeleteItem")
-    del_dlg = main_win.findChild(QObject, "deleteConfirmDialog")
-    if lib_page is not None and sections_view is not None and del_item is not None and del_dlg is not None:
-        lib_page.openGameContextMenu("CLANNAD", sections_view, 180, 180)
-        _wait_ms(80)
-        QMetaObject.invokeMethod(del_item, "click")
-        _wait_ms(200)
-        main_win.grabWindow().save(str(out_dir / "dark-delete-dialog.png"))
-        QMetaObject.invokeMethod(del_dlg, "close")
-        _wait_ms(100)
+    # 通用控制台面板（深色 + 浅色）
+    q = console.begin("Copying Registry Data")
+    q.set_header_info("/home/user/.local/share/lvnm/prefixes/wine-a", "/opt/wine/bin/wine")
+    console._on_output("\n>>> Exporting HKCU\\Software\\Key from wine-a...")
+    console._on_output("$ wine reg export HKCU\\Software\\Key Z:\\tmp\\export.reg /y")
+    console._on_output("The operation completed successfully.")
+    console._on_output("\n--- All tasks completed successfully ---")
+    console._set_succeeded(True)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-console.png"))
+    console.close()
+    _wait_ms(120)
 
-    # 退出确认对话框截图
+    # 退出确认对话框与设置/日志独立窗口
     win_ctrl.simulate_critical = True
     main_win.requestActivate()
     main_win.close()
-    _wait_ms(220)
+    _wait_ms(200)
     main_win.grabWindow().save(str(out_dir / "dark-exit-dialog.png"))
     win_ctrl.set_force_close(True)
 
-    # 离屏 OpenGL RHI 下同进程第二个 QQuickWindow 纹理会失效，用子进程单独截取设置窗口
-    subprocess.run(
-        [
-            sys.executable,
-            str(Path(__file__).resolve()),
-            "--only",
-            "settings",
-            "--accent",
-            accent,
-            "--screenshot",
-            str(out_dir),
-        ],
-        check=True,
-    )
+    # 离屏 OpenGL RHI 下同进程第二个 QQuickWindow 纹理会失效，用子进程分别截取设置与日志窗口
+    for sub in ("settings", "logs"):
+        subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--only",
+                sub,
+                "--accent",
+                accent,
+                "--screenshot",
+                str(out_dir),
+            ],
+            check=True,
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -376,7 +469,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings"),
+        choices=("all", "settings", "logs"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -386,32 +479,19 @@ def main(argv: list[str] | None = None) -> int:
         if args.screenshot is None:
             return 1
         return _capture_settings_only(args.screenshot, args.accent)
+    if args.only == "logs":
+        if args.screenshot is None:
+            return 1
+        return _capture_logs_only(args.screenshot, args.accent)
 
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
 
-    bridge = _MockBridge()
-    specs = _fake_specs()
-    main_nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
-    settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
-    library_vm = LibraryViewModel(bridge=bridge)
-    game_editor = GameEditorViewModel(bridge=bridge)
-    win_ctrl = _MockWindowController()
-
-    game_editor.saved.connect(library_vm.onGameSaved)
-    game_editor.deleted.connect(library_vm.onGameDeleted)
-
+    singletons = _create_singletons(_MockBridge())
     engine, theme_ctrl = create_qml_engine(
         app,
         persist_theme=False,
-        singletons={
-            "NavigationModel": main_nav,
-            "SettingsNavigationModel": settings_nav,
-            "LibraryViewModel": library_vm,
-            "GameEditor": game_editor,
-            "WindowController": win_ctrl,
-            "LegacyBridge": bridge,
-        },
+        singletons=singletons,
     )
     theme_ctrl.set_mode(args.theme)
     theme_ctrl.set_accent(args.accent)
@@ -425,7 +505,7 @@ def main(argv: list[str] | None = None) -> int:
     main_win.show()
 
     if args.screenshot is not None:
-        _capture(main_win, theme_ctrl, library_vm, game_editor, win_ctrl, args.screenshot, args.accent)
+        _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()
         return 0
 
