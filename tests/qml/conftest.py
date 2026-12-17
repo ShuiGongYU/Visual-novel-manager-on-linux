@@ -7,6 +7,7 @@ from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
 from core import config
+from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 
@@ -101,7 +102,14 @@ def _qml_session(qapp):
     nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
     library_vm = LibraryViewModel(bridge=bridge)
+    game_editor = GameEditorViewModel(bridge=bridge)
     win_ctrl = FakeWindowController()
+
+    game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.deleted.connect(library_vm.onGameDeleted)
+    library_vm.gameDeleted.connect(
+        lambda name: game_editor.close() if game_editor.originalName == name else None
+    )
 
     engine, theme_ctrl = create_qml_engine(
         qapp,
@@ -110,6 +118,7 @@ def _qml_session(qapp):
             "NavigationModel": nav,
             "SettingsNavigationModel": settings_nav,
             "LibraryViewModel": library_vm,
+            "GameEditor": game_editor,
             "WindowController": win_ctrl,
             "LegacyBridge": bridge,
         },
@@ -119,6 +128,7 @@ def _qml_session(qapp):
         "nav": nav,
         "settings_nav": settings_nav,
         "library_vm": library_vm,
+        "game_editor": game_editor,
         "win_ctrl": win_ctrl,
     }
     yield engine, theme_ctrl, fakes
@@ -160,6 +170,7 @@ def shell_fakes(_qml_session):
     lib.set_label_filter("")
     lib.set_selected_name("")
     lib.refresh()
+    fakes["game_editor"].close()
     fakes["win_ctrl"].reset(has_critical=False)
     yield fakes
     fakes["win_ctrl"].set_force_close(True)

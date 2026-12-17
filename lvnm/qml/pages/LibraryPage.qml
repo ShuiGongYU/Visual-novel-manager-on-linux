@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import theme 1.0
 import components 1.0
 import lvnm.app 1.0
+import "library"
 
 // 游戏库页面：封面网格、标签分段、右键菜单、只读检查器与启动前同步/冲突弹框
 Item {
@@ -28,6 +29,7 @@ Item {
     property string _pendingDeleteName: ""
     property string _pendingLabelGame: ""
     property string _pendingExportGame: ""
+    property bool _exportFromInspector: false
     property string _pendingShortcutGame: ""
     property string _pendingFailureId: ""
     property string _pendingFailureMessage: ""
@@ -37,6 +39,8 @@ Item {
     property string _syncStepText: ""
     property string _errorTitle: ""
     property string _errorMessage: ""
+    property string _prefixWarningTitle: ""
+    property string _prefixWarningMessage: ""
 
     function openRunInPrefix() {
         runExePathField.text = ""
@@ -234,6 +238,7 @@ Item {
                     if (mouse.button === Qt.RightButton) {
                         root.openGameContextMenu(cellRoot.name, cardFrame, mouse.x, mouse.y)
                     } else {
+                        GameEditor.load(cellRoot.name)
                         inspectorDrawer.open()
                     }
                 }
@@ -448,7 +453,7 @@ Item {
                     variant: "prominent"
                     iconName: "plus"
                     text: qsTr("Add Game")
-                    onClicked: LibraryViewModel.openLegacyAddGame()
+                    onClicked: GameEditor.startCreate()
                 }
             }
         }
@@ -494,179 +499,23 @@ Item {
         }
     }
 
-    // 只读游戏检查器（P4.3 再接入编辑表单）
-    LDrawer {
+    GameInspector {
         id: inspectorDrawer
-        objectName: "inspectorDrawer"
         parent: root.overlayParent ? root.overlayParent : root
         sourceItem: root.backdropSource
+        dialogBackground: root.dialogBackground
+        overlayParent: root.overlayParent
         topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
-        readonly property var game: LibraryViewModel.selectedGame
-        title: game.name || ""
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: Theme.spaceLg
-            visible: Boolean(inspectorDrawer.game && inspectorDrawer.game.name)
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spaceMd
-
-                Rectangle {
-                    width: Theme.space3xl * 3 + Theme.spaceLg
-                    height: Math.round(width * 1.5)
-                    radius: Theme.radiusCard
-                    color: Theme.secondaryFill
-                    clip: true
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: inspectorCoverImg.status !== Image.Ready
-                        text: inspectorDrawer.game.name
-                            ? String(inspectorDrawer.game.name).charAt(0).toUpperCase()
-                            : "?"
-                        font: Theme.largeTitle
-                        color: Theme.secondaryLabel
-                    }
-
-                    Image {
-                        id: inspectorCoverImg
-                        anchors.fill: parent
-                        source: inspectorDrawer.game.coverUrl || ""
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        sourceSize: Qt.size(240, 360)
-                        visible: status === Image.Ready
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignTop
-                    spacing: Theme.spaceSm
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: inspectorDrawer.game.name || ""
-                        font: Theme.title2
-                        color: Theme.label
-                        wrapMode: Text.WordWrap
-                    }
-
-                    RowLayout {
-                        spacing: Theme.spaceXs
-                        LBadge {
-                            text: inspectorDrawer.game.prefix || ""
-                            variant: "accent"
-                            visible: Boolean(inspectorDrawer.game.prefix)
-                        }
-                        LBadge {
-                            text: qsTr("Running")
-                            variant: "success"
-                            visible: Boolean(inspectorDrawer.game.isRunning)
-                        }
-                    }
-
-                    LButton {
-                        objectName: "inspectorRunButton"
-                        Layout.fillWidth: true
-                        Layout.topMargin: Theme.spaceSm
-                        variant: "prominent"
-                        destructive: Boolean(inspectorDrawer.game.isRunning)
-                        iconName: inspectorDrawer.game.isRunning ? "square" : "play"
-                        text: inspectorDrawer.game.isRunning ? qsTr("Stop Game") : qsTr("Start Game")
-                        onClicked: LibraryViewModel.toggleRun(inspectorDrawer.game.name)
-                    }
-                }
-            }
-
-            LFormSection {
-                Layout.fillWidth: true
-                title: qsTr("Details")
-
-                LFormRow {
-                    label: qsTr("Prefix")
-                    Text {
-                        text: inspectorDrawer.game.prefix || "-"
-                        font: Theme.body
-                        color: Theme.secondaryLabel
-                    }
-                }
-
-                LFormRow {
-                    label: qsTr("Total Playtime")
-                    Text {
-                        text: inspectorDrawer.game.playtimeText || qsTr("None")
-                        font: Theme.numeric
-                        color: Theme.label
-                    }
-                }
-
-                LFormRow {
-                    label: qsTr("Last Played")
-                    Text {
-                        text: inspectorDrawer.game.lastPlayedText || qsTr("Never")
-                        font: Theme.body
-                        color: Theme.secondaryLabel
-                    }
-                }
-            }
-
-            LFormSection {
-                Layout.fillWidth: true
-                visible: Boolean(inspectorDrawer.game.trackingActive)
-                title: qsTr("Time Tracking")
-
-                LFormRow {
-                    label: qsTr("Session Length:")
-                    Text {
-                        text: inspectorDrawer.game.sessionLength || "00:00:00"
-                        font: Theme.numeric
-                        color: Theme.label
-                    }
-                }
-
-                LFormRow {
-                    label: qsTr("Session Playtime:")
-                    Text {
-                        text: inspectorDrawer.game.sessionPlaytime || "00:00:00"
-                        font: Theme.numeric
-                        color: Theme.label
-                    }
-                }
-
-                LFormRow {
-                    label: qsTr("Total Playtime:")
-                    Text {
-                        text: inspectorDrawer.game.sessionTotalPlaytime || "00:00:00"
-                        font: Theme.numeric
-                        color: Theme.accent
-                    }
-                }
-            }
-
-            Item { Layout.fillHeight: true }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spaceMd
-
-                LButton {
-                    objectName: "inspectorEditButton"
-                    Layout.fillWidth: true
-                    variant: "bordered"
-                    iconName: "pencil"
-                    text: qsTr("Edit...")
-                    onClicked: LibraryViewModel.openLegacyEditor(inspectorDrawer.game.name)
-                }
-
-                LButton {
-                    variant: "plain"
-                    text: qsTr("Close")
-                    onClicked: inspectorDrawer.close()
-                }
-            }
+        selectedGame: LibraryViewModel.selectedGame
+        onExportRequested: function(gameName) {
+            root._exportFromInspector = true
+            root._pendingExportGame = gameName
+            exportFileDialog.currentFile = gameName + ".json"
+            exportFileDialog.open()
+        }
+        onDeleteRequested: function(gameName) {
+            root._pendingDeleteName = gameName
+            deleteConfirmDialog.open()
         }
     }
 
@@ -708,7 +557,11 @@ Item {
         LMenuItem {
             iconName: "pencil"
             text: qsTr("Edit...")
-            onTriggered: LibraryViewModel.openLegacyEditor(root._menuGameName)
+            onTriggered: {
+                LibraryViewModel.selectedName = root._menuGameName
+                GameEditor.load(root._menuGameName)
+                inspectorDrawer.open()
+            }
         }
 
         LMenuItem {
@@ -1225,12 +1078,52 @@ Item {
         }
     }
 
+    LDialog {
+        id: prefixWarningDialog
+        objectName: "prefixWarningDialog"
+        parent: root.overlayParent ? root.overlayParent : root
+        backgroundItem: root.dialogBackground
+        sourceItem: root.backdropSource
+        implicitWidth: Theme.space3xl * 13
+        title: root._prefixWarningTitle
+
+        ColumnLayout {
+            width: prefixWarningDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: root._prefixWarningMessage
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "prominent"
+                    text: qsTr("OK")
+                    onClicked: prefixWarningDialog.accept()
+                }
+            }
+        }
+    }
+
     FileDialog {
         id: exportFileDialog
         title: qsTr("Export Game")
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("JSON Files (*.json)")]
-        onAccepted: LibraryViewModel.exportTo(root._pendingExportGame, selectedFile.toString())
+        onAccepted: {
+            if (root._exportFromInspector) {
+                root._exportFromInspector = false
+                GameEditor.exportTo(selectedFile.toString())
+            } else {
+                LibraryViewModel.exportTo(root._pendingExportGame, selectedFile.toString())
+            }
+        }
     }
 
     FileDialog {
@@ -1294,6 +1187,22 @@ Item {
             } else if (runtimeSetupDialog.opened) {
                 runtimeSetupDialog.close()
             }
+        }
+    }
+
+    Connections {
+        target: GameEditor
+
+        function onErrorOccurred(title, message) {
+            root._errorTitle = title
+            root._errorMessage = message
+            libraryErrorDialog.open()
+        }
+
+        function onPrefixChangeWarning(title, message) {
+            root._prefixWarningTitle = title
+            root._prefixWarningMessage = message
+            prefixWarningDialog.open()
         }
     }
 }

@@ -158,6 +158,7 @@ ApplicationWindow {
     }
 
     onClosing: function(close) {
+        GameEditor.flush()
         if (WindowController.forceClose) {
             LegacyBridge.close_all()
             root._closeSettingsWindow()
@@ -185,6 +186,11 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+F"
         onActivated: searchField.forceActiveFocus()
+    }
+
+    onVisibleChanged: {
+        if (!visible)
+            GameEditor.flush()
     }
 
     Shortcut {
@@ -230,6 +236,13 @@ ApplicationWindow {
             if (searchField.text !== LibraryViewModel.searchText)
                 searchField.text = LibraryViewModel.searchText
         }
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
+        }
+    }
+
+    Connections {
+        target: GameEditor
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
         }
@@ -415,7 +428,7 @@ ApplicationWindow {
                         variant: "prominent"
                         iconName: "plus"
                         text: qsTr("Add Game")
-                        onClicked: LibraryViewModel.openLegacyAddGame()
+                        onClicked: GameEditor.startCreate()
                     }
                 }
 
