@@ -44,9 +44,19 @@ sha256sums=('SKIP')
 pkgver() {
   cd "$srcdir/lvnm"
   if git describe --long --tags --abbrev=7 --match 'v*' >/dev/null 2>&1; then
-    git describe --long --tags --abbrev=7 --match 'v*' | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+    # -beta.1 转成 beta1，使 1.0.0beta1 排在 1.0.0 之前
+    git describe --long --tags --abbrev=7 --match 'v*' \
+      | sed 's/^v//;s/-\(alpha\|beta\|rc\)\.\([0-9]*\)/\1\2/;s/\([^-]*-g\)/r\1/;s/-/./g'
   else
     printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  fi
+}
+
+prepare() {
+  cd "$srcdir/lvnm"
+  local tag
+  if tag="$(git describe --tags --exact-match --match 'v*' 2>/dev/null)"; then
+    bash tools/stamp_version.sh "$tag"
   fi
 }
 

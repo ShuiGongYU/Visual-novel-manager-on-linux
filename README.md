@@ -273,3 +273,11 @@ flatpak run io.github.uunniiblog.lvnm
 ```bash
 ./tools/update_translations.sh
 ```
+
+## Release
+Pushing to `main` only builds the AppImage, Flatpak and Arch packages as a check. Releases are published from tags:
+
+1. Add a `## [vX.Y.Z]` (or `## [vX.Y.Z-beta.N]`) section to `CHANGELOG.md` and push it.
+2. Tag the commit and push the tag: `git tag v1.0.0-beta.1 && git push origin v1.0.0-beta.1`
+
+The tag is written into `VERSION` during the build. Tags with `-alpha.N`, `-beta.N` or `-rc.N` are published as pre-releases.

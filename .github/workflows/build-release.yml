@@ -1,5 +1,6 @@
 name: Build LVNM Releases
 
+# 推送 main 只构建做检查；推送 v* 标签才发布
 on:
   push:
     branches: ["main"]
@@ -10,18 +11,75 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Tag and Changelog
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.ref_type }}" != "tag" ]; then
+            echo "version=" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="${{ github.ref_name }}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "Invalid release tag '$tag' (expected vX.Y.Z or vX.Y.Z-(alpha|beta|rc).N)" >&2
+            exit 1
+          fi
+          if ! grep -qF "## [$tag]" CHANGELOG.md; then
+            echo "CHANGELOG.md has no '## [$tag]' section" >&2
+            exit 1
+          fi
+
+          status=$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$tag")
+          case "$status" in
+            404) ;;
+            200) echo "Release $tag already exists" >&2; exit 1 ;;
+            *) echo "Failed to check release for $tag (HTTP $status)" >&2; exit 1 ;;
+          esac
+
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
   appimage:
+    needs: validate
     uses: ./.github/workflows/build-appimage.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
 
   flatpak:
+    needs: validate
     uses: ./.github/workflows/build-flatpak.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
 
   arch:
+    needs: validate
     uses: ./.github/workflows/build-arch.yml
+    with:
+      version: ${{ needs.validate.outputs.version }}
 
   publish-release:
-    needs: [appimage, flatpak, arch]
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, appimage, flatpak, arch]
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -29,8 +87,6 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Download release artifacts
         uses: actions/download-artifact@v4
@@ -40,62 +96,22 @@ jobs:
       - name: Generate checksums
         run: sha256sum LVNM-x86_64.AppImage LVNM-x86_64.flatpak lvnm-git-*.pkg.tar.zst > SHA256SUMS
 
-      - name: Set Release Variables
-        run: |
-          if [ "${{ github.ref_type }}" == "tag" ]; then
-            echo "TAG_NAME=${{ github.ref_name }}" >> "$GITHUB_ENV"
-            echo "RELEASE_NAME=LVNM ${{ github.ref_name }}" >> "$GITHUB_ENV"
-            echo "IS_PRERELEASE=false" >> "$GITHUB_ENV"
-          else
-            echo "TAG_NAME=continuous" >> "$GITHUB_ENV"
-            echo "RELEASE_NAME=Continuous Build" >> "$GITHUB_ENV"
-            echo "IS_PRERELEASE=true" >> "$GITHUB_ENV"
-          fi
-
-      - name: Check existing tagged release
-        id: existing_release
-        if: github.ref_type == 'tag'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          status=$(curl --silent --show-error --location --output /dev/null --write-out '%{http_code}' \
-            --header "Authorization: Bearer $GH_TOKEN" \
-            --header "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/tags/$TAG_NAME")
-          case "$status" in
-            200) echo "exists=true" >> "$GITHUB_OUTPUT" ;;
-            404) echo "exists=false" >> "$GITHUB_OUTPUT" ;;
-            *) echo "Failed to check release for $TAG_NAME (HTTP $status)" >&2; exit 1 ;;
-          esac
-
       - name: Prepare release notes
-        if: github.ref_type != 'tag' || steps.existing_release.outputs.exists == 'false'
+        env:
+          TAG_NAME: ${{ needs.validate.outputs.version }}
         run: |
-          if [ "${{ github.ref_type }}" == "tag" ]; then
-            awk -v heading="## [$TAG_NAME]" '
-              index($0, heading) == 1 { found = 1; next }
-              found && /^## / { exit }
-              found { print }
-              END { if (!found) exit 1 }
-            ' CHANGELOG.md > release-notes.md
-          else
-            printf 'Automated build for commit: %s\nDownload the AppImage, Flatpak or Arch package below.\n' "$GITHUB_SHA" > release-notes.md
-          fi
-
-      - name: Move Continuous Tag
-        if: github.ref == 'refs/heads/main'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f continuous
-          git push -f origin continuous
+          awk -v heading="## [$TAG_NAME]" '
+            index($0, heading) == 1 { found = 1; next }
+            found && /^## / { exit }
+            found { print }
+            END { if (!found) exit 1 }
+          ' CHANGELOG.md > release-notes.md
 
       - name: Publish Release
-        if: github.ref_type != 'tag' || steps.existing_release.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ env.TAG_NAME }}
-          name: ${{ env.RELEASE_NAME }}
+          tag_name: ${{ needs.validate.outputs.version }}
+          name: LVNM ${{ needs.validate.outputs.version }}
           body_path: release-notes.md
           files: |
             LVNM-x86_64.AppImage
@@ -103,6 +119,6 @@ jobs:
             lvnm-git-*.pkg.tar.zst
             SHA256SUMS
           draft: false
-          prerelease: ${{ env.IS_PRERELEASE == 'true' }}
+          prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

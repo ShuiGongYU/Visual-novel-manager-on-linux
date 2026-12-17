@@ -42,9 +42,9 @@ GNOME_EXTENSION_UUID = "lvnm-window-tracker@linux-vn-manager-lvnm"
 KWIN_SCRIPT_NAME = "timetracker-live-notifier"
 
 # URLS
-GIT_URL = 'https://github.com/uunniiblog/linux-vn-manager-lvnm'
+GIT_URL = 'https://github.com/ShuiGongYU/linux-vn-manager-lvnm'
 GIT_WIKI_URL = 'https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki'
-LVNM_API_URL = "https://api.github.com/repos/uunniiblog/linux-vn-manager-lvnm/releases"
+LVNM_API_URL = "https://api.github.com/repos/ShuiGongYU/linux-vn-manager-lvnm/releases"
 KRON4EK_API_URL = "https://api.github.com/repos/Kron4ek/Wine-Builds/releases"
 PROTONGE_API_URL = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases"
 DXVK_API_URL = "https://api.github.com/repos/doitsujin/dxvk/releases/latest"

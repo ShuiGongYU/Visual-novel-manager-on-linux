@@ -2,6 +2,11 @@ name: Build LVNM Flatpak
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: Release tag written into VERSION before building
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -14,6 +19,10 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+
+      - name: Stamp Version
+        if: inputs.version != ''
+        run: bash tools/stamp_version.sh "${{ inputs.version }}"
 
       - name: Install Flatpak tooling
         run: |

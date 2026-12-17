@@ -2,6 +2,11 @@ name: Build LVNM Arch Package
 
 on:
   workflow_call:
+    inputs:
+      version:
+        description: Release tag written into VERSION before building
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -36,8 +41,16 @@ jobs:
         run: |
           install -d -o builder -g builder /tmp/arch-build
           cp packaging/arch/PKGBUILD /tmp/arch-build/PKGBUILD
-          chown -R builder:builder /tmp/arch-build
-          su - builder -c "cd /tmp/arch-build && LVNM_SOURCE='git+file://${GITHUB_WORKSPACE}' makepkg -s --noconfirm"
+          # builder 无权访问 /__w 下的检出目录，复制一份给它
+          cp -a "$GITHUB_WORKSPACE" /tmp/lvnm-src
+          chown -R builder:builder /tmp/arch-build /tmp/lvnm-src
+          # 固定到本次构建的提交；标签运行时 PKGBUILD 的 prepare() 会据此写入版本号
+          if [ -n "${{ inputs.version }}" ]; then
+            fragment="#tag=${{ inputs.version }}"
+          else
+            fragment="#commit=${GITHUB_SHA}"
+          fi
+          su - builder -c "cd /tmp/arch-build && LVNM_SOURCE='git+file:///tmp/lvnm-src${fragment}' makepkg -s --noconfirm"
           cp /tmp/arch-build/lvnm-git-*.pkg.tar.zst packaging/arch/
 
       - name: Upload Arch Package Artifact

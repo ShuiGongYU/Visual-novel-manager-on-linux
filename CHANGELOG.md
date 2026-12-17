@@ -2,6 +2,19 @@
 
 Notable changes for each release are listed below, newest first.
 
+## [v1.0.0-beta.1]
+First beta of the 1.0 rewrite. This release replaces the whole Qt Widgets interface and may still contain rough edges; please report issues.
+
+- New Qt Quick (QML) interface: cover grid library, inspector side panel, floating sidebar and toolbar, separate settings and savedata windows.
+- Theme follows the system light/dark mode, with selectable accent colors, reduced motion and reduced transparency options.
+- Statistics merged into one page with per-game, global and log file views; tracking entries are edited in a dedicated panel. Fixed the "Current Year" range.
+- Prefixes and runners pages rebuilt with list and inspector layout; runner release lists load in the background.
+- Cloud sync progress and save conflict prompts for CLI launches (--run / --timetrack) now use the new interface.
+- Added Simplified Chinese. Language changes apply immediately without restarting.
+- UI zoom setting (applies after restart).
+- New Arch Linux package (lvnm-git) built from source with system dependencies, published with each release alongside the AppImage and Flatpak.
+- Removed Windows support and the German and Japanese translations.
+
 ## [v0.6.2]
 - Update libraries and dependencies used.
 - Update linux-rt-upscaler (flatpak version) and improve integration.
