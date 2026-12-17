@@ -71,8 +71,8 @@ class ConsoleSession(QObject):
         self._visible = val
         self.visibleChanged.emit()
 
-    def begin(self, title: str) -> TaskQueue:
-        """重置会话状态、打开控制台并返回可填入任务的 TaskQueue。"""
+    def begin(self, title: str, *, show: bool = True) -> TaskQueue:
+        """重置会话状态、按需打开控制台并返回可填入任务的 TaskQueue。"""
         if self._queue is not None:
             self._queue.deleteLater()
             self._queue = None
@@ -93,7 +93,8 @@ class ConsoleSession(QObject):
         queue.failed.connect(self._on_failed)
         self._queue = queue
 
-        self._set_visible(True)
+        if show:
+            self._set_visible(True)
         return queue
 
     @Slot()
@@ -101,6 +102,7 @@ class ConsoleSession(QObject):
         """启动当前会话的任务队列。"""
         if self._queue is None:
             return
+        self._set_visible(True)
         self._queue.start_queue()
         if not self._queue.running and self._queue.completed_successfully:
             # 空队列不会触发 finished_all，需同步补全会话结束状态

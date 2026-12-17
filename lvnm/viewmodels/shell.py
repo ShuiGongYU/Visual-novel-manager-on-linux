@@ -16,6 +16,9 @@ from viewmodels.import_vm import ImportViewModel
 from viewmodels.legacy_bridge import LegacyBridge
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
+from viewmodels.prefix_editor_vm import PrefixEditorModel
+from viewmodels.prefixes_vm import PrefixesViewModel
+from viewmodels.runners_vm import RunnersViewModel
 from viewmodels.window_controller import WindowController
 
 
@@ -36,16 +39,6 @@ def build_page_specs(
         from ui.game_tab import GameTab
 
         return GameTab(platform=platform)
-
-    def _create_prefix_tab() -> QWidget:
-        from ui.prefix_tab import PrefixTab
-
-        return PrefixTab()
-
-    def _create_runner_tab() -> QWidget:
-        from ui.runner_tab import RunnerTab
-
-        return RunnerTab()
 
     def _create_stats_tab() -> QWidget:
         from ui.stats_tab import StatsTab
@@ -96,7 +89,7 @@ def build_page_specs(
             title="Prefixes",
             icon="layers",
             section="manage",
-            legacy_factory=_create_prefix_tab,
+            qml="pages/PrefixesPage.qml",
             feature=Feature.PREFIXES,
         ),
         PageSpec(
@@ -104,7 +97,7 @@ def build_page_specs(
             title="Runners",
             icon="cpu",
             section="manage",
-            legacy_factory=_create_runner_tab,
+            qml="pages/RunnersPage.qml",
             feature=Feature.RUNNERS,
         ),
         PageSpec(
@@ -174,6 +167,14 @@ def create_main_window(
     settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
     console = ConsoleSession()
     env_var_manager = EnvVarManagerModel()
+    prefix_editor = PrefixEditorModel(
+        console=console,
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    prefixes_vm = PrefixesViewModel(
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    runners_vm = RunnersViewModel(console=console)
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge, platform=platform)
@@ -182,22 +183,40 @@ def create_main_window(
         platform=platform,
         console=console,
         env_var_manager=env_var_manager,
+        prefix_editor=prefix_editor,
     )
+    prefix_editor._before_mutation = game_editor.flush
+    prefixes_vm._before_mutation = game_editor.flush
     window_ctrl = WindowController()
 
     game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
     game_editor.deleted.connect(library_vm.onGameDeleted)
+    game_editor.deleted.connect(lambda *_: prefixes_vm.refresh())
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     library_vm.gameDeleted.connect(
         lambda name: game_editor.close() if game_editor.originalName == name else None
     )
     game_import.importFinished.connect(library_vm.refresh)
+    game_import.importFinished.connect(prefixes_vm.refresh)
+    game_import.importFinished.connect(runners_vm.refresh)
+    bridge.legacyGamesChanged.connect(prefixes_vm.refresh)
+    prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
+    prefix_editor.prefixesChanged.connect(runners_vm.refresh)
+    prefix_editor.prefixRenamed.connect(prefixes_vm.select)
+    prefix_editor.prefixCreated.connect(
+        lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
+    )
+    prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
 
     singletons = {
         "NavigationModel": main_nav,
         "SettingsNavigationModel": settings_nav,
         "Console": console,
         "EnvVarManager": env_var_manager,
+        "Prefixes": prefixes_vm,
+        "PrefixEditor": prefix_editor,
+        "Runners": runners_vm,
         "GameImport": game_import,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,

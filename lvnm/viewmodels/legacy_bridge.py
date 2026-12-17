@@ -6,7 +6,7 @@ from PySide6.QtCore import QCoreApplication, QObject, QSettings, Qt, Signal, Slo
 from PySide6.QtWidgets import QWidget
 
 from core import config
-from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
 from ui.theme_manager import ThemeManager
 from viewmodels.navigation import PageSpec
 
@@ -89,16 +89,6 @@ class LegacyBridge(QObject):
         if hasattr(widget, "refresh_active_tab"):
             widget.refresh_active_tab()
         return widget
-
-    @Slot(result=str)
-    def open_create_prefix(self) -> str:
-        if not self._platform.supports(Feature.PREFIXES):
-            return ""
-        self._ensure_theme()
-        from ui.prefix_tab import PrefixTab
-
-        created = PrefixTab.create_new_prefix_flow(None)
-        return str(created or "")
 
     @Slot()
     def open_savedata_management(self) -> None:

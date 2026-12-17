@@ -32,6 +32,7 @@ from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.image_manager_vm import ImageManagerModel
 from viewmodels.name_suggestions import NameSuggestionProvider
+from viewmodels.prefix_editor_vm import PrefixEditorModel
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class GameEditorViewModel(QObject):
         process_manager: Optional[GameProcessManager] = None,
         console: Optional[ConsoleSession] = None,
         env_var_manager: Optional[EnvVarManagerModel] = None,
+        prefix_editor: Optional[PrefixEditorModel] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
@@ -91,11 +93,16 @@ class GameEditorViewModel(QObject):
         self._process_mgr = process_manager or GameProcessManager.get_instance()
         self._console = console
         self._env_var_manager = env_var_manager
+        self._prefix_editor = prefix_editor
         self._awaiting_env_manager = False
+        self._awaiting_create_prefix = False
         self._env_pending_active_vars: dict[str, str] = {}
 
         if self._env_var_manager is not None:
             self._env_var_manager.committed.connect(self._on_env_vars_committed)
+        if self._prefix_editor is not None:
+            self._prefix_editor.prefixCreated.connect(self._on_prefix_created)
+            self._prefix_editor.cancelled.connect(self._on_prefix_create_cancelled)
 
         self._mode = ""
         self._original_name = ""
@@ -1019,14 +1026,23 @@ class GameEditorViewModel(QObject):
         if not self._platform.supports(Feature.PREFIXES):
             return
         self.flush()
-        if self._bridge is None or not hasattr(self._bridge, "open_create_prefix"):
+        if self._prefix_editor is None:
             return
-        created_name = self._bridge.open_create_prefix()
+        self._awaiting_create_prefix = True
+        self._prefix_editor.openCreate()
+
+    def _on_prefix_created(self, created_name: str) -> None:
+        if not self._awaiting_create_prefix:
+            return
+        self._awaiting_create_prefix = False
         if not created_name:
             return
         self._reload_prefixes()
         if created_name in self._all_prefixes:
             self.setPrefix(created_name)
+
+    def _on_prefix_create_cancelled(self) -> None:
+        self._awaiting_create_prefix = False
 
     @Slot()
     def openSavedataManagement(self) -> None:
