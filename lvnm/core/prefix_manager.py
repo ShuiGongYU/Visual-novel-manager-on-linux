@@ -272,7 +272,12 @@ class PrefixManager:
                 fonts=self.fonts,
                 dpi=self.dpi,
                 wayland=self.wayland_driver,
-                threetwop=self.threetwop
+                threetwop=self.threetwop,
+                update_date=(
+                    self.card.update_date
+                    if hasattr(self, "card") and getattr(self.card, "update_date", "")
+                    else datetime.today().strftime("%Y-%m-%d %H:%M:%S")
+                ),
             )
             json_file[self.name] = card.to_dict()
 
