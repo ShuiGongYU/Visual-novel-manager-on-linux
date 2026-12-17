@@ -24,6 +24,18 @@ Item {
     property bool _globalTipVisible: false
     property point _globalTipPos: Qt.point(0, 0)
     property string _globalTipText: ""
+    readonly property real _globalLabelWidth: {
+        var labels = Stats.globalLabels || []
+        var widest = 0
+        for (var i = 0; i < labels.length; i++)
+            widest = Math.max(widest, globalLabelMetrics.advanceWidth(labels[i]))
+        return widest
+    }
+
+    FontMetrics {
+        id: globalLabelMetrics
+        font: Theme.footnote
+    }
     property string _errorTitle: ""
     property string _errorMessage: ""
 
@@ -65,13 +77,12 @@ Item {
     }
 
     function _tableColWidth(totalW, col) {
-        var minW = Theme.space3xl * 3
-        var weights = [165, 165, 86, 94, 150, 180, 92, 120]
-        var totalMin = 0
+        var weights = [136, 136, 74, 86, 94, 114, 66, 94]
+        var totalWeight = 0
         for (var i = 0; i < weights.length; i++)
-            totalMin += weights[i]
-        var scale = totalW > totalMin ? (totalW / totalMin) : 1.0
-        return Math.max(col < 2 || col === 5 ? minW : Theme.space3xl * 2 + Theme.spaceLg, Math.floor(weights[col] * scale))
+            totalWeight += weights[i]
+        var targetW = Math.max(Theme.space3xl * 12, totalW)
+        return Math.max(Theme.space3xl + Theme.spaceMd, Math.floor(weights[col] * targetW / totalWeight))
     }
 
     Component.onCompleted: {
@@ -111,6 +122,10 @@ Item {
         property alias btnEnabled: innerBtn.enabled
         property string lockTip: ""
         signal clicked()
+
+        function click() {
+            innerBtn.click()
+        }
 
         implicitWidth: innerBtn.implicitWidth
         implicitHeight: innerBtn.implicitHeight
@@ -225,8 +240,12 @@ Item {
                             gridVisible: true
                             grid.mainColor: Theme.separator
                             grid.subColor: Theme.separator
+                            grid.mainWidth: Theme.borderWidth
+                            grid.subWidth: Theme.borderWidth
                             axisX.mainColor: Theme.separator
                             axisY.mainColor: Theme.separator
+                            axisX.mainWidth: Theme.borderWidth
+                            axisY.mainWidth: Theme.borderWidth
                             axisX.labelTextColor: Theme.secondaryLabel
                             axisY.labelTextColor: Theme.secondaryLabel
                             axisXLabelFont: Theme.footnote
@@ -342,12 +361,15 @@ Item {
                     color: Theme.secondaryFill
                     border.width: Theme.borderWidth
                     border.color: Theme.separator
+                    clip: true
 
                     GraphsView {
                         id: globalGraph
                         objectName: "globalGraph"
                         anchors.fill: parent
                         anchors.margins: Theme.spaceMd
+                        // 分类标签宽度不参与自动布局，按最长标签预留左边距
+                        marginLeft: Math.min(width * 0.45, root._globalLabelWidth + Theme.spaceMd)
                         orientation: Qt.Horizontal
                         visible: Stats.hasGlobalData
 
@@ -359,22 +381,28 @@ Item {
                             gridVisible: true
                             grid.mainColor: Theme.separator
                             grid.subColor: Theme.separator
+                            grid.mainWidth: Theme.borderWidth
+                            grid.subWidth: Theme.borderWidth
                             axisX.mainColor: Theme.separator
                             axisY.mainColor: Theme.separator
+                            axisX.mainWidth: Theme.borderWidth
+                            axisY.mainWidth: Theme.borderWidth
                             axisX.labelTextColor: Theme.secondaryLabel
                             axisY.labelTextColor: Theme.secondaryLabel
                             axisXLabelFont: Theme.footnote
                             axisYLabelFont: Theme.footnote
                         }
 
-                        axisX: ValueAxis {
+                        axisX: BarCategoryAxis {
+                            alignment: Qt.AlignTop
+                            categories: Stats.globalLabels
+                        }
+
+                        axisY: ValueAxis {
+                            alignment: Qt.AlignRight
                             min: 0
                             max: Stats.globalMax
                             labelFormat: "%.1fh"
-                        }
-
-                        axisY: BarCategoryAxis {
-                            categories: Stats.globalLabels
                         }
 
                         BarSeries {
@@ -391,7 +419,7 @@ Item {
 
                         onHoverEnter: function(_seriesName, pos, val) {
                             var count = (Stats.globalTooltips || []).length
-                            var idx = Math.max(0, Math.min(count - 1, Math.round(val.y)))
+                            var idx = Math.max(0, Math.min(count - 1, Math.round(val.x)))
                             root._globalTipText = Stats.globalTooltip(idx)
                             root._globalTipPos = pos
                             root._globalTipVisible = root._globalTipText !== ""
@@ -399,7 +427,7 @@ Item {
 
                         onHover: function(_seriesName, pos, val) {
                             var count = (Stats.globalTooltips || []).length
-                            var idx = Math.max(0, Math.min(count - 1, Math.round(val.y)))
+                            var idx = Math.max(0, Math.min(count - 1, Math.round(val.x)))
                             root._globalTipText = Stats.globalTooltip(idx)
                             root._globalTipPos = pos
                             root._globalTipVisible = root._globalTipText !== ""

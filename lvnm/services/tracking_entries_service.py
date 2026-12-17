@@ -1,6 +1,6 @@
 from datetime import datetime
 import re
-from typing import Any, Optional
+from typing import Any
 
 _COLUMNS = (
     "Timestamp_Start",

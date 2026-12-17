@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime
-from typing import Any, Callable, Optional
+from typing import Callable, Optional
 
 from PySide6.QtCore import (
     QCoreApplication,
@@ -257,8 +257,8 @@ class StatsViewModel(QObject):
         total_seconds = sum(item[1] for item in data)
         self._summary_text = self._format_summary_text(total_seconds)
 
+        # QtGraphs 横向柱状图首项画在最上方，保持降序即与旧图「大的在上」一致
         top_data = list(data[:15])
-        top_data.reverse()
 
         display_labels: list[str] = []
         full_titles: list[str] = []
