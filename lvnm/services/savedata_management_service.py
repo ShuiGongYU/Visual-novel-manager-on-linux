@@ -1,0 +1,115 @@
+import logging
+from pathlib import Path
+from typing import Any, Optional
+
+from PySide6.QtCore import QCoreApplication, QUrl
+
+from core.game_manager import GameManager
+from core.prefix_manager import PrefixManager
+from core.savedata_manager import SavedataManager
+
+logger = logging.getLogger(__name__)
+
+
+def _tr(text: str) -> str:
+    return QCoreApplication.translate("SavedataManagementService", text)
+
+
+class SavedataManagementService:
+    """存档管理窗口的行数据、配置写入、自动检测与复制到 prefix 等无界面逻辑。"""
+
+    @staticmethod
+    def summary(game_data: dict[str, Any]) -> str:
+        savedata_config = SavedataManager.get_savedata_config(game_data)
+        if savedata_config.get("mode") == "files":
+            count = sum(len(group.get("files", [])) for group in savedata_config.get("file_groups", []))
+            return _tr("{0} selected files").format(count) if count else ""
+        folders = savedata_config.get("folders", [])
+        if not folders:
+            return ""
+        excluded = sum(len(folder.get("excluded", [])) for folder in folders)
+        if len(folders) == 1 and excluded == 0:
+            return folders[0].get("path", "")
+        return _tr("{0} folders ({1} excluded)").format(len(folders), excluded)
+
+    @staticmethod
+    def build_row(name: str, game_data: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "name": game_data.get("name", name),
+            "summary": SavedataManagementService.summary(game_data),
+            "prefix": str(game_data.get("prefix", "") or ""),
+            "gdrive": bool(game_data.get("gdrive", False)),
+            "canCopy": SavedataManager.is_savedata_inside_prefix(game_data),
+        }
+
+    @staticmethod
+    def load_rows() -> list[dict[str, Any]]:
+        """按最近游玩倒序返回全部游戏的行数据。"""
+        games = GameManager._load_data()
+        ordered = sorted(games.items(), key=lambda item: item[1].get("last_played", ""), reverse=True)
+        return [SavedataManagementService.build_row(name, data) for name, data in ordered]
+
+    @staticmethod
+    def game_data(name: str) -> dict[str, Any]:
+        card = GameManager.get_game(name)
+        if card is None:
+            raise ValueError(_tr("Game '{0}' not found.").format(name))
+        return card.to_dict()
+
+    @staticmethod
+    def config_for(name: str) -> dict[str, Any]:
+        return SavedataManager.get_savedata_config(SavedataManagementService.game_data(name))
+
+    @staticmethod
+    def apply_config(name: str, savedata_config: dict[str, Any]) -> dict[str, Any]:
+        """写入存档配置，GameManager 会据此回算 savedata_path，返回最新行数据。"""
+        SavedataManagementService.game_data(name)
+        GameManager.update_game(name, {"savedata": dict(savedata_config or {})})
+        return SavedataManagementService.build_row(name, SavedataManagementService.game_data(name))
+
+    @staticmethod
+    def auto_detect(name: str) -> Optional[dict[str, Any]]:
+        """自动检测存档目录，成功写入单文件夹配置并返回最新行数据，未找到返回 None。"""
+        data = SavedataManagementService.game_data(name)
+        detected = SavedataManager.auto_detect_savedata_folder(data)
+        if not detected:
+            return None
+        savedata_config = {
+            "version": 1,
+            "mode": "folders",
+            "folders": [{"path": detected, "excluded": [], "source_id": "primary"}],
+            "file_groups": [],
+        }
+        return SavedataManagementService.apply_config(name, savedata_config)
+
+    @staticmethod
+    def prefix_names() -> list[str]:
+        return sorted(PrefixManager.get_prefix_json().keys())
+
+    @staticmethod
+    def copy_to_prefix(name: str, prefix: str, overwrite: bool) -> None:
+        """复制存档到目标 prefix，目标已存在且未允许覆盖时 FileExistsError 透传给上层确认。"""
+        SavedataManager.copy_savedata_to_prefix(
+            SavedataManagementService.game_data(name), prefix, overwrite=overwrite
+        )
+
+    @staticmethod
+    def set_gdrive(name: str, enabled: bool) -> None:
+        SavedataManagementService.game_data(name)
+        GameManager.update_game(name, {"gdrive": bool(enabled)})
+
+    @staticmethod
+    def relative_exclusions(folder_path: str, file_urls: list) -> list[str]:
+        """把排除文件换算为相对存档目录的路径，越界时抛出 ValueError。"""
+        folder_local = QUrl(folder_path).toLocalFile() or (folder_path or "")
+        if not folder_local:
+            raise ValueError(_tr("Excluded files must be inside the selected folder."))
+        root = Path(folder_local).resolve()
+        relatives: list[str] = []
+        for raw in file_urls or []:
+            local = QUrl(str(raw)).toLocalFile() or str(raw)
+            try:
+                relatives.append(Path(local).resolve().relative_to(root).as_posix())
+            except ValueError:
+                raise ValueError(_tr("Excluded files must be inside the selected folder.")) from None
+        return sorted(set(relatives))

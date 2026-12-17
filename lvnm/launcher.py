@@ -13,6 +13,7 @@ from viewmodels.shell import create_main_window
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
 from services.game_process_manager import GameProcessManager
+from services.settings_service import SettingsService
 from services.managed_thread import ManagedThread
 from services.timetracker.utils_factory import get_desktop_utils
 from core.launchers.launcher_base_game import LauncherBaseGame
@@ -32,6 +33,12 @@ def install_translator(app, settings):
         app.installTranslator(translator)
         return translator
     return None
+
+def apply_ui_scale_env(settings):
+    """在创建 QApplication 之前写入 QT_SCALE_FACTOR，环境里已有时不覆盖。"""
+    if "QT_SCALE_FACTOR" in os.environ:
+        return
+    os.environ["QT_SCALE_FACTOR"] = str(SettingsService.ui_scale_factor(settings))
 
 def main():
     setproctitle.setproctitle("linux-vn-manager-lvnm")
@@ -62,15 +69,12 @@ def main():
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
     
+    apply_ui_scale_env(settings)
     app = QApplication(sys.argv)
     DesktopService.register_resolution_probes()
     LauncherBaseGame.desktop_utils_provider = staticmethod(get_desktop_utils)
 
     translator = install_translator(app, settings)
-
-    # Load UI size
-    zoom = settings.get("ui_zoom", 1.0) # Default to 1.0
-    DesktopService.apply_ui_zoom(zoom)
 
     logger = logging.getLogger(__name__)
     logger.debug(sys.argv)
