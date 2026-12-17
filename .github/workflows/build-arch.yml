@@ -21,7 +21,11 @@ jobs:
 
       - name: Configure Pacman and Builder User
         run: |
+          # 镜像里的 multilib 段可能被注释或缺失，umu-launcher 只在 multilib
           sed -i '/^#\[multilib\]/,+1 s/^#//' /etc/pacman.conf
+          if ! grep -q '^\[multilib\]' /etc/pacman.conf; then
+            printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          fi
           pacman -Syu --noconfirm --needed base-devel git sudo
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
