@@ -46,6 +46,20 @@ It bundles umu, winetricks, GStreamer libraries and linux-rt-upscaler and Japane
 
 If you want gamescope at desktop level you will need to install gamescope flatpak `flatpak install --user flathub org.freedesktop.Platform.VulkanLayer.gamescope`
 
+### Arch Linux
+Download `lvnm-git-*.pkg.tar.zst` from [Releases](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases) and install it (make sure `[multilib]` is enabled in `/etc/pacman.conf` for `umu-launcher`):
+
+```bash
+sudo pacman -U lvnm-git-*.pkg.tar.zst
+```
+
+Or build from source using [packaging/arch/PKGBUILD](packaging/arch/PKGBUILD):
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
 ## How to use
 1. Runner tab -> Download wine and proton runners.
 2. Prefix tab -> Create a prefix with the downloaded runner.

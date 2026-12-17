@@ -45,9 +45,36 @@ jobs:
           python -m PyInstaller --noconfirm --windowed \
             --paths . \
             --paths lvnm \
+            --add-data "lvnm/qml:qml" \
             --add-data "lvnm/vn_winestuff:vn_winestuff" \
             --add-data "lvnm/assets:assets" \
             --add-data "lvnm/locale:locale" \
+            --hidden-import PySide6.QtGraphs \
+            --exclude-module PySide6.QtWidgets \
+            --exclude-module PySide6.QtWebEngineCore \
+            --exclude-module PySide6.QtWebEngineQuick \
+            --exclude-module PySide6.QtWebEngineWidgets \
+            --exclude-module PySide6.QtMultimedia \
+            --exclude-module PySide6.QtMultimediaWidgets \
+            --exclude-module PySide6.Qt3DCore \
+            --exclude-module PySide6.Qt3DRender \
+            --exclude-module PySide6.Qt3DInput \
+            --exclude-module PySide6.Qt3DLogic \
+            --exclude-module PySide6.Qt3DAnimation \
+            --exclude-module PySide6.Qt3DExtras \
+            --exclude-module PySide6.QtPdf \
+            --exclude-module PySide6.QtPdfWidgets \
+            --exclude-module PySide6.QtDesigner \
+            --exclude-module PySide6.QtHelp \
+            --exclude-module PySide6.QtBluetooth \
+            --exclude-module PySide6.QtNfc \
+            --exclude-module PySide6.QtSensors \
+            --exclude-module PySide6.QtSerialPort \
+            --exclude-module PySide6.QtPositioning \
+            --exclude-module PySide6.QtLocation \
+            --exclude-module PySide6.QtSql \
+            --exclude-module PySide6.QtTest \
+            --exclude-module PySide6.QtCharts \
             --add-binary "/usr/lib/x86_64-linux-gnu/libxcb.so.1:." \
             --add-binary "/usr/lib/x86_64-linux-gnu/libxcb-icccm.so.4:." \
             --add-binary "/usr/lib/x86_64-linux-gnu/libxcb-keysyms.so.1:." \
@@ -61,13 +88,30 @@ jobs:
           # Move it immediately to avoid collision
           cp -r dist/LVNM/* LVNM.AppDir/usr/bin/
 
-          # Fail the build if the GNOME Shell extension was not bundled.
+          # Fail the build if required QML/runtime assets or plugins were not bundled.
           test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/install.sh
           test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/metadata.json
           test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/extension.js
+          test -f LVNM.AppDir/usr/bin/_internal/qml/Main.qml
+          test -f "LVNM.AppDir/usr/bin/_internal/qml/theme/fonts/Inter[opsz,wght].ttf"
+          test -f "LVNM.AppDir/usr/bin/_internal/qml/theme/fonts/JetBrainsMono[wght].ttf"
+          test -f LVNM.AppDir/usr/bin/_internal/locale/lvnm_zh_CN.qm
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Controls/Basic
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Dialogs
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Effects
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Layouts
+          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtGraphs
 
           # Remove entirely of google api discovery to save file size
           rm -rf LVNM.AppDir/usr/bin/_internal/googleapiclient/discovery_cache/documents
+
+          # Remove unused heavy Qt modules pulled in via PyInstaller QML hook
+          QT_DIR="LVNM.AppDir/usr/bin/_internal/PySide6/Qt"
+          rm -rf "$QT_DIR/qml"/{QtWebEngine,QtWebView,QtWebChannel,QtWebSockets,QtCharts,QtDataVisualization,Qt3D,QtMultimedia,QtTest,QtLocation,QtPositioning,QtSensors,QtTextToSpeech,QtScxml,QtRemoteObjects}
+          rm -rf "$QT_DIR/qml/QtQuick"/{Pdf,VirtualKeyboard}
+          rm -f "$QT_DIR/plugins/imageformats/libqpdf.so"
+          rm -f "$QT_DIR/lib"/libQt6{WebEngine*,WebView*,WebChannel*,WebSockets*,Charts*,DataVisualization*,3D*,Multimedia*,Pdf*,Test*,Location*,Positioning*,Sensors*,TextToSpeech*,VirtualKeyboard*,Widgets*}*
 
           # Avoid library errors
           rm -f LVNM.AppDir/usr/bin/_internal/libreadline.so*

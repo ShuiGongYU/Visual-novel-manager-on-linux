@@ -94,10 +94,6 @@ def test_viewmodels_static_no_ui_or_widgets_imports():
     assert violations == [], f"viewmodels 存在禁止导入: {violations}"
 
 
-def test_no_widgets_or_ui_imports_outside_launcher():
-    violations = []
-    for py_file in sorted(_LVNM_DIR.rglob("*.py")):
-        if py_file == _LVNM_DIR / "launcher.py":
-            continue
-        violations.extend(_collect_forbidden_imports_in_file(py_file, ("ui", "PySide6.QtWidgets")))
-    assert violations == [], f"launcher.py 之外存在禁止导入 QtWidgets/ui: {violations}"
+def test_no_widgets_or_ui_imports():
+    violations = _collect_forbidden_imports(_LVNM_DIR, ("ui", "PySide6.QtWidgets"))
+    assert violations == [], f"全库禁止导入 QtWidgets/ui: {violations}"

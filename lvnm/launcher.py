@@ -6,7 +6,7 @@ import setproctitle
 import ssl
 import certifi
 from core.logging_manager import setup_logging
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtCore import Qt, QTimer
 from core import config
 from viewmodels.language_manager import LanguageManager
@@ -47,7 +47,7 @@ def main():
         os.environ['SSL_CERT_FILE'] = cert_path
         os.environ['REQUESTS_CA_BUNDLE'] = cert_path
     
-    # QFileDialog native system integration
+    # QtQuick.Dialogs 原生桌面文件对话框集成
     os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
 
     # Close with ctrl c in terminal
@@ -61,14 +61,14 @@ def main():
     cli = CliHandler()
     args = cli.parse()
 
-    # Scale with system scale (?)
-    QApplication.setHighDpiScaleFactorRoundingPolicy(
+    # Scale with system scale
+    QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
-    
+
     scale_env_set = apply_ui_scale_env(settings)
-    app = QApplication(sys.argv)
-    # 缩放只在 QApplication 构造时读取，读完即移除，避免被游戏和模拟器子进程继承
+    app = QGuiApplication(sys.argv)
+    # 缩放只在 QGuiApplication 构造时读取，读完即移除，避免被游戏和模拟器子进程继承
     if scale_env_set:
         os.environ.pop("QT_SCALE_FACTOR", None)
     DesktopService.register_resolution_probes()

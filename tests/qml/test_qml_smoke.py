@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickWindow
 
 
@@ -104,3 +105,22 @@ def test_load_gallery_all_sections_no_warnings(qapp, qml_engine):
             qapp.processEvents()
             qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             qapp.processEvents()
+
+
+def test_qtquick_dialogs_load_with_qguiapplication(qapp, qml_engine, qml_create):
+    assert isinstance(qapp, QGuiApplication)
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        obj = qml_create(
+            "import QtQuick\n"
+            "import QtQuick.Dialogs\n"
+            "Item {\n"
+            "    FileDialog { id: fd }\n"
+            "    FolderDialog { id: fld }\n"
+            "}\n"
+        )
+        assert obj is not None
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)

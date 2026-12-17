@@ -1,0 +1,95 @@
+# Maintainer: LVNM Maintainers
+
+pkgname=lvnm-git
+pkgver=0.6.2.r0.g0000000
+pkgrel=1
+pkgdesc="Visual novel manager for Linux with Wine/Proton prefix and playtime tracking"
+arch=('any')
+url="https://github.com/ShuiGongYU/linux-vn-manager-lvnm"
+license=('LicenseRef-proprietary')
+depends=(
+  'python'
+  'pyside6'
+  'qt6-declarative'
+  'qt6-graphs'
+  'qt6-svg'
+  'python-requests'
+  'python-setproctitle'
+  'python-xlib'
+  'python-google-api-python-client'
+  'python-google-auth'
+  'python-certifi'
+  'umu-launcher'
+  'winetricks'
+  'cabextract'
+)
+optdepends=(
+  'gamescope: micro-compositor wrapper for game windows'
+  'mangohud: performance overlay support'
+  'linux-rt-upscaler: real-time upscaling support (AUR)'
+  'xdg-desktop-portal: native file and folder chooser dialogs'
+)
+makedepends=(
+  'git'
+  'qt6-tools'
+)
+checkdepends=(
+  'python-pytest'
+)
+provides=('lvnm')
+conflicts=('lvnm')
+source=("lvnm::${LVNM_SOURCE:-git+https://github.com/ShuiGongYU/linux-vn-manager-lvnm.git}")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$srcdir/lvnm"
+  if git describe --long --tags --abbrev=7 --match 'v*' >/dev/null 2>&1; then
+    git describe --long --tags --abbrev=7 --match 'v*' | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+  else
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  fi
+}
+
+build() {
+  cd "$srcdir/lvnm"
+  local lrel=""
+  for cand in lrelease6 /usr/lib/qt6/bin/lrelease pyside6-lrelease lrelease; do
+    if command -v "$cand" >/dev/null 2>&1 || [ -x "$cand" ]; then
+      lrel="$cand"
+      break
+    fi
+  done
+  if [ -z "$lrel" ]; then
+    echo "error: lrelease binary not found" >&2
+    return 1
+  fi
+  "$lrel" lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
+}
+
+check() {
+  cd "$srcdir/lvnm"
+  QT_QPA_PLATFORM=offscreen python -m pytest -q tests/architecture tests/services tests/viewmodels
+}
+
+package() {
+  cd "$srcdir/lvnm"
+
+  install -d "$pkgdir/usr/share/lvnm"
+  cp -a lvnm/. "$pkgdir/usr/share/lvnm/"
+  find "$pkgdir/usr/share/lvnm" -type d -name '__pycache__' -exec rm -rf {} +
+  find "$pkgdir/usr/share/lvnm" -type f -name '*.pyc' -delete
+
+  install -d "$pkgdir/usr/bin"
+  cat > "$pkgdir/usr/bin/lvnm" <<'EOF'
+#!/bin/sh
+exec python /usr/share/lvnm/launcher.py "$@"
+EOF
+  chmod 755 "$pkgdir/usr/bin/lvnm"
+
+  install -Dm644 flatpak/io.github.uunniiblog.lvnm.desktop \
+    "$pkgdir/usr/share/applications/io.github.uunniiblog.lvnm.desktop"
+  install -Dm644 flatpak/io.github.uunniiblog.lvnm.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.uunniiblog.lvnm.metainfo.xml"
+  install -Dm644 icon.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.github.uunniiblog.lvnm.png"
+}

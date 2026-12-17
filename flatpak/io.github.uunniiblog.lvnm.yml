@@ -1,3 +1,6 @@
+# QML UI requires QtQuick, QtQuick.Controls.Basic, QtQuick.Dialogs,
+# QtQuick.Effects, QtQuick.Layouts and QtGraphs from org.kde.Platform / PySide BaseApp 6.11.
+# If CI reveals QtGraphs is missing in BaseApp 6.11, supplement it from PySide6 wheel.
 id: io.github.uunniiblog.lvnm
 runtime: org.kde.Platform
 runtime-version: '6.11'
@@ -83,8 +86,11 @@ cleanup-commands:
   - rm -rf /app/lib/python3*/site-packages/PySide6/{assistant,balsam,balsamui,designer,linguist,lrelease,lupdate,qmlformat,qmllint,qmlls,qsb,include,typesystems,glue}
   - rm -rf /app/lib/python3*/site-packages/shiboken6_generator*
   - find /app/lib/python3*/site-packages/PySide6 -name '*.pyi' -delete
-  # FFmpeg bundled for QtMultimedia, which neither LVNM nor linux-rt-upscaler imports.
+  # FFmpeg and unused heavy Qt modules (QtMultimedia/QtCharts/Qt3D/QtTest) omitted by LVNM.
   - rm -f /app/lib/python3*/site-packages/PySide6/Qt/lib/lib{avcodec,avformat,avutil,swresample,swscale}.so*
+  - rm -rf /app/lib/python3*/site-packages/PySide6/Qt/qml/{QtCharts,QtDataVisualization,Qt3D,QtMultimedia,QtTest}
+  - rm -f /app/lib/python3*/site-packages/PySide6/Qt/lib/libQt6{Charts,DataVisualization,3D,Multimedia,Test}*.so*
+  - rm -f /app/lib/python3*/site-packages/PySide6/Qt{Charts,DataVisualization,3D*,Multimedia*,Test}.abi3.so
   - mkdir -p /app/lib/i386-linux-gnu
   - mkdir -p /app/lib/i386-linux-gnu/GL
   - mkdir -p /app/lib/i386-linux-gnu/codecs-extra
@@ -279,6 +285,10 @@ modules:
       - test -f /app/share/lvnm/assets/gnome_extension/install.sh
       - test -f /app/share/lvnm/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/metadata.json
       - test -f /app/share/lvnm/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/extension.js
+      - test -f /app/share/lvnm/qml/Main.qml
+      - test -f '/app/share/lvnm/qml/theme/fonts/Inter[opsz,wght].ttf'
+      - test -f '/app/share/lvnm/qml/theme/fonts/JetBrainsMono[wght].ttf'
+      - test -f /app/share/lvnm/locale/lvnm_zh_CN.qm
       # Bundle the Japanese locale so wine works even when Flatpak has not installed it.
       - install -d /app/share/lvnm/glibc-locales
       - localedef --no-archive -i ja_JP -f UTF-8 /app/share/lvnm/glibc-locales/ja_JP.UTF-8
