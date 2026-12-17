@@ -21,6 +21,10 @@ TextField {
     verticalAlignment: TextInput.AlignVCenter
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
+    Component.onCompleted: cursorPosition = 0
+    onTextChanged: if (!activeFocus) cursorPosition = 0
+    onActiveFocusChanged: if (!activeFocus) cursorPosition = 0
+
     leftPadding: leadingIcon !== "" ? (Theme.spaceMd + Theme.iconSm + Theme.spaceSm) : Theme.spaceMd
     rightPadding: (clearable && text.length > 0) ? (Theme.spaceMd + Theme.iconSm + Theme.spaceSm) : Theme.spaceMd
 

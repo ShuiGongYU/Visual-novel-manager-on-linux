@@ -11,7 +11,7 @@ LSheet {
     objectName: "envVarManagerSheet"
 
     title: qsTr("Manage Environment Variables")
-    sheetWidth: Theme.space3xl * 24
+    sheetWidth: Theme.space3xl * 27
 
     onClosed: {
         if (EnvVarManager.opened)

@@ -11,7 +11,7 @@ LSheet {
     objectName: "manualTrackingSheet"
 
     title: qsTr("Manual Tracking Selection")
-    sheetWidth: Theme.space3xl * 15
+    sheetWidth: Theme.space3xl * 17
 
     onAboutToShow: {
         if ((GameEditor.trackingWindows || []).length > 0 && windowCombo.currentIndex < 0)

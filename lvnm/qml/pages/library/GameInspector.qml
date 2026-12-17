@@ -117,6 +117,7 @@ LDrawer {
         currentIndex: GameEditor.subpage === "advanced" ? 1 : (GameEditor.subpage === "images" ? 2 : 0)
 
         ColumnLayout {
+            anchors.fill: parent
             spacing: Theme.spaceMd
 
         Flickable {
@@ -633,12 +634,14 @@ LDrawer {
     }
 
     AdvancedSettingsPanel {
+        anchors.fill: parent
         backdropSource: root.sourceItem
         dialogBackground: root.dialogBackground
         overlayParent: root.overlayParent
     }
 
     ImageManagerPanel {
+        anchors.fill: parent
     }
     }
 
