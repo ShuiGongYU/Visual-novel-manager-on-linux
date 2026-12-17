@@ -52,7 +52,8 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         settings_win.requestActivate()
         assert QTest.qWaitForWindowActive(settings_win)
         settings_nav.activate("settings.about")
-        assert _wait_until(lambda: "settings.about" in bridge.opened)
+        assert _wait_until(lambda: settings_win.findChild(QObject, "aboutSettingsPage") is not None)
+        assert bridge.opened == []
 
         assert warnings == []
     finally:

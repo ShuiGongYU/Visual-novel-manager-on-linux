@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 # 必须在导入 core / app 之前隔离 HOME，防止触碰真实用户配置目录
@@ -19,7 +20,7 @@ _LVNM_DIR = _REPO_ROOT / "lvnm"
 if str(_LVNM_DIR) not in sys.path:
     sys.path.insert(0, str(_LVNM_DIR))
 
-from PySide6.QtCore import QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Q_ARG, QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow
@@ -31,17 +32,22 @@ from core.game_manager import GameManager
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
+from viewmodels.about_vm import AboutModel
+from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_logs_vm import GameLogs
+from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.savedata_management_vm import SavedataManagementModel
 from viewmodels.stats_vm import StatsViewModel
+from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 
 
@@ -94,6 +100,74 @@ class _MockWindowController(QObject):
         self.criticalThreadsFinished.emit()
 
 
+class _IdleAuthWorker(QObject):
+    device_code_ready = Signal(dict)
+    login_success = Signal(dict)
+    login_failed = Signal(str)
+    login_timeout = Signal()
+    finished = Signal()
+
+    def __init__(self, client_id: str = "", client_secret: str = "") -> None:
+        super().__init__()
+
+    def start(self) -> None:
+        pass
+
+    def cancel(self) -> None:
+        pass
+
+    def isRunning(self) -> bool:
+        return False
+
+
+class _SystemInfoWorker(QObject):
+    results_ready = Signal(dict, dict)
+    finished = Signal()
+
+    def start(self) -> None:
+        QTimer.singleShot(
+            0,
+            lambda: (
+                self.results_ready.emit(
+                    {
+                        "os": "Arch Linux",
+                        "kernel": "6.12.1-arch1-1",
+                        "desktop_environment": "Hyprland",
+                        "session_type": "wayland",
+                        "cpu": "AMD Ryzen 7 7840U",
+                        "gpu": "AMD Radeon 780M",
+                    },
+                    {
+                        "vulkan_support": True,
+                        "gamescope": True,
+                        "gamescope_version": "3.15.11",
+                        "upscale": False,
+                        "umu_run": True,
+                        "umu_run_version": "1.2.5",
+                        "winetricks": True,
+                        "winetricks_version": "20250102",
+                        "gstreamer_packages": {"gstreamer": True, "gst-libav": False},
+                    },
+                ),
+                self.finished.emit(),
+            ),
+        )
+
+
+class _UpdateWorker(QObject):
+    results_ready = Signal(str, str)
+    finished = Signal()
+
+    def start(self) -> None:
+        QTimer.singleShot(
+            0,
+            lambda: (
+                self.results_ready.emit("v9.9.9", "https://github.com/uunniiblog/linux-vn-manager-lvnm/releases"),
+                self.finished.emit(),
+            ),
+        )
+
+
 class _DummyRunner:
     def is_running(self) -> bool:
         return True
@@ -111,12 +185,12 @@ def _fake_specs() -> list[PageSpec]:
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
-        PageSpec("settings.general", "General", "settings", "settings"),
-        PageSpec("settings.timetracker", "Timetracker", "clock", "settings"),
-        PageSpec("settings.savedata", "Savedata", "cloud", "settings"),
-        PageSpec("settings.emulation", "Emulation", "gamepad", "settings"),
-        PageSpec("settings.system_info", "System Info", "monitor", "settings"),
-        PageSpec("settings.about", "About", "info", "settings"),
+        PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
+        PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
+        PageSpec("settings.savedata", "Savedata", "cloud", "settings", qml="pages/settings/SavedataPage.qml"),
+        PageSpec("settings.emulation", "Emulation", "gamepad", "settings", qml="pages/settings/EmulationPage.qml"),
+        PageSpec("settings.system_info", "System Info", "monitor", "settings", qml="pages/settings/SystemInfoPage.qml"),
+        PageSpec("settings.about", "About", "info", "settings", qml="pages/settings/AboutPage.qml"),
     ]
 
 
@@ -250,6 +324,29 @@ def _seed_fake_library_data() -> None:
         encoding="utf-8",
     )
 
+    # 存档管理窗口样本：prefix 内单目录、外部单目录、多目录带排除、无配置
+    in_prefix = p1 / "drive_c" / "users" / "steamuser" / "Documents" / "SummerPockets"
+    outside = Path(_TEMP_HOME) / "saves" / "ATRI"
+    multi_a = Path(_TEMP_HOME) / "saves" / "clannad_a"
+    multi_b = Path(_TEMP_HOME) / "saves" / "clannad_b"
+    for folder in (in_prefix, outside, multi_a, multi_b):
+        folder.mkdir(parents=True, exist_ok=True)
+
+    def _folders(*entries):
+        return {
+            "version": 1,
+            "mode": "folders",
+            "folders": [
+                {"path": str(path), "excluded": excluded, "source_id": "primary" if i == 0 else f"src{i}"}
+                for i, (path, excluded) in enumerate(entries)
+            ],
+            "file_groups": [],
+        }
+
+    GameManager.update_game("Summer Pockets", {"savedata": _folders((in_prefix, [])), "gdrive": True})
+    GameManager.update_game("ATRI -My Dear Moments-", {"savedata": _folders((outside, []))})
+    GameManager.update_game("CLANNAD", {"savedata": _folders((multi_a, ["cache.bin"]), (multi_b, [])), "gdrive": True})
+
     pm = GameProcessManager.get_instance()
     pm.monitor_timer.stop()
     pm.active_runners["Summer Pockets"] = _DummyRunner()
@@ -267,6 +364,14 @@ def _create_singletons(bridge: _MockBridge):
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    app_settings = AppSettingsModel(env_var_manager=env_var_mgr)
+    gdrive_auth = GdriveAuthModel(worker_factory=_IdleAuthWorker)
+    system_info = SystemInfoModel(worker_factory=_SystemInfoWorker)
+    about = AboutModel(worker_factory=_UpdateWorker)
+    savedata_management = SavedataManagementModel(
+        games_changed=bridge.legacyGamesChanged.emit,
+        settings_file=Path(_TEMP_HOME) / "savedata_window.ini",
+    )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
     stats_vm = StatsViewModel(
@@ -282,6 +387,7 @@ def _create_singletons(bridge: _MockBridge):
         env_var_manager=env_var_mgr,
         prefix_editor=prefix_editor,
     )
+    savedata_management._before_mutation = game_editor.flush
     prefix_editor._before_mutation = game_editor.flush
     prefixes_vm._before_mutation = game_editor.flush
     game_editor.saved.connect(library_vm.onGameSaved)
@@ -302,6 +408,11 @@ def _create_singletons(bridge: _MockBridge):
         "Prefixes": prefixes_vm,
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
+        "AppSettings": app_settings,
+        "GdriveAuth": gdrive_auth,
+        "SystemInfo": system_info,
+        "About": about,
+        "SavedataManagement": savedata_management,
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
         "GameImport": game_import,
@@ -366,6 +477,168 @@ def _capture_logs_only(out_dir: Path, accent: str) -> int:
         _wait_ms(180)
         log_win.grabWindow().save(str(out_dir / f"{mode}-log-window.png"))
     log_win.close()
+    return 0
+
+
+_P46_SETTINGS_PAGES = (
+    ("settings.general", "general", 1750),
+    ("settings.timetracker", "timetracker", 640),
+    ("settings.savedata", "savedata", 760),
+    ("settings.emulation", "emulation", 1700),
+    ("settings.system_info", "system-info", 900),
+    ("settings.about", "about", 520),
+)
+
+
+def _capture_p46_settings(out_dir: Path, accent: str) -> int:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app = QGuiApplication(sys.argv[:1])
+    _seed_fake_library_data()
+    singletons = _create_singletons(_MockBridge())
+    engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+    nav: NavigationModel = singletons["SettingsNavigationModel"]
+    env_mgr: EnvVarManagerModel = singletons["EnvVarManager"]
+    app_settings: AppSettingsModel = singletons["AppSettings"]
+    gdrive: GdriveAuthModel = singletons["GdriveAuth"]
+
+    warnings: list[str] = []
+    engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
+
+    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "SettingsWindow.qml")))
+    settings_win = comp.create()
+    if not isinstance(settings_win, QQuickWindow):
+        return 1
+    settings_win.show()
+    QTest.qWaitForWindowExposed(settings_win)
+    settings_win.requestActivate()
+    QTest.qWaitForWindowActive(settings_win)
+
+    for page_id, slug, height in _P46_SETTINGS_PAGES:
+        settings_win.setHeight(height)
+        nav.activate(page_id)
+        _wait_ms(320)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            settings_win.grabWindow().save(str(out_dir / f"{mode}-settings-{slug}.png"))
+
+    # Google Drive 登录面板：申请中 / 等待授权 / 失败
+    settings_win.setHeight(760)
+    nav.activate("settings.savedata")
+    _wait_ms(320)
+    gdrive._set_state("requesting")
+    gdrive._set_visible(True)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-requesting.png"))
+    gdrive._on_device_code_ready({"user_code": "ABCD-EFGH", "verification_url": "https://www.google.com/device"})
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-waiting.png"))
+    gdrive._fail("Sign-in timed out. Please try again.")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-error.png"))
+    gdrive.cancel()
+    _wait_ms(200)
+
+    # 环境变量管理面板（设置窗口内的实例）
+    nav.activate("settings.general")
+    _wait_ms(320)
+    app_settings.openEnvManager()
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        settings_win.grabWindow().save(str(out_dir / f"{mode}-settings-env-manager.png"))
+    env_mgr.close()
+    _wait_ms(200)
+
+    settings_win.close()
+    if warnings:
+        print("QML_WARNINGS:", "\n".join(warnings), file=sys.stderr)
+        return 2
+    return 0
+
+
+def _capture_p46_savedata(out_dir: Path, accent: str) -> int:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app = QGuiApplication(sys.argv[:1])
+    _seed_fake_library_data()
+    singletons = _create_singletons(_MockBridge())
+    engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+    mgmt: SavedataManagementModel = singletons["SavedataManagement"]
+
+    warnings: list[str] = []
+    engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
+
+    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "SavedataWindow.qml")))
+    win = comp.create()
+    if not isinstance(win, QQuickWindow):
+        return 1
+    win.show()
+    QTest.qWaitForWindowExposed(win)
+    win.requestActivate()
+    QTest.qWaitForWindowActive(win)
+    _wait_ms(300)
+
+    def shot(slug: str) -> None:
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            win.grabWindow().save(str(out_dir / f"{mode}-savedata-{slug}.png"))
+
+    shot("table")
+
+    # 同步中：进度条与步骤文字
+    mgmt._set_busy(True)
+    mgmt._set_sync_text("Syncing save data with Google Drive...")
+    shot("syncing")
+    mgmt._set_busy(False)
+    mgmt._set_sync_text("")
+
+    # 存档源配置面板
+    QMetaObject.invokeMethod(win, "_openConfigure", Q_ARG("QVariant", "CLANNAD"))
+    shot("configure")
+    sheet = win.findChild(QObject, "savedataConfigSheet")
+    if sheet is not None:
+        QMetaObject.invokeMethod(sheet, "close")
+    _wait_ms(200)
+
+    # 复制到 prefix 面板
+    QMetaObject.invokeMethod(win, "_openCopy", Q_ARG("QVariant", "Summer Pockets"), Q_ARG("QVariant", "proton-ge"))
+    shot("copy")
+    copy_sheet = win.findChild(QObject, "copyToPrefixSheet")
+    if copy_sheet is not None:
+        QMetaObject.invokeMethod(copy_sheet, "close")
+    _wait_ms(200)
+
+    # 同步冲突决策框
+    now = time.time()
+    mgmt.conflictPrompt.emit(
+        "demo",
+        "Summer Pockets",
+        [
+            {"rel_path": "save01.dat", "local_mtime": now - 300, "remote_mtime": now - 86400 * 2},
+            {"rel_path": "system/config.ini", "local_mtime": now - 7200, "remote_mtime": now - 86400 * 5},
+        ],
+    )
+    shot("conflict")
+    dialog = win.findChild(QObject, "savedataConflictDialog")
+    if dialog is not None:
+        QMetaObject.invokeMethod(dialog, "close")
+    _wait_ms(200)
+
+    win.close()
+    if warnings:
+        print("QML_WARNINGS:", "\n".join(warnings), file=sys.stderr)
+        return 2
     return 0
 
 
@@ -705,7 +978,7 @@ def _capture(
     win_ctrl.set_force_close(True)
 
     # 离屏 OpenGL RHI 下同进程第二个 QQuickWindow 纹理会失效，用子进程分别截取设置与日志窗口
-    for sub in ("settings", "logs"):
+    for sub in ("settings", "logs", "p46-settings", "p46-savedata"):
         subprocess.run(
             [
                 sys.executable,
@@ -744,7 +1017,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44", "p45"),
+        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -758,6 +1031,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.screenshot is None:
             return 1
         return _capture_logs_only(args.screenshot, args.accent)
+    if args.only == "p46-settings":
+        if args.screenshot is None:
+            return 1
+        return _capture_p46_settings(args.screenshot, args.accent)
+    if args.only == "p46-savedata":
+        if args.screenshot is None:
+            return 1
+        return _capture_p46_savedata(args.screenshot, args.accent)
 
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()

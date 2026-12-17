@@ -186,6 +186,8 @@ ApplicationWindow {{
 
         sheet = win.findChild(QObject, "sheetLoader").property("item")
         assert sheet is not None
+        sheet.setProperty("backend", editor)
+        sheet.accepted.connect(lambda cfg: editor.applySavedataConfig(cfg.toVariant()))
         sheet.openWithConfig(editor.savedataConfig(), str(tmp_path))
         assert _wait_until(lambda: sheet.property("opened") is True)
 

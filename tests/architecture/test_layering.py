@@ -8,23 +8,29 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _LVNM_DIR = _REPO_ROOT / "lvnm"
 
 
+def _collect_forbidden_imports_in_file(py_file: Path, forbidden_prefixes: tuple[str, ...]) -> list[str]:
+    violations = []
+    tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names = [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            names = [node.module or ""]
+        else:
+            continue
+
+        for name in names:
+            for prefix in forbidden_prefixes:
+                if name == prefix or name.startswith(prefix + "."):
+                    rel = py_file.relative_to(_REPO_ROOT)
+                    violations.append(f"{rel}:{node.lineno} imports {name}")
+    return violations
+
+
 def _collect_forbidden_imports(root_dir: Path, forbidden_prefixes: tuple[str, ...]) -> list[str]:
     violations = []
     for py_file in sorted(root_dir.rglob("*.py")):
-        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
-            else:
-                continue
-
-            for name in names:
-                for prefix in forbidden_prefixes:
-                    if name == prefix or name.startswith(prefix + "."):
-                        rel = py_file.relative_to(_REPO_ROOT)
-                        violations.append(f"{rel}:{node.lineno} imports {name}")
+        violations.extend(_collect_forbidden_imports_in_file(py_file, forbidden_prefixes))
     return violations
 
 
@@ -78,3 +84,14 @@ def test_services_static_no_ui_or_widgets_imports():
         ("ui", "PySide6.QtWidgets"),
     )
     assert violations == [], f"services 存在禁止导入: {violations}"
+
+
+def test_viewmodels_static_no_widgets_imports_except_legacy_shell():
+    # shell 与 legacy_bridge 负责承载尚未迁移的旧 Widgets 页面，其余 viewmodel 不得依赖 QtWidgets
+    legacy = {"shell.py", "legacy_bridge.py"}
+    violations = []
+    for py_file in sorted((_LVNM_DIR / "viewmodels").glob("*.py")):
+        if py_file.name in legacy:
+            continue
+        violations.extend(_collect_forbidden_imports_in_file(py_file, ("ui", "PySide6.QtWidgets")))
+    assert violations == [], f"viewmodels 存在禁止导入: {violations}"

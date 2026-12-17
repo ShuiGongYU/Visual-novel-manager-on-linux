@@ -46,16 +46,12 @@ class _FakeBridge:
     def __init__(self, *, created_prefix="", env_result=None):
         self.created_prefix = created_prefix
         self.env_result = env_result
-        self.savedata_opened = 0
         self.advanced_opened = []
         self.images_opened = []
         self.manual_tracking_opened = []
 
     def open_create_prefix(self) -> str:
         return self.created_prefix
-
-    def open_savedata_management(self) -> None:
-        self.savedata_opened += 1
 
     def open_env_var_manager(self, _current_vars):
         return self.env_result
@@ -405,3 +401,32 @@ def test_external_legacy_edit_not_overwritten_by_autosave(qapp, tmp_path, monkey
     assert card.path == "/games/clannad_hd.exe"
     assert card.cover_path == "/covers/new.jpg"
     assert card.arguments == "-x"
+
+
+def test_open_savedata_management_flushes_and_emits_request(qapp, monkeypatch):
+    _setup_prefixes()
+    GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
+    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+
+    requested = []
+    vm.savedataManagementRequested.connect(lambda: requested.append(True))
+
+    # 未加载游戏时不发请求
+    vm.openSavedataManagement()
+    assert requested == []
+
+    vm.load("CLANNAD")
+    vm.openSavedataManagement()
+    assert requested == [True]
+
+
+def test_reload_card_snapshot_syncs_gdrive_flag_after_external_change(qapp, monkeypatch):
+    _setup_prefixes()
+    GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
+    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+    vm.load("CLANNAD")
+    assert vm.gdrive is False
+
+    GameManager.update_game("CLANNAD", {"gdrive": True})
+    vm._reload_card_snapshot()
+    assert vm.gdrive is True

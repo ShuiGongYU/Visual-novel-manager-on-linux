@@ -8,17 +8,22 @@ from PySide6.QtQuick import QQuickWindow
 from app import create_qml_engine
 from core import config
 from core.timetracker.log_manager import LogManager
+from viewmodels.about_vm import AboutModel
+from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_logs_vm import GameLogs
+from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.savedata_management_vm import SavedataManagementModel
 from viewmodels.stats_vm import StatsViewModel
+from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 
 
@@ -43,6 +48,40 @@ class FakeLegacyBridge(QObject):
     @Slot()
     def close_all(self) -> None:
         self.closed_all = True
+
+
+class FakeAuthWorker(QObject):
+    """Google Drive 登录线程替身：不联网，由测试手动发信号。"""
+
+    device_code_ready = Signal(dict)
+    login_success = Signal(dict)
+    login_failed = Signal(str)
+    login_timeout = Signal()
+    finished = Signal()
+
+    def __init__(self, client_id: str = "", client_secret: str = ""):
+        super().__init__()
+        self.started = False
+        self.cancelled = False
+
+    def start(self) -> None:
+        self.started = True
+
+    def cancel(self) -> None:
+        self.cancelled = True
+
+    def isRunning(self) -> bool:
+        return False
+
+
+class FakeInfoWorker(QObject):
+    """系统信息 / 更新检查线程替身：start 后不发任何结果。"""
+
+    results_ready = Signal(dict, dict)
+    finished = Signal()
+
+    def start(self) -> None:
+        pass
 
 
 class FakeWindowController(QObject):
@@ -100,7 +139,7 @@ class FakeWindowController(QObject):
 
 
 @pytest.fixture(scope="session")
-def _qml_session(qapp):
+def _qml_session(qapp, tmp_path_factory):
     """会话级 QML 引擎与单例替身，避免跨测试重复注册破坏元类型表。"""
     bridge = FakeLegacyBridge()
     specs = [
@@ -108,8 +147,12 @@ def _qml_session(qapp):
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
-        PageSpec("settings.general", "General", "settings", "settings"),
-        PageSpec("settings.about", "About", "info", "settings"),
+        PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
+        PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
+        PageSpec("settings.savedata", "Savedata", "cloud", "settings", qml="pages/settings/SavedataPage.qml"),
+        PageSpec("settings.emulation", "Emulation", "gamepad", "settings", qml="pages/settings/EmulationPage.qml"),
+        PageSpec("settings.system_info", "System Info", "monitor", "settings", qml="pages/settings/SystemInfoPage.qml"),
+        PageSpec("settings.about", "About", "info", "settings", qml="pages/settings/AboutPage.qml"),
     ]
     nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
@@ -125,6 +168,15 @@ def _qml_session(qapp):
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    app_settings = AppSettingsModel(env_var_manager=env_var_manager)
+    gdrive_auth = GdriveAuthModel(worker_factory=FakeAuthWorker)
+    system_info = SystemInfoModel(worker_factory=FakeInfoWorker)
+    about = AboutModel(worker_factory=FakeInfoWorker)
+    savedata_management = SavedataManagementModel(
+        before_mutation=lambda: game_editor.flush(),
+        games_changed=bridge.legacyGamesChanged.emit,
+        settings_file=tmp_path_factory.mktemp("savedata_ui") / "ui.ini",
+    )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
     stats_vm = StatsViewModel(
@@ -142,6 +194,8 @@ def _qml_session(qapp):
     )
     win_ctrl = FakeWindowController()
 
+    game_editor.savedataManagementRequested.connect(savedata_management.requestWindow)
+    gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
     game_editor.deleted.connect(library_vm.onGameDeleted)
@@ -177,6 +231,11 @@ def _qml_session(qapp):
             "Prefixes": prefixes_vm,
             "PrefixEditor": prefix_editor,
             "Runners": runners_vm,
+            "AppSettings": app_settings,
+            "GdriveAuth": gdrive_auth,
+            "SystemInfo": system_info,
+            "About": about,
+            "SavedataManagement": savedata_management,
             "Stats": stats_vm,
             "TrackingEntries": tracking_entries_vm,
             "GameImport": game_import,
@@ -196,6 +255,11 @@ def _qml_session(qapp):
         "prefixes": prefixes_vm,
         "prefix_editor": prefix_editor,
         "runners": runners_vm,
+        "app_settings": app_settings,
+        "gdrive_auth": gdrive_auth,
+        "system_info": system_info,
+        "about": about,
+        "savedata_management": savedata_management,
         "stats": stats_vm,
         "tracking_entries": tracking_entries_vm,
         "game_import": game_import,
