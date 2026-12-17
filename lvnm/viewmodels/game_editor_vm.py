@@ -32,6 +32,7 @@ from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_events import GameEvents
 from viewmodels.image_manager_vm import ImageManagerModel
+from viewmodels.language_manager import LanguageManager
 from viewmodels.name_suggestions import NameSuggestionProvider
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 
@@ -172,6 +173,13 @@ class GameEditorViewModel(QObject):
         self._process_mgr.game_started.connect(self._on_game_started)
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
         self.set_events(events)
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+
+    def _on_language_changed(self) -> None:
+        if self._mode in ("edit", "create"):
+            prefix_type = self._all_prefixes.get(self._prefix, {}).get("type", "wine")
+            self._rebuild_env_vars(prefix_type, self._collect_checked_env_vars())
+            self.savedataChanged.emit()
 
     def set_events(self, events: Optional[GameEvents]) -> None:
         if self._events is not None:
@@ -559,10 +567,16 @@ class GameEditorViewModel(QObject):
             req = var.get("req")
             if req and req != prefix_type:
                 continue
+            raw_name = var.get("name") or var["id"]
+            label = (
+                QCoreApplication.translate("Config", raw_name)
+                if var.get("name")
+                else raw_name
+            )
             built.append(
                 {
                     "id": var["id"],
-                    "label": var.get("name") or var["id"],
+                    "label": label,
                     "tooltip": f"{var['key']}={var['value']}",
                     "checked": active_vars.get(var["key"]) == var["value"],
                 }

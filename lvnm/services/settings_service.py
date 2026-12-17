@@ -32,10 +32,6 @@ _RELOCATING_KEYS = (
 )
 
 
-def _tr(text: str) -> str:
-    return QCoreApplication.translate("SettingsService", text)
-
-
 @dataclass(frozen=True)
 class SettingRule:
     """单个设置键的类型、默认值与取值约束。"""
@@ -140,6 +136,10 @@ class SettingsService:
     """设置键白名单校验、读写、目录迁移、日志级别与界面缩放档位规则。"""
 
     @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("SettingsService", text)
+
+    @staticmethod
     def has_rule(path: str) -> bool:
         return path in _SCHEMA
 
@@ -159,8 +159,8 @@ class SettingsService:
         """校验并规整待写入值，非法时抛出带文案的 ValueError。"""
         rule = _SCHEMA.get(path)
         if rule is None:
-            raise ValueError(_tr("Unknown setting '{}'.").format(path))
-        invalid = ValueError(_tr("Invalid value for setting '{}'.").format(path))
+            raise ValueError(SettingsService._tr("Unknown setting '{}'.").format(path))
+        invalid = ValueError(SettingsService._tr("Invalid value for setting '{}'.").format(path))
 
         if rule.kind == "bool":
             if not isinstance(value, bool):
@@ -178,7 +178,7 @@ class SettingsService:
             number = int(value)
             if not rule.minimum <= number <= rule.maximum:
                 raise ValueError(
-                    _tr("Value for setting '{path}' must be between {low} and {high}.").format(
+                    SettingsService._tr("Value for setting '{path}' must be between {low} and {high}.").format(
                         path=path, low=rule.minimum, high=rule.maximum
                     )
                 )
@@ -201,7 +201,7 @@ class SettingsService:
         """读取设置值，缺失或类型非法时回退到默认值。"""
         rule = _SCHEMA.get(path)
         if rule is None:
-            raise ValueError(_tr("Unknown setting '{}'.").format(path))
+            raise ValueError(SettingsService._tr("Unknown setting '{}'.").format(path))
         parent, child = SettingsService._split(path)
         raw = settings.get(parent, None)
         if child is not None:
@@ -234,23 +234,23 @@ class SettingsService:
     def move_directory(key: str, old_path: str, new_path: str, move_files: bool) -> str:
         """切换目录设置，按需迁移旧目录内容；返回迁移失败文案，空串表示成功。"""
         if key not in DIRECTORY_KEYS:
-            raise ValueError(_tr("Unknown setting '{}'.").format(key))
+            raise ValueError(SettingsService._tr("Unknown setting '{}'.").format(key))
         new_path = str(new_path or "").strip()
         old_path = str(old_path or "").strip()
         if not new_path:
-            raise ValueError(_tr("Folder path cannot be empty."))
+            raise ValueError(SettingsService._tr("Folder path cannot be empty."))
 
         error = ""
         if move_files and old_path and new_path != old_path:
             moved = SystemUtils.move_directory_contents(old_path, new_path)
             if not moved:
-                error = _tr("Failed to move some files. Check logs.")
+                error = SettingsService._tr("Failed to move some files. Check logs.")
             elif key in _RELOCATING_KEYS:
                 try:
                     PrefixManager.relocate_metadata_paths(old_path, new_path)
                 except Exception as exc:
                     logger.error("更新 prefix 元数据路径失败: %s", exc, exc_info=True)
-                    error = _tr("Failed to update prefix metadata paths: {}").format(exc)
+                    error = SettingsService._tr("Failed to update prefix metadata paths: {}").format(exc)
 
         SettingsManager().set(key, new_path)
         return error
@@ -260,7 +260,7 @@ class SettingsService:
         """删除封面目录下所有 jpg / png 文件。"""
         folder = str(folder or "").strip()
         if not folder:
-            raise ValueError(_tr("No covers folder is currently set."))
+            raise ValueError(SettingsService._tr("No covers folder is currently set."))
         SystemUtils.delete_covers_in_folder(folder, COVER_EXTENSIONS)
 
     @staticmethod

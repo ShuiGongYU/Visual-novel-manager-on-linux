@@ -16,16 +16,18 @@ from PySide6.QtCore import (
     Slot,
 )
 
+from core.config import QT_TRANSLATE_NOOP
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_QML_DIR = Path(__file__).resolve().parent.parent / "qml"
 
 _SECTION_TITLES = {
-    "library": "Library",
-    "manage": "Manage",
-    "settings": "Settings",
+    "library": QT_TRANSLATE_NOOP("NavigationModel", "Library"),
+    "manage": QT_TRANSLATE_NOOP("NavigationModel", "Manage"),
+    "settings": QT_TRANSLATE_NOOP("NavigationModel", "Settings"),
 }
 
 
@@ -82,10 +84,11 @@ class NavigationModel(QAbstractListModel):
         self._pages = pages
         self._by_id: dict[str, PageSpec] = {spec.page_id: spec for spec in self._pages}
         self._current_page_id: str = self._pages[0].page_id if self._pages else ""
+        LanguageManager.get_instance().languageChanged.connect(self.retranslate)
 
     @staticmethod
-    def _translate(text: str) -> str:
-        return QCoreApplication.translate("Navigation", text)
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("NavigationModel", text)
 
     def _resolve_source(self, spec: PageSpec) -> QUrl:
         target = (self._qml_dir / spec.qml).resolve()
@@ -122,7 +125,7 @@ class NavigationModel(QAbstractListModel):
         if role == self.PageIdRole:
             return spec.page_id
         if role in (self.TitleRole, Qt.ItemDataRole.DisplayRole):
-            return self._translate(spec.title)
+            return self._tr(spec.title)
         if role == self.IconRole:
             return spec.icon
         if role == self.SectionRole:
@@ -167,7 +170,7 @@ class NavigationModel(QAbstractListModel):
         spec = self._current_spec()
         if spec is None:
             return ""
-        return self._translate(spec.title)
+        return self._tr(spec.title)
 
     currentTitle = Property(str, get_current_title, notify=currentPageChanged)
 
@@ -195,11 +198,11 @@ class NavigationModel(QAbstractListModel):
             if spec.section != last_section:
                 last_section = spec.section
                 raw_section = _SECTION_TITLES.get(spec.section, spec.section.title())
-                items.append({"section": self._translate(raw_section)})
+                items.append({"section": self._tr(raw_section)})
             items.append(
                 {
                     "pageId": spec.page_id,
-                    "text": self._translate(spec.title),
+                    "text": self._tr(spec.title),
                     "icon": spec.icon,
                 }
             )
@@ -212,7 +215,7 @@ class NavigationModel(QAbstractListModel):
         return [
             {
                 "pageId": spec.page_id,
-                "text": self._translate(spec.title),
+                "text": self._tr(spec.title),
                 "icon": spec.icon,
             }
             for spec in self._pages

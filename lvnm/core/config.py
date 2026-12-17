@@ -2,6 +2,11 @@ from pathlib import Path
 import tempfile
 from core.platform_profile import get_data_dir
 
+def QT_TRANSLATE_NOOP(_context: str, text: str) -> str:
+    """保持 core 纯 Python 的静态翻译标记。"""
+    return text
+
+
 VERSION = 'v0.6.2'
 
 # Paths
@@ -73,13 +78,13 @@ CODEC_LIST = [
 ENV_VARIABLES = [
     {
         "id": "jp_locale",
-        "name": "Japanese Locale",
+        "name": QT_TRANSLATE_NOOP("Config", "Japanese Locale"),
         "key": "LANG",
         "value": "ja_JP.UTF-8"
     },
     {
         "id": "jp_timezone",
-        "name": "Tokyo Timezone",
+        "name": QT_TRANSLATE_NOOP("Config", "Tokyo Timezone"),
         "key": "TZ",
         "value": "Asia/Tokyo"
     },
@@ -91,54 +96,54 @@ ENV_VARIABLES = [
     },
     {
         "id": "proton_use_wined3d",
-        "name": "Proton Use WineD3D (Disable DXVK)",
+        "name": QT_TRANSLATE_NOOP("Config", "Proton Use WineD3D (Disable DXVK)"),
         "key": "PROTON_USE_WINED3D",
         "value": "1",
         "req": "proton"
     },
     {
         "id": "enable_proton_gst",
-        "name": "Old proton-ge Gstreamer implementation",
+        "name": QT_TRANSLATE_NOOP("Config", "Old proton-ge Gstreamer implementation"),
         "key": "PROTON_MEDIA_USE_GST",
         "value": "1",
         "req": "proton"
     },
     {
         "id": "winepulse_fast_polling",
-        "name": "Winepulse Fast Polling (Reduce Crackling). Req proton-ge 10.30+",
+        "name": QT_TRANSLATE_NOOP("Config", "Winepulse Fast Polling (Reduce Crackling). Req proton-ge 10.30+"),
         "key": "WINEPULSE_FAST_POLLING",
         "value": "1",
         "req": "proton"
     },
     {
         "id": "pulse_latency_msec",
-        "name": "Winepulse Latency (Reduce Crackling)",
+        "name": QT_TRANSLATE_NOOP("Config", "Winepulse Latency (Reduce Crackling)"),
         "key": "PULSE_LATENCY_MSEC",
         "value": "120"
     },
     {
         "id": "disable_umu_update",
-        "name": "Disable UMU runtime update",
+        "name": QT_TRANSLATE_NOOP("Config", "Disable UMU runtime update"),
         "key": "UMU_RUNTIME_UPDATE",
         "value": "0",
         "req": "proton"
     },
     {
         "id": "enable_wayland",
-        "name": "Enables the Wayland driver",
+        "name": QT_TRANSLATE_NOOP("Config", "Enables the Wayland driver"),
         "key": "PROTON_ENABLE_WAYLAND",
         "value": "1",
         "req": "proton"
     },
     {
         "id": "winedebug_level",
-        "name": "Winedebug Log level",
+        "name": QT_TRANSLATE_NOOP("Config", "Winedebug Log level"),
         "key": "WINEDEBUG",
         "value": "-all,err+all,fixme+all",
     },
     {
         "id": "run_in_prefix",
-        "name": "Proton Verb Run in prefix (Two games same prefix)",
+        "name": QT_TRANSLATE_NOOP("Config", "Proton Verb Run in prefix (Two games same prefix)"),
         "key": "PROTON_VERB",
         "value": "runinprefix",
         "req": "proton"
@@ -157,7 +162,7 @@ ENV_VARIABLES = [
     },
     {
         "id": "proton_log",
-        "name": "Proton Log",
+        "name": QT_TRANSLATE_NOOP("Config", "Proton Log"),
         "key": "PROTON_LOG",
         "value": "1",
         "req": "proton"
@@ -258,8 +263,9 @@ NATIVE = "native"
 
 # Available UI languages ("" = follow system locale)
 LANGUAGES = [
-    {"code": "", "name": "System"},
+    {"code": "", "name": QT_TRANSLATE_NOOP("Config", "System")},
     {"code": "en", "name": "English"},
+    {"code": "zh_CN", "name": "简体中文"},
 ]
 
 # 主题与动效配置

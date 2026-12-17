@@ -16,6 +16,7 @@ from core.runner_manager import RunnerManagerInterface
 from core.settings_manager import SettingsManager
 from services.prefix_service import PrefixService
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,15 @@ class PrefixEditorModel(QObject):
         self._winetricks: list[dict[str, Any]] = []
         self._extra_tricks = ""
         self._error_text = ""
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+
+    def _on_language_changed(self) -> None:
+        if self._mode == "edit" and self._manager is not None:
+            card_date = getattr(getattr(self._manager, "card", None), "update_date", "") or ""
+            next_date = str(card_date) if card_date else self._tr("Never")
+            if next_date != self._update_date:
+                self._update_date = next_date
+                self.readOnlyInfoChanged.emit()
 
     @staticmethod
     def _tr(text: str) -> str:

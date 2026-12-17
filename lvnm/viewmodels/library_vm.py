@@ -32,6 +32,7 @@ from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
 from viewmodels.game_events import GameEvents
 from viewmodels.game_list_model import GameListModel
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +169,10 @@ class SectionListModel(QAbstractListModel):
         self._sections: list[dict[str, Any]] = []
         self._proxies: dict[str, GameProxyModel] = {}
 
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("SectionListModel", text)
+
     def rowCount(
         self,
         parent: QModelIndex | QPersistentModelIndex = QModelIndex(),
@@ -250,7 +255,7 @@ class SectionListModel(QAbstractListModel):
             new_sections.append(
                 {
                     "label": "",
-                    "title": QCoreApplication.translate("LibraryViewModel", "Uncategorized"),
+                    "title": self._tr("Uncategorized"),
                     "expanded": expanded_map.get("", True),
                     "canMoveUp": False,
                     "canMoveDown": False,
@@ -367,6 +372,7 @@ class LibraryViewModel(QObject):
         self._session.background_sync_result.connect(self._on_background_sync_result)
 
         self._connect_events()
+        LanguageManager.get_instance().languageChanged.connect(self.refresh)
 
         self.refresh()
 

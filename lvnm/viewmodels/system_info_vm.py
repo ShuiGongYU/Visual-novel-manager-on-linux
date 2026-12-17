@@ -7,14 +7,11 @@ from core import config
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.system_utils import SystemUtils
 from services.workers.system_info_workers import SystemInfoWorker
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _PENDING = "…"
-
-
-def _tr(text: str) -> str:
-    return QCoreApplication.translate("SystemInfoModel", text)
 
 
 class SystemInfoModel(QObject):
@@ -35,23 +32,29 @@ class SystemInfoModel(QObject):
         self._worker_factory = worker_factory
         self._worker: Optional[Any] = None
         self._loading = False
+        self._last_results: Optional[tuple[dict, dict]] = None
         self._rows: list[dict[str, Any]] = self._build_rows()
+        LanguageManager.get_instance().languageChanged.connect(self._retranslate)
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("SystemInfoModel", text)
 
     def _build_rows(self) -> list[dict[str, Any]]:
         runtime = SystemUtils.get_runtime_type()
         suffix = {"appimage": "AppImage", "flatpak": "Flatpak"}.get(runtime, "native")
         definitions: list[tuple[str, str, Optional[Feature]]] = [
-            ("app_version", _tr("LVNM Version"), None),
-            ("os", _tr("OS"), None),
-            ("kernel", _tr("Kernel"), None),
-            ("desktop", _tr("Desktop"), None),
-            ("cpu", _tr("CPU"), None),
-            ("gpu", _tr("GPU"), None),
-            ("vulkan_support", _tr("Vulkan Support"), Feature.WINE_CONFIGURATION),
-            ("gamescope", _tr("Gamescope"), Feature.GAMESCOPE),
-            ("upscale", _tr("linux-rt-upscaler"), Feature.RT_UPSCALER),
-            ("umu_run", _tr("Umu-run"), Feature.WINE_CONFIGURATION),
-            ("winetricks", _tr("Winetricks"), Feature.WINE_CONFIGURATION),
+            ("app_version", self._tr("LVNM Version"), None),
+            ("os", self._tr("OS"), None),
+            ("kernel", self._tr("Kernel"), None),
+            ("desktop", self._tr("Desktop"), None),
+            ("cpu", self._tr("CPU"), None),
+            ("gpu", self._tr("GPU"), None),
+            ("vulkan_support", self._tr("Vulkan Support"), Feature.WINE_CONFIGURATION),
+            ("gamescope", self._tr("Gamescope"), Feature.GAMESCOPE),
+            ("upscale", self._tr("linux-rt-upscaler"), Feature.RT_UPSCALER),
+            ("umu_run", self._tr("Umu-run"), Feature.WINE_CONFIGURATION),
+            ("winetricks", self._tr("Winetricks"), Feature.WINE_CONFIGURATION),
         ]
         definitions.extend(
             (f"gstreamer:{pkg}", pkg, Feature.WINE_CONFIGURATION) for pkg in SystemUtils.GSTREAMER_PACKAGES
@@ -97,9 +100,16 @@ class SystemInfoModel(QObject):
     @staticmethod
     def _installed(installed: Any, version: Any = None) -> tuple[str, str]:
         if not installed:
-            return _tr("Not installed"), "missing"
-        text = _tr("Installed")
+            return SystemInfoModel._tr("Not installed"), "missing"
+        text = SystemInfoModel._tr("Installed")
         return (f"{text}  (v{version})" if version else text), "ok"
+
+    def _retranslate(self) -> None:
+        self._rows = self._build_rows()
+        if self._last_results is not None:
+            self._on_results(*self._last_results)
+        else:
+            self.rowsChanged.emit()
 
     def _apply(self, values: dict[str, tuple[str, str]]) -> None:
         for row in self._rows:
@@ -108,6 +118,7 @@ class SystemInfoModel(QObject):
         self.rowsChanged.emit()
 
     def _on_results(self, system_info: dict, software_info: dict) -> None:
+        self._last_results = (dict(system_info), dict(software_info))
         if not system_info and not software_info:
             self._apply({row["key"]: ("?", "neutral") for row in self._rows if row["key"] != "app_version"})
             return
@@ -123,7 +134,7 @@ class SystemInfoModel(QObject):
             "gpu": (str(system_info.get("gpu", "?")), "neutral"),
         }
         vulkan = software_info.get("vulkan_support")
-        values["vulkan_support"] = (_tr("Supported"), "ok") if vulkan else (_tr("Not supported"), "missing")
+        values["vulkan_support"] = (self._tr("Supported"), "ok") if vulkan else (self._tr("Not supported"), "missing")
         for key in ("gamescope", "upscale", "umu_run", "winetricks"):
             values[key] = self._installed(software_info.get(key), software_info.get(f"{key}_version"))
         gstreamer = software_info.get("gstreamer_packages", {})

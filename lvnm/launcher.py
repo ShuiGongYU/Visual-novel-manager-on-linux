@@ -7,8 +7,9 @@ import ssl
 import certifi
 from core.logging_manager import setup_logging
 from PySide6.QtWidgets import QApplication
-from PySide6.QtCore import Qt, QTimer, QTranslator, QLocale
+from PySide6.QtCore import Qt, QTimer
 from core import config
+from viewmodels.language_manager import LanguageManager
 from viewmodels.shell import create_main_window
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
@@ -22,17 +23,9 @@ from core.settings_manager import SettingsManager
 
 def install_translator(app, settings):
     language = settings.get(config.USER_CONF_LANGUAGE, "")
-    supported_codes = {lang["code"] for lang in config.LANGUAGES}
-    if language not in supported_codes:
-        language = ""
-    locale = QLocale(language) if language else QLocale.system()
-
-    translator = QTranslator(app)
-    loaded = translator.load(locale, "lvnm", "_", str(config.LOCALE_DIR))
-    if loaded:
-        app.installTranslator(translator)
-        return translator
-    return None
+    manager = LanguageManager.get_instance(app)
+    manager.apply(language)
+    return manager
 
 def apply_ui_scale_env(settings) -> bool:
     """在创建 QApplication 之前写入 QT_SCALE_FACTOR，环境里已有时不覆盖；返回是否由本函数写入。"""
@@ -81,7 +74,7 @@ def main():
     DesktopService.register_resolution_probes()
     LauncherBaseGame.desktop_utils_provider = staticmethod(get_desktop_utils)
 
-    translator = install_translator(app, settings)
+    install_translator(app, settings)
 
     logger = logging.getLogger(__name__)
     logger.debug(sys.argv)

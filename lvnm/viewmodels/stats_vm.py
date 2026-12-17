@@ -10,16 +10,18 @@ from PySide6.QtCore import (
     Slot,
 )
 
+from core.config import QT_TRANSLATE_NOOP
 from core.timetracker.log_manager import LogManager
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _TIMEFRAME_KEYS: tuple[tuple[str, str, str], ...] = (
-    ("today", "Today", "Today"),
-    ("last7", "Last 7 Days", "Last 7 Days"),
-    ("last30", "Last 30 Days", "Last 30 Days"),
-    ("year", "Current Year", "Current Year"),
-    ("all", "All Time", "All Time"),
+    ("today", "Today", QT_TRANSLATE_NOOP("StatsViewModel", "Today")),
+    ("last7", "Last 7 Days", QT_TRANSLATE_NOOP("StatsViewModel", "Last 7 Days")),
+    ("last30", "Last 30 Days", QT_TRANSLATE_NOOP("StatsViewModel", "Last 30 Days")),
+    ("year", "Current Year", QT_TRANSLATE_NOOP("StatsViewModel", "Current Year")),
+    ("all", "All Time", QT_TRANSLATE_NOOP("StatsViewModel", "All Time")),
 )
 _KEY_TO_LOG_ARG = {key: lm_arg for key, lm_arg, _label in _TIMEFRAME_KEYS}
 
@@ -31,6 +33,7 @@ class StatsViewModel(QObject):
     appIndexChanged = Signal()
     individualChanged = Signal()
     timeframeChanged = Signal()
+    timeframeOptionsChanged = Signal()
     globalChanged = Signal()
 
     def __init__(
@@ -58,6 +61,11 @@ class StatsViewModel(QObject):
         self._global_tooltips: list[str] = []
         self._global_max = 1.0
 
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+        self.refresh()
+
+    def _on_language_changed(self) -> None:
+        self.timeframeOptionsChanged.emit()
         self.refresh()
 
     @staticmethod
@@ -120,7 +128,7 @@ class StatsViewModel(QObject):
             for key, _lm_arg, label in _TIMEFRAME_KEYS
         ]
 
-    timeframeOptions = Property("QVariantList", get_timeframe_options, constant=True)
+    timeframeOptions = Property("QVariantList", get_timeframe_options, notify=timeframeOptionsChanged)
 
     def get_summary_text(self) -> str:
         return self._summary_text

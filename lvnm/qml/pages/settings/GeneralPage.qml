@@ -26,7 +26,7 @@ SettingsPageBase {
 
     function _languageIndex() {
         var code = String(v("language"))
-        var langs = AppSettings.languages
+        var langs = Language.languages
         for (var i = 0; i < langs.length; i++) {
             if (langs[i].code === code)
                 return i
@@ -340,14 +340,10 @@ SettingsPageBase {
             LComboBox {
                 objectName: "languageCombo"
                 sourceItem: root.backdropSource
-                model: AppSettings.languages.map(function(lang) { return lang.name })
+                model: Language.languages.map(function(lang) { return lang.name })
                 currentIndex: root._languageIndex()
                 onActivated: function(idx) {
-                    if (AppSettings.setLanguage(AppSettings.languages[idx].code))
-                        root.notify(
-                            qsTr("Language Changed"),
-                            qsTr("The language change will take effect after restarting the application.")
-                        )
+                    AppSettings.setLanguage(Language.languages[idx].code)
                 }
             }
         }

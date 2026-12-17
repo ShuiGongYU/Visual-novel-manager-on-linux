@@ -38,7 +38,7 @@ jobs:
 
       - name: Compile Translations
         run: |
-          pyside6-lrelease lvnm/locale/lvnm_en.ts -qm lvnm/locale/lvnm_en.qm
+          pyside6-lrelease lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
 
       - name: Build Main LVNM Binary
         run: |

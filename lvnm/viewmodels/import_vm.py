@@ -4,6 +4,7 @@ from PySide6.QtCore import Property, QCoreApplication, QObject, QUrl, Signal, Sl
 
 from services.game_import_service import GameImportService
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.language_manager import LanguageManager
 from viewmodels.name_suggestions import NameSuggestionProvider
 
 
@@ -39,6 +40,11 @@ class ImportViewModel(QObject):
         self._error_text = ""
 
         self._name_suggestions = NameSuggestionProvider(source="vndb", parent=self)
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+
+    def _on_language_changed(self) -> None:
+        if self._opened:
+            self._rebuild_readonly_rows()
 
     def set_console(self, console: Optional[ConsoleSession]) -> None:
         self._console = console

@@ -48,12 +48,12 @@ class GameImportService:
         clean_name = (name or "").strip()
         clean_path = (path or "").strip()
         if not clean_name:
-            return cls._tr("Name is required")
+            return GameImportService._tr("Name is required")
         if not clean_path:
-            return cls._tr("Executable path is required")
+            return GameImportService._tr("Executable path is required")
         if GameManager.get_game(clean_name):
             logger.info("Already exists a game with that name")
-            return cls._tr("A game named '{name}' already exists in the library.").format(
+            return GameImportService._tr("A game named '{name}' already exists in the library.").format(
                 name=clean_name
             )
         return ""
@@ -106,7 +106,7 @@ class GameImportService:
 
         if runner_type not in ("proton", "wine"):
             logger.error("Unknown runner type '%s' in import file.", runner_type)
-            return cls._tr("Unknown runner type '{runner_type}' in import file.").format(
+            return GameImportService._tr("Unknown runner type '{runner_type}' in import file.").format(
                 runner_type=runner_type
             )
 
@@ -127,12 +127,12 @@ class GameImportService:
             queue.add_task(
                 lambda logger: cls._task_download_runner(logger, runner_type, runner_name, shared_data),
                 {},
-                cls._tr("Downloading runner: {runner_name}").format(runner_name=runner_name),
+                GameImportService._tr("Downloading runner: {runner_name}").format(runner_name=runner_name),
             )
             queue.add_task(
                 lambda logger: cls._task_extract_runner(logger, runner_type, runner_name, shared_data),
                 {},
-                cls._tr("Extracting runner: {runner_name}").format(runner_name=runner_name),
+                GameImportService._tr("Extracting runner: {runner_name}").format(runner_name=runner_name),
             )
         else:
             queue.add_task(
@@ -140,7 +140,7 @@ class GameImportService:
                     f"Runner '{r}' already installed, skipping download."
                 ),
                 {},
-                cls._tr("Checking runner"),
+                GameImportService._tr("Checking runner"),
             )
 
         if PrefixManager.get_prefix_info(prefix_name):
@@ -149,7 +149,7 @@ class GameImportService:
                     f"Prefix '{p}' already exists, skipping creation."
                 ),
                 {},
-                cls._tr("Checking prefix"),
+                GameImportService._tr("Checking prefix"),
             )
         else:
             cls._setup_prefix_tasks(queue, prefix_data, runner_type, runner_path)
@@ -157,12 +157,12 @@ class GameImportService:
         queue.add_task(
             lambda logger: cls._task_download_assets(logger, game_data),
             {},
-            cls._tr("Downloading game artwork"),
+            GameImportService._tr("Downloading game artwork"),
         )
         queue.add_task(
             lambda logger: cls._task_create_game(logger, game_data, prefix_data),
             {},
-            cls._tr("Registering game: {name}").format(name=game_name),
+            GameImportService._tr("Registering game: {name}").format(name=game_name),
         )
         return ""
 
@@ -252,7 +252,7 @@ class GameImportService:
                 queue.add_task(
                     lambda logger: logger("[WARNING] Skipping font symlink. Not configured in Settings."),
                     {},
-                    cls._tr("Fonts"),
+                    GameImportService._tr("Fonts"),
                 )
 
         prefix.dpi = prefix_data.get("dpi", False)

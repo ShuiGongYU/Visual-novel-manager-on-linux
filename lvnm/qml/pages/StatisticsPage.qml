@@ -95,6 +95,9 @@ Item {
         function onTimeframeChanged() {
             root._syncTimeframeCombo()
         }
+        function onTimeframeOptionsChanged() {
+            root._syncTimeframeCombo()
+        }
     }
 
     Connections {
@@ -337,6 +340,7 @@ Item {
                         sourceItem: root.backdropSource
                         textRole: "label"
                         model: Stats.timeframeOptions
+                        onModelChanged: root._syncTimeframeCombo()
                         onActivated: function(idx) {
                             var opts = Stats.timeframeOptions || []
                             if (idx >= 0 && idx < opts.length)
@@ -475,6 +479,7 @@ Item {
                         textRole: "label"
                         model: root._entriesComboModel
                         currentIndex: TrackingEntries.currentAppIndex
+                        onModelChanged: root._syncEntriesAppCombo()
                         onActivated: function(idx) {
                             var item = root._entriesComboModel[idx]
                             if (!item)

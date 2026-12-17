@@ -8,6 +8,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 
 from core.settings_manager import SettingsManager
 from viewmodels.icon_provider import IconImageProvider
+from viewmodels.language_manager import LanguageManager
 from viewmodels.theme_controller import ThemeController
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,20 @@ def create_qml_engine(
         theme_controller,
     )
 
+    if singletons and isinstance(singletons.get("Language"), LanguageManager):
+        language_manager = singletons["Language"]
+    else:
+        language_manager = LanguageManager.get_instance(app)
+    if not singletons or "Language" not in singletons:
+        qmlRegisterSingletonInstance(
+            LanguageManager,
+            "lvnm.app",
+            1,
+            0,
+            "Language",
+            language_manager,
+        )
+
     if singletons:
         for name, obj in singletons.items():
             qmlRegisterSingletonInstance(type(obj), "lvnm.app", 1, 0, name, obj)
@@ -52,9 +67,10 @@ def create_qml_engine(
     theme_controller.setParent(engine)
     if singletons:
         for obj in singletons.values():
-            if obj.parent() is None:
+            if obj is not language_manager and obj.parent() is None:
                 obj.setParent(engine)
     engine.addImportPath(str(QML_DIR))
     engine.warnings.connect(_log_qml_warnings)
     engine.addImageProvider("icon", IconImageProvider())
+    language_manager.register_engine(engine)
     return engine, theme_controller

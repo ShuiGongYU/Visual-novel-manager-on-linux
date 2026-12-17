@@ -18,6 +18,7 @@ from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
+from viewmodels.language_manager import LanguageManager
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
@@ -226,6 +227,7 @@ def _qml_session(qapp, tmp_path_factory):
             "CliSync": cli_sync,
         },
     )
+    LanguageManager.get_instance(qapp).apply("en")
     fakes = {
         "events": events,
         "cli_sync": cli_sync,
@@ -318,11 +320,12 @@ def shell_fakes(_qml_session):
 
 @pytest.fixture(autouse=True)
 def reset_qml_theme(qml_theme_controller):
-    """每条 QML 测试结束后恢复主题控制器默认值。"""
+    """每条 QML 测试结束后恢复主题控制器与语言默认值。"""
     yield
     qml_theme_controller.set_mode(config.DEFAULT_THEME_MODE)
     qml_theme_controller.set_accent(config.DEFAULT_THEME_ACCENT)
     qml_theme_controller.set_reduce_motion(config.DEFAULT_REDUCE_MOTION)
+    LanguageManager.get_instance().apply("en")
 
 
 @pytest.fixture

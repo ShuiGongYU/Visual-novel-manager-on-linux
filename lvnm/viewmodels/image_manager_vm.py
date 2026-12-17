@@ -10,6 +10,7 @@ from core.steamgrid_manager import SteamGridDbManager
 from core.system_utils import SystemUtils
 from services.workers.steamgrid_workers import SteamGridDbImagesWorker
 from services.workers.vndb_workers import VndbReleaseImagesWorker
+from viewmodels.language_manager import LanguageManager
 from viewmodels.name_suggestions import NameSuggestionProvider
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,8 @@ class ImageManagerModel(QObject):
 
         self._vndb_images: list[dict[str, Any]] = []
         self._sgdb_images: list[dict[str, Any]] = []
+        self._vndb_status_key = ""
+        self._sgdb_status_key = ""
         self._vndb_status = ""
         self._sgdb_status = ""
 
@@ -61,6 +64,35 @@ class ImageManagerModel(QObject):
         self._retired_workers: set[Any] = set()
         self._active_vndb_worker: Optional[Any] = None
         self._active_sgdb_worker: Optional[Any] = None
+        LanguageManager.get_instance().languageChanged.connect(self._retranslate_status)
+
+    def _status_text_for(self, source: str, key: str) -> str:
+        if key == "prompt":
+            return (
+                self._tr("Search VNDB releases")
+                if source == "vndb"
+                else self._tr("Search SteamGridDB games")
+            )
+        if key == "loading":
+            return self._tr("Fetching images...")
+        if key == "empty":
+            return self._tr("No images found.")
+        return ""
+
+    def _set_source_status(self, source: str, key: str) -> None:
+        text = self._status_text_for(source, key)
+        if source == "vndb":
+            self._vndb_status_key = key
+            self._set_vndb_status(text)
+        else:
+            self._sgdb_status_key = key
+            self._set_sgdb_status(text)
+
+    def _retranslate_status(self) -> None:
+        if self._vndb_status_key:
+            self._set_vndb_status(self._status_text_for("vndb", self._vndb_status_key))
+        if self._sgdb_status_key:
+            self._set_sgdb_status(self._status_text_for("sgdb", self._sgdb_status_key))
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -206,8 +238,8 @@ class ImageManagerModel(QObject):
         self._sgdb_query = default_query
         self.queriesChanged.emit()
 
-        self._set_vndb_status(self._tr("Search VNDB releases"))
-        self._set_sgdb_status(self._tr("Search SteamGridDB games"))
+        self._set_source_status("vndb", "prompt")
+        self._set_source_status("sgdb", "prompt")
         self.vndbImagesChanged.emit()
         self.sgdbImagesChanged.emit()
         self.previewsChanged.emit()
@@ -233,7 +265,7 @@ class ImageManagerModel(QObject):
         self._vndb_suggestions.clear()
 
         self._selected_vndb_id = game_id
-        self._set_vndb_status(self._tr("Fetching images..."))
+        self._set_source_status("vndb", "loading")
         main_cover = (vn_data.get("image") or {}).get("url")
 
         if self._active_vndb_worker is not None and hasattr(self._active_vndb_worker, "cancel"):
@@ -263,7 +295,7 @@ class ImageManagerModel(QObject):
         self._sgdb_suggestions.clear()
 
         self._sgdb_game_id = game_id
-        self._set_sgdb_status(self._tr("Fetching images..."))
+        self._set_source_status("sgdb", "loading")
 
         if self._active_sgdb_worker is not None and hasattr(self._active_sgdb_worker, "cancel"):
             self._active_sgdb_worker.cancel()
@@ -356,11 +388,7 @@ class ImageManagerModel(QObject):
                         self._roles[other_key] = 0
                 self._roles[key] = role
 
-        status_text = "" if images else self._tr("No images found.")
-        if source == "vndb":
-            self._set_vndb_status(status_text)
-        else:
-            self._set_sgdb_status(status_text)
+        self._set_source_status(source, "" if images else "empty")
 
         self._rebuild_visible_models()
         self.previewsChanged.emit()

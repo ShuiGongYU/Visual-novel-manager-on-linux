@@ -257,6 +257,5 @@ flatpak run io.github.uunniiblog.lvnm
 
 ## Translation
 ```bash
-- pyside6-lupdate lvnm/**/*.py -ts lvnm/locale/lvnm_en.ts
-- pyside6-lrelease lvnm/locale/lvnm_en.ts -qm lvnm/locale/lvnm_en.qm
+./tools/update_translations.sh
 ```

@@ -4,6 +4,7 @@ from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtQuick import QQuickWindow
 
 from app import QML_DIR, create_qml_engine
+from core.config import QT_TRANSLATE_NOOP
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
@@ -33,14 +34,14 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
     return [
         PageSpec(
             page_id="library",
-            title="All Games",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "All Games"),
             icon="gamepad-2",
             section="library",
             qml="pages/LibraryPage.qml",
         ),
         PageSpec(
             page_id="prefixes",
-            title="Prefixes",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Prefixes"),
             icon="layers",
             section="manage",
             qml="pages/PrefixesPage.qml",
@@ -48,7 +49,7 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
         ),
         PageSpec(
             page_id="runners",
-            title="Runners",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Runners"),
             icon="cpu",
             section="manage",
             qml="pages/RunnersPage.qml",
@@ -56,35 +57,35 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
         ),
         PageSpec(
             page_id="statistics",
-            title="Statistics",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Statistics"),
             icon="chart-column",
             section="manage",
             qml="pages/StatisticsPage.qml",
         ),
         PageSpec(
             page_id="settings.general",
-            title="General",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "General"),
             icon="settings",
             section="settings",
             qml="pages/settings/GeneralPage.qml",
         ),
         PageSpec(
             page_id="settings.timetracker",
-            title="Timetracker",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Timetracker"),
             icon="clock",
             section="settings",
             qml="pages/settings/TimetrackerPage.qml",
         ),
         PageSpec(
             page_id="settings.savedata",
-            title="Savedata",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Savedata"),
             icon="cloud",
             section="settings",
             qml="pages/settings/SavedataPage.qml",
         ),
         PageSpec(
             page_id="settings.emulation",
-            title="Emulation",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Emulation"),
             icon="gamepad",
             section="settings",
             qml="pages/settings/EmulationPage.qml",
@@ -92,14 +93,14 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
         ),
         PageSpec(
             page_id="settings.system_info",
-            title="System Info",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "System Info"),
             icon="monitor",
             section="settings",
             qml="pages/settings/SystemInfoPage.qml",
         ),
         PageSpec(
             page_id="settings.about",
-            title="About",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "About"),
             icon="info",
             section="settings",
             qml="pages/settings/AboutPage.qml",

@@ -11,26 +11,26 @@ from core.savedata_manager import SavedataManager
 logger = logging.getLogger(__name__)
 
 
-def _tr(text: str) -> str:
-    return QCoreApplication.translate("SavedataManagementService", text)
-
-
 class SavedataManagementService:
     """存档管理窗口的行数据、配置写入、自动检测与复制到 prefix 等无界面逻辑。"""
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("SavedataManagementService", text)
 
     @staticmethod
     def summary(game_data: dict[str, Any]) -> str:
         savedata_config = SavedataManager.get_savedata_config(game_data)
         if savedata_config.get("mode") == "files":
             count = sum(len(group.get("files", [])) for group in savedata_config.get("file_groups", []))
-            return _tr("{0} selected files").format(count) if count else ""
+            return SavedataManagementService._tr("{0} selected files").format(count) if count else ""
         folders = savedata_config.get("folders", [])
         if not folders:
             return ""
         excluded = sum(len(folder.get("excluded", [])) for folder in folders)
         if len(folders) == 1 and excluded == 0:
             return folders[0].get("path", "")
-        return _tr("{0} folders ({1} excluded)").format(len(folders), excluded)
+        return SavedataManagementService._tr("{0} folders ({1} excluded)").format(len(folders), excluded)
 
     @staticmethod
     def build_row(name: str, game_data: dict[str, Any]) -> dict[str, Any]:
@@ -53,7 +53,7 @@ class SavedataManagementService:
     def game_data(name: str) -> dict[str, Any]:
         card = GameManager.get_game(name)
         if card is None:
-            raise ValueError(_tr("Game '{0}' not found.").format(name))
+            raise ValueError(SavedataManagementService._tr("Game '{0}' not found.").format(name))
         return card.to_dict()
 
     @staticmethod
@@ -103,7 +103,7 @@ class SavedataManagementService:
         """把排除文件换算为相对存档目录的路径，越界时抛出 ValueError。"""
         folder_local = QUrl(folder_path).toLocalFile() or (folder_path or "")
         if not folder_local:
-            raise ValueError(_tr("Excluded files must be inside the selected folder."))
+            raise ValueError(SavedataManagementService._tr("Excluded files must be inside the selected folder."))
         root = Path(folder_local).resolve()
         relatives: list[str] = []
         for raw in file_urls or []:
@@ -111,5 +111,5 @@ class SavedataManagementService:
             try:
                 relatives.append(Path(local).resolve().relative_to(root).as_posix())
             except ValueError:
-                raise ValueError(_tr("Excluded files must be inside the selected folder.")) from None
+                raise ValueError(SavedataManagementService._tr("Excluded files must be inside the selected folder.")) from None
         return sorted(set(relatives))

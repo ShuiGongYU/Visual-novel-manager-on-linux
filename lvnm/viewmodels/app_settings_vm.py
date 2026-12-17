@@ -15,6 +15,7 @@ from services.desktop_service import DesktopService
 from services.game_process_manager import GameProcessManager
 from services.settings_service import ZOOM_STEPS, SettingsService
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,7 @@ class AppSettingsModel(QObject):
         platform: PlatformProfile = CURRENT_PLATFORM,
         env_var_manager: Optional[EnvVarManagerModel] = None,
         process_manager: Optional[GameProcessManager] = None,
+        language_manager: Optional[LanguageManager] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
@@ -51,6 +53,7 @@ class AppSettingsModel(QObject):
         self._platform = platform
         self._env_var_manager = env_var_manager
         self._process_manager = process_manager or GameProcessManager.get_instance()
+        self._language_manager = language_manager or LanguageManager.get_instance()
 
         self._revision = 0
         self._game_running = bool(self._process_manager.active_runners)
@@ -59,6 +62,7 @@ class AppSettingsModel(QObject):
 
         self._process_manager.game_started.connect(self._refresh_game_running)
         self._process_manager.game_stopped.connect(self._refresh_game_running)
+        self._language_manager.languageChanged.connect(self._reload_global_env_vars)
         if self._env_var_manager is not None:
             self._env_var_manager.committed.connect(self._on_env_vars_committed)
 
@@ -192,10 +196,20 @@ class AppSettingsModel(QObject):
             self.errorOccurred.emit(self._tr("Error"), str(exc))
         self._bump(config.USER_CONF_LOG_LEVEL)
 
-    @Slot(str, result=bool)
-    def setLanguage(self, code: str) -> bool:
-        """写入语言，返回是否发生变化（需提示重启生效）。"""
-        return self._set_restart_setting(config.USER_CONF_LANGUAGE, code)
+    @Slot(str)
+    def setLanguage(self, code: str) -> None:
+        """写入语言设置并立即应用切换，无需重启。"""
+        path = config.USER_CONF_LANGUAGE
+        try:
+            normalized = SettingsService.validate(path, code)
+        except ValueError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+            self._bump(path)
+            return
+        if normalized != SettingsService.read(self._settings, path):
+            SettingsService.write(self._settings, path, normalized)
+        self._language_manager.apply(normalized)
+        self._bump(path)
 
     @Slot(float, result=bool)
     def setUiZoom(self, factor: float) -> bool:
@@ -317,7 +331,7 @@ class AppSettingsModel(QObject):
             items.append(
                 {
                     "id": var_id,
-                    "name": str(var.get("name") or var_id),
+                    "name": QCoreApplication.translate("Config", str(var.get("name") or var_id)),
                     "text": f"{var.get('key', '')}={var.get('value', '')}",
                     "checked": bool(states.get(var_id, False)),
                 }

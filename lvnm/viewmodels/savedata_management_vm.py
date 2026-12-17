@@ -25,6 +25,7 @@ from services.pregame_sync_pipeline import (
     TrackingSyncStep,
 )
 from services.savedata_management_service import SavedataManagementService
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
@@ -47,10 +48,14 @@ class SavedataTableModel(QAbstractTableModel):
         self._has_prefix = has_prefix
         self._rows: list[dict[str, Any]] = []
         self._syncing = ""
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
 
     @staticmethod
     def _tr(text: str) -> str:
-        return QCoreApplication.translate("SavedataManagementModel", text)
+        return QCoreApplication.translate("SavedataTableModel", text)
+
+    def _on_language_changed(self) -> None:
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, self.columnCount() - 1)
 
     def set_rows(self, rows: list[dict[str, Any]]) -> None:
         self.beginResetModel()
@@ -182,6 +187,7 @@ class SavedataManagementModel(QObject):
         self._conflict_requests: dict[str, Callable[[str], None]] = {}
 
         self._table = SavedataTableModel(self._has_prefix, self)
+        LanguageManager.get_instance().languageChanged.connect(self.refresh)
         self.refresh()
 
     @staticmethod

@@ -166,7 +166,7 @@ lvnm/
 - Python 侧用 `self.tr()` / `QCoreApplication.translate()`，QML 侧用 `qsTr()`；`config` 中给用户看的文案用 `QT_TRANSLATE_NOOP` 标记
 - 语言必须支持运行时切换：通过 `LanguageManager` 替换翻译器后调用 `QQmlEngine.retranslate()`，不能要求重启
 - 不要拼接翻译文本，带变量的文案用 `%1` 占位符 + `.arg()`
-- 新增或修改文案后，用 `pyside6-lupdate` 更新 `.ts` 文件，并补全 `zh_CN` 翻译
+- 新增或修改文案后，运行 `tools/update_translations.sh` 更新 `.ts` / `.qm` 文件，并补全 `zh_CN` 翻译
 
 ## 7. 测试与验收
 

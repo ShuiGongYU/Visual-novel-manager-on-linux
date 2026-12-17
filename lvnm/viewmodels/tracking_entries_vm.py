@@ -14,22 +14,24 @@ from PySide6.QtCore import (
     Slot,
 )
 
+from core.config import QT_TRANSLATE_NOOP
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from services.tracking_entries_service import TrackingEntriesService
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _COLUMN_KEYS = TrackingEntriesService.COLUMNS
 _HEADER_LABELS = (
-    "Start",
-    "End",
-    "Duration",
-    "Active Time",
-    "App",
-    "Title",
-    "Status",
-    "Tags",
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Start"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "End"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Duration"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Active Time"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "App"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Title"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Status"),
+    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Tags"),
 )
 
 
@@ -43,6 +45,14 @@ class TrackingDayTableModel(QAbstractTableModel):
     ) -> None:
         super().__init__(parent)
         self._entries = entries
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("TrackingDayTableModel", text)
+
+    def _on_language_changed(self) -> None:
+        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, len(_HEADER_LABELS) - 1)
 
     def rowCount(
         self,
@@ -71,9 +81,7 @@ class TrackingDayTableModel(QAbstractTableModel):
             and role == Qt.ItemDataRole.DisplayRole
             and 0 <= section < len(_HEADER_LABELS)
         ):
-            return QCoreApplication.translate(
-                "TrackingEntriesViewModel", _HEADER_LABELS[section]
-            )
+            return self._tr(_HEADER_LABELS[section])
         return None
 
     def data(
@@ -309,8 +317,13 @@ class TrackingEntriesViewModel(QObject):
 
         self._process_mgr.game_started.connect(self._on_process_state_changed)
         self._process_mgr.game_stopped.connect(self._on_process_state_changed)
+        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
 
         self.refreshApps()
+
+    def _on_language_changed(self) -> None:
+        self.editableChanged.emit()
+        self._refresh_entries()
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -442,7 +455,7 @@ class TrackingEntriesViewModel(QObject):
         try:
             cleaned = TrackingEntriesService.validate_app_name(name)
         except ValueError as exc:
-            self.errorOccurred.emit(self._tr("Invalid Game"), self._tr(str(exc)))
+            self.errorOccurred.emit(self._tr("Invalid Game"), str(exc))
             return ""
 
         if not any(item["app"] == cleaned for item in self._apps):
@@ -547,7 +560,7 @@ class TrackingEntriesViewModel(QObject):
                     log_manager=self._log_manager,
                 )
             except ValueError as exc:
-                self._form._set_error(self._tr(str(exc)))
+                self._form._set_error(str(exc))
                 return
 
             if not self.get_editable():
@@ -581,7 +594,7 @@ class TrackingEntriesViewModel(QObject):
                 updated, self._current_app, self._log_manager
             )
         except ValueError as exc:
-            self._form._set_error(self._tr(str(exc)))
+            self._form._set_error(str(exc))
             return
 
         if not self.get_editable():

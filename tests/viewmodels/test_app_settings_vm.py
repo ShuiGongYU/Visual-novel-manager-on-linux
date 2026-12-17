@@ -9,6 +9,7 @@ from core.settings_manager import SettingsManager
 from services import settings_service
 from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from viewmodels.language_manager import LanguageManager
 
 
 class _FakeProcessManager(QObject):
@@ -107,22 +108,32 @@ def test_set_log_level_applies_side_effects(qapp, monkeypatch):
     assert applied == ["DEBUG"]
 
 
-def test_language_and_zoom_report_whether_restart_is_needed(qapp):
-    model = _make()
+def test_language_applies_immediately_and_zoom_reports_restart(qapp):
+    lang_mgr = LanguageManager.get_instance(qapp)
+    model = _make(language_manager=lang_mgr)
     errors = []
     model.errorOccurred.connect(lambda title, text: errors.append(text))
 
-    assert model.setLanguage("en") is True
-    assert model.setLanguage("en") is False
-    assert SettingsManager().get(config.USER_CONF_LANGUAGE) == "en"
-    assert model.setLanguage("zh") is False
+    try:
+        model.setLanguage("zh_CN")
+        assert SettingsManager().get(config.USER_CONF_LANGUAGE) == "zh_CN"
+        assert lang_mgr.code == "zh_CN"
 
-    assert model.setUiZoom(1.25) is True
-    assert model.setUiZoom(1.25) is False
-    assert SettingsManager().get(config.USER_CONF_UI_ZOOM) == 1.25
-    assert model.setUiZoom(1.3) is False
-    assert SettingsManager().get(config.USER_CONF_UI_ZOOM) == 1.25
-    assert len(errors) == 2
+        model.setLanguage("en")
+        assert SettingsManager().get(config.USER_CONF_LANGUAGE) == "en"
+        assert lang_mgr.code == "en"
+
+        model.setLanguage("zh")
+        assert SettingsManager().get(config.USER_CONF_LANGUAGE) == "en"
+
+        assert model.setUiZoom(1.25) is True
+        assert model.setUiZoom(1.25) is False
+        assert SettingsManager().get(config.USER_CONF_UI_ZOOM) == 1.25
+        assert model.setUiZoom(1.3) is False
+        assert SettingsManager().get(config.USER_CONF_UI_ZOOM) == 1.25
+        assert len(errors) == 2
+    finally:
+        lang_mgr.apply("en")
 
 
 def test_gdrive_credentials_reset_service_cache_and_logout_clears_all_games(qapp, monkeypatch):

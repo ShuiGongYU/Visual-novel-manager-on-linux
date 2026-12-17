@@ -2,6 +2,8 @@ from datetime import datetime
 import re
 from typing import Any
 
+from PySide6.QtCore import QCoreApplication
+
 _COLUMNS = (
     "Timestamp_Start",
     "Timestamp_End",
@@ -39,9 +41,13 @@ def _parse_timestamp(value: Any) -> datetime:
 
 
 class TrackingEntriesService:
-    """时长记录校验、手动记录构建、应用名校验与按天分组纯逻辑服务。"""
+    """时长记录校验、手动记录构建、应用名校验与按天分组逻辑服务。"""
 
     COLUMNS = _COLUMNS
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("TrackingEntriesService", text)
 
     @staticmethod
     def validate_row(row: dict[str, Any], loaded_app: str, log_manager: Any) -> None:
@@ -53,27 +59,31 @@ class TrackingEntriesService:
                 if parsed.strftime("%Y-%m-%d %H:%M:%S") != raw:
                     raise ValueError
             except ValueError:
-                raise ValueError(f"{label} must use YYYY-MM-DD HH:MM:SS.") from None
+                raise ValueError(
+                    TrackingEntriesService._tr("{} must use YYYY-MM-DD HH:MM:SS.").format(label)
+                ) from None
 
         start = datetime.strptime(str(row["Timestamp_Start"]), "%Y-%m-%d %H:%M:%S")
         end = datetime.strptime(str(row["Timestamp_End"]), "%Y-%m-%d %H:%M:%S")
         if end < start:
-            raise ValueError("End time must be after start time.")
+            raise ValueError(TrackingEntriesService._tr("End time must be after start time."))
 
         for label in ("Duration", "ActiveTime"):
             val = str(row.get(label) or "")
             if not re.fullmatch(r"\d+:[0-5]\d:[0-5]\d", val):
-                raise ValueError(f"{label} must use H:MM:SS.")
+                raise ValueError(
+                    TrackingEntriesService._tr("{} must use H:MM:SS.").format(label)
+                )
 
         dur_fn = getattr(log_manager, "_duration_to_seconds", _duration_to_seconds)
         if dur_fn(row["ActiveTime"]) > dur_fn(row["Duration"]):
-            raise ValueError("Active time cannot exceed duration.")
+            raise ValueError(TrackingEntriesService._tr("Active time cannot exceed duration."))
 
         if any(any(ch in str(value) for ch in ";\r\n") for value in row.values()):
-            raise ValueError("Entries cannot contain semicolons or line breaks.")
+            raise ValueError(TrackingEntriesService._tr("Entries cannot contain semicolons or line breaks."))
 
         if row.get("App") != loaded_app:
-            raise ValueError("The app column cannot be changed in this log.")
+            raise ValueError(TrackingEntriesService._tr("The app column cannot be changed in this log."))
 
     @staticmethod
     def build_manual_session(
@@ -91,28 +101,36 @@ class TrackingEntriesService:
             end_dt = _parse_timestamp(end)
         except ValueError:
             raise ValueError(
-                "Choose a valid time range and enter active time as H:MM:SS."
+                TrackingEntriesService._tr(
+                    "Choose a valid time range and enter active time as H:MM:SS."
+                )
             ) from None
 
         duration = int((end_dt - start_dt).total_seconds())
         active_clean = str(active_text or "").strip()
         if duration < 0 or not re.fullmatch(r"\d+:[0-5]\d:[0-5]\d", active_clean):
             raise ValueError(
-                "Choose a valid time range and enter active time as H:MM:SS."
+                TrackingEntriesService._tr(
+                    "Choose a valid time range and enter active time as H:MM:SS."
+                )
             )
 
         dur_fn = getattr(log_manager, "_duration_to_seconds", _duration_to_seconds)
         active_seconds = dur_fn(active_clean)
         if active_seconds > duration:
             raise ValueError(
-                "Active time cannot exceed the time between start and end."
+                TrackingEntriesService._tr(
+                    "Active time cannot exceed the time between start and end."
+                )
             )
 
         clean_title = str(title or "").strip() or app
         clean_tags = str(tags or "").strip()
         if any(ch in value for value in (clean_title, clean_tags) for ch in ";\r\n"):
             raise ValueError(
-                "Title and tags cannot contain semicolons or line breaks."
+                TrackingEntriesService._tr(
+                    "Title and tags cannot contain semicolons or line breaks."
+                )
             )
 
         return {
@@ -131,7 +149,9 @@ class TrackingEntriesService:
         """去空白并拒绝空串或含分号、换行的应用名。"""
         cleaned = str(name or "").strip()
         if not cleaned or any(ch in cleaned for ch in ";\r\n"):
-            raise ValueError("Enter an app name without semicolons or line breaks.")
+            raise ValueError(
+                TrackingEntriesService._tr("Enter an app name without semicolons or line breaks.")
+            )
         return cleaned
 
     @staticmethod

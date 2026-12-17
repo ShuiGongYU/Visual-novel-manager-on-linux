@@ -5,6 +5,7 @@ from typing import Any, Callable, Optional
 from PySide6.QtCore import Property, QCoreApplication, QObject, QUrl, Signal, Slot
 
 from core import config
+from core.config import QT_TRANSLATE_NOOP
 from core.model.game_card import GameCard
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
@@ -12,20 +13,21 @@ from core.regedit_management import RegeditManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _PC98_DEFINITIONS = [
-    ("model", "Machine model:", ["PC-9801VX", "PC-286", "PC-9801VM"]),
-    ("base_clock", "CPU base clock:", ["2.4576 MHz", "1.9968 MHz"]),
+    ("model", QT_TRANSLATE_NOOP("AdvancedSettingsModel", "Machine model:"), ["PC-9801VX", "PC-286", "PC-9801VM"]),
+    ("base_clock", QT_TRANSLATE_NOOP("AdvancedSettingsModel", "CPU base clock:"), ["2.4576 MHz", "1.9968 MHz"]),
     (
         "cpu_multiplier",
-        "CPU clock multiplier:",
+        QT_TRANSLATE_NOOP("AdvancedSettingsModel", "CPU clock multiplier:"),
         ["4", "5", "6", "8", "10", "12", "16", "20", "24", "30", "36", "40", "42"],
     ),
-    ("ram_size", "RAM size (MB):", ["1", "3", "7", "11", "13", "16", "32", "64", "120", "230"]),
-    ("sound_board", "Sound board:", ["PC9801-86", "PC9801-26K + 86", "PC9801-26K", "None"]),
-    ("gdc", "GDC:", ["uPD7220", "uPD72020"]),
+    ("ram_size", QT_TRANSLATE_NOOP("AdvancedSettingsModel", "RAM size (MB):"), ["1", "3", "7", "11", "13", "16", "32", "64", "120", "230"]),
+    ("sound_board", QT_TRANSLATE_NOOP("AdvancedSettingsModel", "Sound board:"), ["PC9801-86", "PC9801-26K + 86", "PC9801-26K", "None"]),
+    ("gdc", QT_TRANSLATE_NOOP("AdvancedSettingsModel", "GDC:"), ["uPD7220", "uPD72020"]),
 ]
 
 
@@ -54,6 +56,7 @@ class AdvancedSettingsModel(QObject):
 
     errorOccurred = Signal(str, str)
     infoRequested = Signal(str, str)
+    pc98OptionsChanged = Signal()
 
     def __init__(
         self,
@@ -103,6 +106,7 @@ class AdvancedSettingsModel(QObject):
             self.registryPathChanged, self.disableNetworkChanged,
         ):
             sig.connect(self._mark_dirty)
+        LanguageManager.get_instance().languageChanged.connect(self.pc98OptionsChanged)
 
     def set_console(self, console: Optional[ConsoleSession]) -> None:
         self._console = console
@@ -427,7 +431,7 @@ class AdvancedSettingsModel(QObject):
             for field, label, values in _PC98_DEFINITIONS
         ]
 
-    pc98Options = Property("QVariantList", get_pc98_options, constant=True)
+    pc98Options = Property("QVariantList", get_pc98_options, notify=pc98OptionsChanged)
 
     def get_timetracking_enabled(self) -> bool:
         return bool(SettingsManager().get(config.USER_CONF_TIMETRACKER, {}).get("timetracking", False))

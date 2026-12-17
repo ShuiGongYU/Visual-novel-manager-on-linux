@@ -20,7 +20,7 @@ _LVNM_DIR = _REPO_ROOT / "lvnm"
 if str(_LVNM_DIR) not in sys.path:
     sys.path.insert(0, str(_LVNM_DIR))
 
-from PySide6.QtCore import Q_ARG, QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import Q_ARG, QCoreApplication, QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow
@@ -42,6 +42,7 @@ from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
+from viewmodels.language_manager import LanguageManager
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
@@ -480,12 +481,14 @@ _P46_SETTINGS_PAGES = (
 )
 
 
-def _capture_p46_settings(out_dir: Path, accent: str) -> int:
+def _capture_p46_settings(out_dir: Path, accent: str, lang: str = "en") -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
+    SettingsManager().set(config.USER_CONF_LANGUAGE, lang)
     singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
+    LanguageManager.get_instance(app).apply(lang)
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
     nav: NavigationModel = singletons["SettingsNavigationModel"]
@@ -555,12 +558,14 @@ def _capture_p46_settings(out_dir: Path, accent: str) -> int:
     return 0
 
 
-def _capture_p46_savedata(out_dir: Path, accent: str) -> int:
+def _capture_p46_savedata(out_dir: Path, accent: str, lang: str = "en") -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
+    SettingsManager().set(config.USER_CONF_LANGUAGE, lang)
     singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
+    LanguageManager.get_instance(app).apply(lang)
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
     mgmt: SavedataManagementModel = singletons["SavedataManagement"]
@@ -588,7 +593,11 @@ def _capture_p46_savedata(out_dir: Path, accent: str) -> int:
 
     # 同步中：进度条与步骤文字
     mgmt._set_busy(True)
-    mgmt._set_sync_text("Syncing save data with Google Drive...")
+    mgmt._set_sync_text(
+        QCoreApplication.translate(
+            "SavedataManagementModel", "Syncing save data with Google Drive..."
+        )
+    )
     shot("syncing")
     mgmt._set_busy(False)
     mgmt._set_sync_text("")
@@ -865,6 +874,66 @@ def _capture_p45(
             pm.game_started.emit("Summer Pockets")
 
 
+def _capture_p5_zh(
+    main_win: QQuickWindow,
+    theme_ctrl,
+    singletons: dict,
+    out_dir: Path,
+    accent: str,
+) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_reduce_motion(True)
+    theme_ctrl.set_accent(accent)
+
+    app_settings: AppSettingsModel = singletons["AppSettings"]
+    lib_vm: LibraryViewModel = singletons["LibraryViewModel"]
+    game_editor: GameEditorViewModel = singletons["GameEditor"]
+
+    app_settings.setLanguage("zh_CN")
+    _wait_ms(260)
+
+    QTest.qWaitForWindowExposed(main_win)
+    main_win.requestActivate()
+    QTest.qWaitForWindowActive(main_win)
+
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
+
+    lib_vm.set_selected_name("Summer Pockets")
+    game_editor.load("Summer Pockets")
+    inspector = main_win.findChild(QObject, "inspectorDrawer")
+    if inspector is not None:
+        QMetaObject.invokeMethod(inspector, "open")
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
+        QMetaObject.invokeMethod(inspector, "close")
+        _wait_ms(180)
+
+    _capture_p44(main_win, theme_ctrl, singletons, out_dir)
+    _capture_p45(main_win, theme_ctrl, singletons, out_dir)
+
+    for sub in ("p46-settings", "p46-savedata"):
+        subprocess.run(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--only",
+                sub,
+                "--accent",
+                accent,
+                "--lang",
+                "zh_CN",
+                "--screenshot",
+                str(out_dir),
+            ],
+            check=True,
+        )
+
+
 def _capture(
     main_win: QQuickWindow,
     theme_ctrl,
@@ -1074,9 +1143,15 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync"),
+        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync", "p5-zh"),
         default="all",
         help=argparse.SUPPRESS,
+    )
+    parser.add_argument(
+        "--lang",
+        choices=("en", "zh_CN"),
+        default="en",
+        help="界面语言",
     )
     args = parser.parse_args(argv)
 
@@ -1091,11 +1166,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.only == "p46-settings":
         if args.screenshot is None:
             return 1
-        return _capture_p46_settings(args.screenshot, args.accent)
+        return _capture_p46_settings(args.screenshot, args.accent, args.lang)
     if args.only == "p46-savedata":
         if args.screenshot is None:
             return 1
-        return _capture_p46_savedata(args.screenshot, args.accent)
+        return _capture_p46_savedata(args.screenshot, args.accent, args.lang)
     if args.only == "p47-cli-sync":
         if args.screenshot is None:
             return 1
@@ -1110,6 +1185,7 @@ def main(argv: list[str] | None = None) -> int:
         persist_theme=False,
         singletons=singletons,
     )
+    LanguageManager.get_instance(app).apply(args.lang)
     theme_ctrl.set_mode(args.theme)
     theme_ctrl.set_accent(args.accent)
 
@@ -1137,6 +1213,8 @@ def main(argv: list[str] | None = None) -> int:
             QTest.qWaitForWindowActive(main_win)
             theme_ctrl.set_accent(args.accent)
             _capture_p45(main_win, theme_ctrl, singletons, args.screenshot)
+        elif args.only == "p5-zh":
+            _capture_p5_zh(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         else:
             _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()
