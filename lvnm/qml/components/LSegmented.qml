@@ -116,7 +116,10 @@ Control {
                 id: itemRepeater
                 model: root.model
 
-                onCountChanged: Qt.callLater(function() { root._syncIndicator(true) })
+                onCountChanged: Qt.callLater(function() {
+                    if (root && typeof root._syncIndicator === "function")
+                        root._syncIndicator(true)
+                })
 
                 delegate: Item {
                     id: segItem
@@ -170,5 +173,8 @@ Control {
         }
     }
 
-    Component.onCompleted: Qt.callLater(function() { root._syncIndicator(true) })
+    Component.onCompleted: Qt.callLater(function() {
+        if (root && typeof root._syncIndicator === "function")
+            root._syncIndicator(true)
+    })
 }

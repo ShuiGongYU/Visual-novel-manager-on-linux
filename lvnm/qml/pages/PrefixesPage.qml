@@ -86,8 +86,8 @@ Item {
             }
         }
 
-        delegate: LListRow {
-            id: rowItem
+        delegate: Item {
+            id: rowWrap
 
             required property string name
             required property string displayName
@@ -97,18 +97,31 @@ Item {
             required property var usedBy
 
             width: ListView.view ? ListView.view.width : 0
-            iconName: "layers"
-            title: rowItem.name
-            subtitle: rowItem.runnerName
-                + (rowItem.updateDate ? " · " + rowItem.updateDate : "")
-            selected: Prefixes.selectedName === rowItem.name
-            onClicked: root._openInspectorFor(rowItem.name)
+            height: rowItem.implicitHeight
+
+            LListRow {
+                id: rowItem
+                anchors.fill: parent
+                iconName: "layers"
+                title: rowWrap.name
+                subtitle: rowWrap.runnerName
+                    + (rowWrap.updateDate ? " · " + rowWrap.updateDate : "")
+                selected: Prefixes.selectedName === rowWrap.name
+                onClicked: root._openInspectorFor(rowWrap.name)
+
+                LBadge {
+                    visible: (rowWrap.usedBy || []).length > 0
+                    text: String((rowWrap.usedBy || []).length)
+                    variant: "neutral"
+                    numeric: true
+                }
+            }
 
             TapHandler {
                 acceptedButtons: Qt.LeftButton
                 onDoubleTapped: {
-                    Prefixes.select(rowItem.name)
-                    PrefixEditor.openEdit(rowItem.name)
+                    Prefixes.select(rowWrap.name)
+                    PrefixEditor.openEdit(rowWrap.name)
                 }
             }
 
@@ -116,16 +129,9 @@ Item {
                 anchors.fill: parent
                 acceptedButtons: Qt.RightButton
                 onClicked: function(mouse) {
-                    Prefixes.select(rowItem.name)
-                    rowMenu.popup(rowItem, mouse.x, mouse.y)
+                    Prefixes.select(rowWrap.name)
+                    rowMenu.popup(rowWrap, mouse.x, mouse.y)
                 }
-            }
-
-            LBadge {
-                visible: (rowItem.usedBy || []).length > 0
-                text: String((rowItem.usedBy || []).length)
-                variant: "neutral"
-                numeric: true
             }
         }
     }
@@ -236,7 +242,7 @@ Item {
         objectName: "prefixInspectorDrawer"
         parent: root.overlayParent ? root.overlayParent : root
         sourceItem: root.backdropSource
-        drawerWidth: Theme.space3xl * 12
+        drawerWidth: Theme.space3xl * 14
         topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
         title: Prefixes.selectedName
 
@@ -268,12 +274,15 @@ Item {
                         Layout.fillWidth: true
                         title: qsTr("Info")
 
+                        readonly property int _valW: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+
                         LFormRow {
                             label: qsTr("Path:")
 
                             TextInput {
                                 id: copyablePathText
-                                Layout.maximumWidth: Theme.space3xl * 6
+                                Layout.preferredWidth: Math.max(Theme.space3xl * 3, inspectorScroll.width - Theme.space3xl * 6 - Theme.spaceXl)
+                                Layout.maximumWidth: Layout.preferredWidth
                                 readOnly: true
                                 selectByMouse: true
                                 font: Theme.callout
@@ -298,7 +307,9 @@ Item {
                         LFormRow {
                             label: qsTr("Runner:")
                             Text {
-                                Layout.maximumWidth: Theme.space3xl * 7
+                                Layout.preferredWidth: parent.parent ? (inspectorScroll.width - Theme.space3xl * 5) : Theme.space3xl * 6
+                                Layout.maximumWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+                                horizontalAlignment: Text.AlignRight
                                 text: String(Prefixes.selected.runner || "")
                                 font: Theme.callout
                                 color: Theme.secondaryLabel
@@ -330,7 +341,9 @@ Item {
                         LFormRow {
                             label: qsTr("Used By:")
                             Text {
-                                Layout.maximumWidth: Theme.space3xl * 7
+                                Layout.preferredWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+                                Layout.maximumWidth: Layout.preferredWidth
+                                horizontalAlignment: Text.AlignRight
                                 text: {
                                     var list = Prefixes.selected.usedBy || []
                                     return list.length > 0 ? list.join(", ") : qsTr("None")
@@ -349,7 +362,8 @@ Item {
                         LFormRow {
                             label: qsTr("Options")
                             Flow {
-                                Layout.maximumWidth: Theme.space3xl * 8
+                                Layout.preferredWidth: Math.min(implicitWidth, Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 4 - Theme.spaceXl))
+                                Layout.maximumWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 4 - Theme.spaceXl)
                                 spacing: Theme.spaceXs
 
                                 LBadge {
@@ -375,7 +389,9 @@ Item {
                         LFormRow {
                             label: qsTr("Codecs")
                             Text {
-                                Layout.maximumWidth: Theme.space3xl * 7
+                                Layout.preferredWidth: Math.min(implicitWidth, Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5))
+                                Layout.maximumWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+                                horizontalAlignment: Text.AlignRight
                                 text: String(Prefixes.selected.codecs || "") || qsTr("None")
                                 font: Theme.callout
                                 color: Theme.secondaryLabel
@@ -386,7 +402,9 @@ Item {
                         LFormRow {
                             label: qsTr("Winetricks")
                             Text {
-                                Layout.maximumWidth: Theme.space3xl * 7
+                                Layout.preferredWidth: Math.min(implicitWidth, Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5))
+                                Layout.maximumWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+                                horizontalAlignment: Text.AlignRight
                                 text: String(Prefixes.selected.winetricks || "") || qsTr("None")
                                 font: Theme.callout
                                 color: Theme.secondaryLabel
@@ -395,16 +413,29 @@ Item {
                         }
                     }
 
-                    LFormSection {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        title: qsTr("Wine Tools")
+                        spacing: Theme.spaceSm
 
-                        LFormRow {
-                            label: qsTr("Utilities")
+                        Text {
+                            leftPadding: Theme.spaceMd
+                            text: qsTr("Wine Tools")
+                            font: Theme.footnote
+                            color: Theme.secondaryLabel
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: toolsFlow.implicitHeight + Theme.spaceMd * 2
+                            radius: Theme.radiusCard
+                            color: Theme.secondaryFill
 
                             Flow {
-                                Layout.maximumWidth: Theme.space3xl * 8
-                                spacing: Theme.spaceXs
+                                id: toolsFlow
+                                width: parent.width - Theme.spaceMd * 2
+                                x: Theme.spaceMd
+                                y: Theme.spaceMd
+                                spacing: Theme.spaceSm
 
                                 LButton {
                                     variant: "bordered"

@@ -106,44 +106,50 @@ Item {
                     }
                 }
 
-                delegate: LListRow {
-                    id: rowItem
+                delegate: Item {
+                    id: rowWrap
 
                     required property string name
                     required property var usedBy
                     required property string displayName
 
                     width: ListView.view ? ListView.view.width : 0
-                    iconName: "cpu"
-                    title: rowItem.name
-                    subtitle: (rowItem.usedBy || []).length > 0
-                        ? qsTr("Used by: %1").arg(rowItem.usedBy.join(", "))
-                        : ""
-                    selected: Runners.selectedName === rowItem.name
-                    onClicked: Runners.select(rowItem.name)
+                    height: rowItem.implicitHeight
+
+                    LListRow {
+                        id: rowItem
+                        anchors.fill: parent
+                        iconName: "cpu"
+                        title: rowWrap.name
+                        subtitle: (rowWrap.usedBy || []).length > 0
+                            ? qsTr("Used by: %1").arg(rowWrap.usedBy.join(", "))
+                            : ""
+                        selected: Runners.selectedName === rowWrap.name
+                        onClicked: Runners.select(rowWrap.name)
+
+                        LBadge {
+                            visible: (rowWrap.usedBy || []).length > 0
+                            text: String((rowWrap.usedBy || []).length)
+                            variant: "neutral"
+                            numeric: true
+                        }
+
+                        LIconButton {
+                            objectName: "deleteRunnerRowButton"
+                            iconName: "trash-2"
+                            visible: rowItem.selected || rowItem.hovered
+                            tooltipText: qsTr("Delete Runner")
+                            onClicked: root._confirmDelete(rowWrap.name)
+                        }
+                    }
 
                     MouseArea {
                         anchors.fill: parent
                         acceptedButtons: Qt.RightButton
                         onClicked: function(mouse) {
-                            Runners.select(rowItem.name)
-                            rowMenu.popup(rowItem, mouse.x, mouse.y)
+                            Runners.select(rowWrap.name)
+                            rowMenu.popup(rowWrap, mouse.x, mouse.y)
                         }
-                    }
-
-                    LBadge {
-                        visible: (rowItem.usedBy || []).length > 0
-                        text: String((rowItem.usedBy || []).length)
-                        variant: "neutral"
-                        numeric: true
-                    }
-
-                    LIconButton {
-                        objectName: "deleteRunnerRowButton"
-                        iconName: "trash-2"
-                        visible: rowItem.selected || rowItem.hovered
-                        tooltipText: qsTr("Delete Runner")
-                        onClicked: root._confirmDelete(rowItem.name)
                     }
                 }
             }
