@@ -27,6 +27,7 @@ from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
 from services.desktop_service import DesktopService
+from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
 from viewmodels.game_list_model import GameListModel
@@ -299,6 +300,7 @@ class LibraryViewModel(QObject):
     selectedGameChanged = Signal()
     countsChanged = Signal()
     availablePrefixesChanged = Signal()
+    gameDeleted = Signal(str)
 
     errorOccurred = Signal(str, str)
     toastRequested = Signal(str, str)
@@ -324,6 +326,7 @@ class LibraryViewModel(QObject):
         )
         self._session = GameSessionService.get_instance()
         self._process_mgr = GameProcessManager.get_instance()
+        self._metadata_service = GameMetadataService.get_instance()
 
         self._list_model = GameListModel(self)
         self._proxy = GameProxyModel(self._list_model, parent=self)
@@ -352,6 +355,7 @@ class LibraryViewModel(QObject):
         self._process_mgr.game_started.connect(self._on_game_started)
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
         self._process_mgr.tracking_updated.connect(self._on_tracking_updated)
+        self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
 
         self._session.launch_requested_prompt.connect(self.failurePrompt)
         self._session.conflict_prompt.connect(self.conflictPrompt)
@@ -360,20 +364,36 @@ class LibraryViewModel(QObject):
         self._session.runtime_setup.connect(self.runtimeSetup)
         self._session.background_sync_result.connect(self._on_background_sync_result)
 
-        if self._bridge is not None and hasattr(self._bridge, "legacyGamesChanged"):
-            self._bridge.legacyGamesChanged.connect(self.refresh)
+        self._connect_bridge_signals()
 
         self.refresh()
 
-    def set_bridge(self, bridge: Optional[Any]) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "legacyGamesChanged"):
-            try:
-                self._bridge.legacyGamesChanged.disconnect(self.refresh)
-            except (TypeError, RuntimeError):
-                pass
-        self._bridge = bridge
-        if self._bridge is not None and hasattr(self._bridge, "legacyGamesChanged"):
+    def _connect_bridge_signals(self) -> None:
+        if self._bridge is None:
+            return
+        if hasattr(self._bridge, "legacyGamesChanged"):
             self._bridge.legacyGamesChanged.connect(self.refresh)
+        if hasattr(self._bridge, "trackingStopped"):
+            self._bridge.trackingStopped.connect(self._on_tracking_stopped)
+
+    def _disconnect_bridge_signals(self) -> None:
+        if self._bridge is None:
+            return
+        for sig_name, handler in (
+            ("legacyGamesChanged", self.refresh),
+            ("trackingStopped", self._on_tracking_stopped),
+        ):
+            sig = getattr(self._bridge, sig_name, None)
+            if sig is not None:
+                try:
+                    sig.disconnect(handler)
+                except (TypeError, RuntimeError):
+                    pass
+
+    def set_bridge(self, bridge: Optional[Any]) -> None:
+        self._disconnect_bridge_signals()
+        self._bridge = bridge
+        self._connect_bridge_signals()
 
     @property
     def _user_settings(self) -> SettingsManager:
@@ -741,6 +761,7 @@ class LibraryViewModel(QObject):
                     self._selected_name = ""
                     self.selectedNameChanged.emit()
                 self.refresh()
+                self.gameDeleted.emit(name)
         except RuntimeError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
 
@@ -863,15 +884,18 @@ class LibraryViewModel(QObject):
             logger.error("在 Prefix '%s' 中运行 '%s' 失败: %s", prefix_name, exe_path, exc)
             self.errorOccurred.emit(self._tr("Error"), str(exc))
 
-    @Slot(str)
-    def openLegacyEditor(self, name: str) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "open_game_editor"):
-            self._bridge.open_game_editor(name)
+    @Slot(str, str)
+    def onGameSaved(self, _original_name: str, new_name: str) -> None:
+        self.refresh()
+        if new_name:
+            self.set_selected_name(new_name)
 
-    @Slot()
-    def openLegacyAddGame(self) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "open_add_game"):
-            self._bridge.open_add_game()
+    @Slot(str)
+    def onGameDeleted(self, name: str) -> None:
+        if self._selected_name == name:
+            self._selected_name = ""
+            self.selectedNameChanged.emit()
+        self.refresh()
 
     @Slot()
     def openLegacyImport(self) -> None:
@@ -892,6 +916,17 @@ class LibraryViewModel(QObject):
     def showLegacyLogs(self, name: str) -> None:
         if self._bridge is not None and hasattr(self._bridge, "show_logs"):
             self._bridge.show_logs(name)
+
+    def _on_metadata_updated(self, name: str) -> None:
+        saved_labels = list(self._user_settings.get(config.USER_CONF_SAVED_LABELS, []) or [])
+        self._list_model.refreshGame(name, saved_labels=saved_labels)
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_tracking_stopped(self, name: str) -> None:
+        self._session_stats.pop(name, None)
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
 
     def _on_game_started(self, name: str) -> None:
         self._list_model.setRunning(name, True)

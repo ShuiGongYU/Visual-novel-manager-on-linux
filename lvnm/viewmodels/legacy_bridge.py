@@ -7,8 +7,10 @@ from PySide6.QtWidgets import QDialog, QWidget
 
 from core import config
 from core.game_manager import GameManager
-from core.platform_profile import CURRENT_PLATFORM, PlatformProfile
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
+from core.settings_manager import SettingsManager
+from services.game_process_manager import GameProcessManager
 from ui.theme_manager import ThemeManager
 from viewmodels.navigation import PageSpec
 
@@ -19,6 +21,7 @@ class LegacyBridge(QObject):
     """按页面 ID 打开并复用尚未迁移的旧 QtWidgets 窗口，并提供过渡期对话框入口。"""
 
     legacyGamesChanged = Signal()
+    trackingStopped = Signal(str)
 
     def __init__(
         self,
@@ -117,24 +120,68 @@ class LegacyBridge(QObject):
                 tab.refresh_list = _wrapped_refresh
         return tab
 
-    @Slot(str)
-    def open_game_editor(self, name: str) -> None:
-        tab = self._open_legacy_game_tab()
-        card = GameManager.get_game(name)
-        if tab is not None and card is not None and hasattr(tab, "on_game_selected_from_card"):
-            tab.on_game_selected_from_card(card)
-
-    @Slot()
-    def open_add_game(self) -> None:
-        tab = self._open_legacy_game_tab()
-        if tab is not None and hasattr(tab, "on_add_game_clicked"):
-            tab.on_add_game_clicked()
-
     @Slot()
     def open_import_game(self) -> None:
         tab = self._open_legacy_game_tab()
         if tab is not None and hasattr(tab, "on_import_game_clicked"):
             tab.on_import_game_clicked()
+
+    @Slot(result=str)
+    def open_create_prefix(self) -> str:
+        if not self._platform.supports(Feature.PREFIXES):
+            return ""
+        self._ensure_theme()
+        from ui.prefix_tab import PrefixTab
+
+        created = PrefixTab.create_new_prefix_flow(None)
+        return str(created or "")
+
+    @Slot()
+    def open_savedata_management(self) -> None:
+        self._ensure_theme()
+        from ui.savedata_management_dialog import SavedataManagementDialog
+
+        dialog = SavedataManagementDialog(None, platform=self._platform)
+        dialog.exec()
+
+    def open_env_var_manager(
+        self, current_vars: list[dict]
+    ) -> Optional[tuple[list[dict], dict]]:
+        self._ensure_theme()
+        from ui.env_var_manager_dialog import EnvVarManagerDialog
+
+        dialog = EnvVarManagerDialog(current_vars, None)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            return dialog.get_vars(), dialog.get_global_states()
+        return None
+
+    @Slot(str)
+    def open_manual_tracking(self, name: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        timetracker_settings = SettingsManager().get(config.USER_CONF_TIMETRACKER, {})
+        process_mgr = GameProcessManager.get_instance()
+        tracker = process_mgr.get_tracker(name)
+        if not tracker or not tracker.tracker:
+            logger.warning("No active tracker found for %s. Creating one.", name)
+            tracker = process_mgr.start_timetracker(name, card, timetracker_settings)
+        if not tracker or not tracker.tracker:
+            return
+
+        self._ensure_theme()
+        from ui.timetracker_dialog import TimetrackerDialog
+
+        dialog = TimetrackerDialog(tracker.tracker, None, platform=self._platform)
+        result = dialog.exec()
+        if result == QDialog.DialogCode.Accepted:
+            selection = dialog.get_selection()
+            if selection:
+                title, wid = selection
+                process_mgr.start_manual_tracking(name, wid, title)
+        elif result == 2:
+            process_mgr.stop_tracking(name)
+            self.trackingStopped.emit(name)
 
     @Slot(str)
     def open_image_management(self, name: str) -> None:

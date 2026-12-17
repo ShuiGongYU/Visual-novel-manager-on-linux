@@ -8,6 +8,7 @@ from app import QML_DIR, create_qml_engine
 from core import config
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
+from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.legacy_bridge import LegacyBridge
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
@@ -168,12 +169,20 @@ def create_main_window(
     main_nav = NavigationModel(specs, platform, {"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
     library_vm = LibraryViewModel(bridge=bridge, platform=platform)
+    game_editor = GameEditorViewModel(bridge=bridge, platform=platform)
     window_ctrl = WindowController()
+
+    game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.deleted.connect(library_vm.onGameDeleted)
+    library_vm.gameDeleted.connect(
+        lambda name: game_editor.close() if game_editor.originalName == name else None
+    )
 
     singletons = {
         "NavigationModel": main_nav,
         "SettingsNavigationModel": settings_nav,
         "LibraryViewModel": library_vm,
+        "GameEditor": game_editor,
         "WindowController": window_ctrl,
         "LegacyBridge": bridge,
     }
