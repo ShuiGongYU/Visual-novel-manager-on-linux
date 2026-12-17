@@ -16,6 +16,8 @@ Control {
 
     signal sortRequested(int column, int order)
     signal rowClicked(int row)
+    signal rowDoubleClicked(int row)
+    signal rowContextMenuRequested(int row, real x, real y)
 
     implicitWidth: Theme.space3xl * 14
     implicitHeight: Theme.space3xl * 8
@@ -153,9 +155,20 @@ Control {
 
                 MouseArea {
                     anchors.fill: parent
-                    onClicked: {
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: function(mouse) {
                         root.selectedRow = row
                         root.rowClicked(row)
+                        if (mouse.button === Qt.RightButton) {
+                            var pt = mapToItem(root, mouse.x, mouse.y)
+                            root.rowContextMenuRequested(row, pt.x, pt.y)
+                        }
+                    }
+                    onDoubleClicked: function(mouse) {
+                        if (mouse.button === Qt.LeftButton) {
+                            root.selectedRow = row
+                            root.rowDoubleClicked(row)
+                        }
                     }
                 }
             }

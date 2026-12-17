@@ -8,6 +8,7 @@ from app import QML_DIR, create_qml_engine
 from core import config
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
+from core.timetracker.log_manager import LogManager
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
@@ -19,6 +20,8 @@ from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.stats_vm import StatsViewModel
+from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 from viewmodels.window_controller import WindowController
 
 
@@ -39,11 +42,6 @@ def build_page_specs(
         from ui.game_tab import GameTab
 
         return GameTab(platform=platform)
-
-    def _create_stats_tab() -> QWidget:
-        from ui.stats_tab import StatsTab
-
-        return StatsTab(_get_theme_manager())
 
     def _create_settings_tab() -> QWidget:
         from ui.settings_tab import SettingsTab
@@ -105,7 +103,7 @@ def build_page_specs(
             title="Statistics",
             icon="chart-column",
             section="manage",
-            legacy_factory=_create_stats_tab,
+            qml="pages/StatisticsPage.qml",
         ),
         PageSpec(
             page_id="settings.general",
@@ -178,6 +176,12 @@ def create_main_window(
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    log_manager = LogManager()
+    tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        on_refresh_entries=tracking_entries_vm.refreshApps,
+    )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge, platform=platform)
@@ -209,6 +213,10 @@ def create_main_window(
         lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
+    tracking_entries_vm.changed.connect(stats_vm.refresh)
+    main_nav.currentPageIdChanged.connect(
+        lambda: stats_vm.refresh() if main_nav.currentPageId == "statistics" else None
+    )
 
     singletons = {
         "NavigationModel": main_nav,
@@ -218,6 +226,8 @@ def create_main_window(
         "Prefixes": prefixes_vm,
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
+        "Stats": stats_vm,
+        "TrackingEntries": tracking_entries_vm,
         "GameImport": game_import,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,

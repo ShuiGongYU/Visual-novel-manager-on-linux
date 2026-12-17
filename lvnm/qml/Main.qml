@@ -522,6 +522,9 @@ ApplicationWindow {
                 LTextField {
                     id: searchField
                     objectName: "searchField"
+                    visible: NavigationModel.currentPageId === "library"
+                        || NavigationModel.currentPageId === "prefixes"
+                        || NavigationModel.currentPageId === "runners"
                     Layout.preferredWidth: Theme.space3xl * 6
                     Layout.maximumWidth: Theme.space3xl * 8
                     leadingIcon: "search"
