@@ -1,18 +1,20 @@
 from typing import Optional
 
-from PySide6.QtCore import QCoreApplication, QSettings, QUrl
+from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtWidgets import QWidget
 
 from app import QML_DIR, create_qml_engine
-from core import config
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
+from viewmodels.about_vm import AboutModel
+from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_logs_vm import GameLogs
+from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
 from viewmodels.legacy_bridge import LegacyBridge
 from viewmodels.library_vm import LibraryViewModel
@@ -20,58 +22,20 @@ from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.savedata_management_vm import SavedataManagementModel
 from viewmodels.stats_vm import StatsViewModel
+from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 from viewmodels.window_controller import WindowController
 
 
-def build_page_specs(
-    platform: PlatformProfile = CURRENT_PLATFORM,
-    bridge: Optional[LegacyBridge] = None,
-) -> list[PageSpec]:
+def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageSpec]:
     """构建主侧栏与设置窗口的页面注册表。"""
-
-    def _get_theme_manager():
-        if bridge is not None:
-            return bridge.theme_manager
-        from ui.theme_manager import ThemeManager
-
-        return ThemeManager(QSettings(str(config.UI_SETTINGS), QSettings.Format.IniFormat))
 
     def _create_game_tab() -> QWidget:
         from ui.game_tab import GameTab
 
         return GameTab(platform=platform)
-
-    def _create_settings_tab() -> QWidget:
-        from ui.settings_tab import SettingsTab
-
-        return SettingsTab(_get_theme_manager(), platform=platform)
-
-    def _create_timetracker_tab() -> QWidget:
-        from ui.timetracker_tab import TimetrackerTab
-
-        return TimetrackerTab(platform=platform)
-
-    def _create_savedata_tab() -> QWidget:
-        from ui.savedata_tab import SavedataTab
-
-        return SavedataTab(platform=platform)
-
-    def _create_emulation_tab() -> QWidget:
-        from ui.emulation_tab import EmulationTab
-
-        return EmulationTab()
-
-    def _create_system_info_tab() -> QWidget:
-        from ui.system_info_tab import SystemInfoTab
-
-        return SystemInfoTab(platform=platform)
-
-    def _create_about_tab() -> QWidget:
-        from ui.about_tab import AboutTab
-
-        return AboutTab(platform=platform)
 
     return [
         PageSpec(
@@ -110,28 +74,28 @@ def build_page_specs(
             title="General",
             icon="settings",
             section="settings",
-            legacy_factory=_create_settings_tab,
+            qml="pages/settings/GeneralPage.qml",
         ),
         PageSpec(
             page_id="settings.timetracker",
             title="Timetracker",
             icon="clock",
             section="settings",
-            legacy_factory=_create_timetracker_tab,
+            qml="pages/settings/TimetrackerPage.qml",
         ),
         PageSpec(
             page_id="settings.savedata",
             title="Savedata",
             icon="cloud",
             section="settings",
-            legacy_factory=_create_savedata_tab,
+            qml="pages/settings/SavedataPage.qml",
         ),
         PageSpec(
             page_id="settings.emulation",
             title="Emulation",
             icon="gamepad",
             section="settings",
-            legacy_factory=_create_emulation_tab,
+            qml="pages/settings/EmulationPage.qml",
             feature=Feature.EMULATION,
         ),
         PageSpec(
@@ -139,14 +103,14 @@ def build_page_specs(
             title="System Info",
             icon="monitor",
             section="settings",
-            legacy_factory=_create_system_info_tab,
+            qml="pages/settings/SystemInfoPage.qml",
         ),
         PageSpec(
             page_id="settings.about",
             title="About",
             icon="info",
             section="settings",
-            legacy_factory=_create_about_tab,
+            qml="pages/settings/AboutPage.qml",
         ),
     ]
 
@@ -157,8 +121,8 @@ def create_main_window(
     platform: PlatformProfile = CURRENT_PLATFORM,
 ) -> QQuickWindow:
     """组装导航模型、旧页面桥接与窗口控制器并加载 QML 主窗口。"""
-    bridge = LegacyBridge(platform=platform)
-    specs = build_page_specs(platform, bridge=bridge)
+    bridge = LegacyBridge()
+    specs = build_page_specs(platform)
     bridge.set_specs(specs)
 
     main_nav = NavigationModel(specs, platform, {"library", "manage"}, bridge=bridge)
@@ -176,6 +140,15 @@ def create_main_window(
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    app_settings = AppSettingsModel(platform=platform, env_var_manager=env_var_manager)
+    gdrive_auth = GdriveAuthModel()
+    system_info = SystemInfoModel(platform=platform)
+    about = AboutModel(platform=platform)
+    savedata_management = SavedataManagementModel(
+        platform=platform,
+        before_mutation=lambda: game_editor.flush(),
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
     stats_vm = StatsViewModel(
@@ -194,6 +167,8 @@ def create_main_window(
     )
     window_ctrl = WindowController()
 
+    game_editor.savedataManagementRequested.connect(savedata_management.requestWindow)
+    gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
     game_editor.deleted.connect(library_vm.onGameDeleted)
@@ -226,6 +201,11 @@ def create_main_window(
         "Prefixes": prefixes_vm,
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
+        "AppSettings": app_settings,
+        "GdriveAuth": gdrive_auth,
+        "SystemInfo": system_info,
+        "About": about,
+        "SavedataManagement": savedata_management,
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
         "GameImport": game_import,

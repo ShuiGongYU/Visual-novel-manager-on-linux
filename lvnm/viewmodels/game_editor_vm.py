@@ -2,7 +2,6 @@ import copy
 import json
 import logging
 import urllib.parse
-from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import (
@@ -27,6 +26,7 @@ from core.timetracker.system_utils import SystemUtils as TrackerSystemUtils
 from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
+from services.savedata_management_service import SavedataManagementService
 from viewmodels.advanced_settings_vm import AdvancedSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
@@ -70,6 +70,7 @@ class GameEditorViewModel(QObject):
     toastRequested = Signal(str, str)
     createFinished = Signal(str)
     manualTrackingRequested = Signal()
+    savedataManagementRequested = Signal()
     trackingStopped = Signal(str)
 
     def __init__(
@@ -189,6 +190,8 @@ class GameEditorViewModel(QObject):
         if latest is None:
             return
         self._current_card = latest
+        self._gdrive = bool(latest.gdrive)
+        self.gdriveChanged.emit()
         prefix_type = self._all_prefixes.get(self._prefix, {}).get("type", "wine")
         self._advanced.load(latest, prefix_type, self._prefix)
         self.mediaChanged.emit()
@@ -1000,26 +1003,15 @@ class GameEditorViewModel(QObject):
 
     @Slot(str, list, result="QVariantMap")
     def validateExclusions(self, folder_path: str, file_urls: list) -> dict[str, Any]:
-        folder_local = QUrl(folder_path).toLocalFile() or (folder_path or "")
-        if not folder_local:
+        try:
+            files = SavedataManagementService.relative_exclusions(folder_path, file_urls)
+        except ValueError:
             return {
                 "ok": False,
                 "files": [],
                 "error": self._tr("Excluded files must be inside the selected folder."),
             }
-        root = Path(folder_local).resolve()
-        rel_files: list[str] = []
-        for raw in file_urls or []:
-            local = QUrl(str(raw)).toLocalFile() or str(raw)
-            try:
-                rel_files.append(Path(local).resolve().relative_to(root).as_posix())
-            except ValueError:
-                return {
-                    "ok": False,
-                    "files": [],
-                    "error": self._tr("Excluded files must be inside the selected folder."),
-                }
-        return {"ok": True, "files": sorted(set(rel_files)), "error": ""}
+        return {"ok": True, "files": files, "error": ""}
 
     @Slot()
     def openCreatePrefix(self) -> None:
@@ -1051,17 +1043,7 @@ class GameEditorViewModel(QObject):
         if self._current_card is None:
             return
         self.flush()
-        if self._bridge is None or not hasattr(self._bridge, "open_savedata_management"):
-            return
-        self._bridge.open_savedata_management()
-        if self._mode == "edit" and self._original_name:
-            updated_card = GameManager.get_game(self._original_name)
-            if updated_card:
-                self._current_card.savedata_path = updated_card.savedata_path
-                self._current_card.savedata = updated_card.savedata
-                self._gdrive = bool(updated_card.gdrive)
-                self.gdriveChanged.emit()
-                self.savedataChanged.emit()
+        self.savedataManagementRequested.emit()
 
     @Slot()
     def openEnvVarManager(self) -> None:

@@ -13,6 +13,7 @@ class EnvVarManagerModel(QObject):
     filterTextChanged = Signal()
     selectedIndexChanged = Signal()
     openedChanged = Signal()
+    ownerChanged = Signal()
     committed = Signal(list, dict)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
@@ -21,6 +22,7 @@ class EnvVarManagerModel(QObject):
         self._filter_text = ""
         self._selected_index = -1
         self._opened = False
+        self._owner = ""
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -37,6 +39,12 @@ class EnvVarManagerModel(QObject):
         self.openedChanged.emit()
 
     opened = Property(bool, get_opened, notify=openedChanged)
+
+    def get_owner(self) -> str:
+        return self._owner
+
+    # 多个窗口各挂一份面板时，按发起方决定由哪一份打开
+    owner = Property(str, get_owner, notify=ownerChanged)
 
     def get_rows(self) -> list[dict[str, Any]]:
         return list(self._rows)
@@ -101,6 +109,14 @@ class EnvVarManagerModel(QObject):
     @Slot()
     def open(self) -> None:
         """从全局设置加载环境变量列表并打开编辑面板。"""
+        self.openFor("")
+
+    @Slot(str)
+    def openFor(self, owner: str) -> None:
+        """以指定发起方打开编辑面板，空串表示主窗口。"""
+        if self._owner != owner:
+            self._owner = owner
+            self.ownerChanged.emit()
         user_settings = SettingsManager()
         env_vars = user_settings.get(config.USER_CONF_ENV_VARIABLE_LIST, config.ENV_VARIABLES)
         global_env = user_settings.get(config.USER_CONF_GLOBAL_VARIABLES, {})
