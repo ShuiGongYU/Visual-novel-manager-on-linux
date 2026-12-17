@@ -174,6 +174,19 @@ class NameSuggestionProvider(QObject):
 
         self._timer.start()
 
+    @Slot(str)
+    def searchNow(self, text: str) -> None:
+        """跳过最短长度检查与 500ms 防抖，立即发起搜索。"""
+        raw_text = text or ""
+        self._current_text = raw_text
+        self._timer.stop()
+        if self._source == "none" or not raw_text.strip():
+            self._cancel_current_worker()
+            self._set_loading(False)
+            self._set_results([])
+            return
+        self._execute_search(enforce_min_length=False)
+
     @Slot()
     def clear(self) -> None:
         self._current_text = ""
@@ -182,12 +195,12 @@ class NameSuggestionProvider(QObject):
         self._set_loading(False)
         self._set_results([])
 
-    def _execute_search(self) -> None:
+    def _execute_search(self, *, enforce_min_length: bool = True) -> None:
         if self._source == "none":
             return
 
         search_term = self._current_text
-        if len(search_term) < self._min_length(search_term):
+        if enforce_min_length and len(search_term) < self._min_length(search_term):
             return
 
         filtered = self._try_local_filter(search_term)

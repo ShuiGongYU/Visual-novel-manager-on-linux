@@ -301,6 +301,7 @@ class LibraryViewModel(QObject):
     countsChanged = Signal()
     availablePrefixesChanged = Signal()
     gameDeleted = Signal(str)
+    logsRequested = Signal(str)
 
     errorOccurred = Signal(str, str)
     toastRequested = Signal(str, str)
@@ -373,22 +374,16 @@ class LibraryViewModel(QObject):
             return
         if hasattr(self._bridge, "legacyGamesChanged"):
             self._bridge.legacyGamesChanged.connect(self.refresh)
-        if hasattr(self._bridge, "trackingStopped"):
-            self._bridge.trackingStopped.connect(self._on_tracking_stopped)
 
     def _disconnect_bridge_signals(self) -> None:
         if self._bridge is None:
             return
-        for sig_name, handler in (
-            ("legacyGamesChanged", self.refresh),
-            ("trackingStopped", self._on_tracking_stopped),
-        ):
-            sig = getattr(self._bridge, sig_name, None)
-            if sig is not None:
-                try:
-                    sig.disconnect(handler)
-                except (TypeError, RuntimeError):
-                    pass
+        sig = getattr(self._bridge, "legacyGamesChanged", None)
+        if sig is not None:
+            try:
+                sig.disconnect(self.refresh)
+            except (TypeError, RuntimeError):
+                pass
 
     def set_bridge(self, bridge: Optional[Any]) -> None:
         self._disconnect_bridge_signals()
@@ -897,25 +892,14 @@ class LibraryViewModel(QObject):
             self.selectedNameChanged.emit()
         self.refresh()
 
-    @Slot()
-    def openLegacyImport(self) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "open_import_game"):
-            self._bridge.open_import_game()
+    @Slot(str)
+    def openLogs(self, name: str) -> None:
+        if name:
+            self.logsRequested.emit(name)
 
     @Slot(str)
-    def openLegacyImages(self, name: str) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "open_image_management"):
-            self._bridge.open_image_management(name)
-
-    @Slot(str)
-    def openLegacyAdvanced(self, name: str) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "open_advanced_settings"):
-            self._bridge.open_advanced_settings(name)
-
-    @Slot(str)
-    def showLegacyLogs(self, name: str) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "show_logs"):
-            self._bridge.show_logs(name)
+    def clearSessionStats(self, name: str) -> None:
+        self._on_tracking_stopped(name)
 
     def _on_metadata_updated(self, name: str) -> None:
         saved_labels = list(self._user_settings.get(config.USER_CONF_SAVED_LABELS, []) or [])

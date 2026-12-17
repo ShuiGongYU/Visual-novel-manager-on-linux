@@ -1,3 +1,4 @@
+import copy
 import json
 import logging
 import urllib.parse
@@ -22,9 +23,14 @@ from core.prefix_manager import PrefixManager
 from core.savedata_manager import SavedataManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
+from core.timetracker.system_utils import SystemUtils as TrackerSystemUtils
 from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
+from viewmodels.advanced_settings_vm import AdvancedSettingsModel
+from viewmodels.console_vm import ConsoleSession
+from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from viewmodels.image_manager_vm import ImageManagerModel
 from viewmodels.name_suggestions import NameSuggestionProvider
 
 logger = logging.getLogger(__name__)
@@ -51,13 +57,19 @@ class GameEditorViewModel(QObject):
     savedataChanged = Signal()
     mediaChanged = Signal()
     statusTextChanged = Signal()
+    subpageChanged = Signal()
+    trackingWindowsChanged = Signal()
+    wineOnlyChanged = Signal()
 
     saved = Signal(str, str)
     deleted = Signal(str)
     errorOccurred = Signal(str, str)
+    infoRequested = Signal(str, str)
     prefixChangeWarning = Signal(str, str)
     toastRequested = Signal(str, str)
     createFinished = Signal(str)
+    manualTrackingRequested = Signal()
+    trackingStopped = Signal(str)
 
     def __init__(
         self,
@@ -67,6 +79,8 @@ class GameEditorViewModel(QObject):
         metadata_service: Optional[GameMetadataService] = None,
         session_service: Optional[GameSessionService] = None,
         process_manager: Optional[GameProcessManager] = None,
+        console: Optional[ConsoleSession] = None,
+        env_var_manager: Optional[EnvVarManagerModel] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
@@ -75,6 +89,13 @@ class GameEditorViewModel(QObject):
         self._metadata_service = metadata_service or GameMetadataService.get_instance()
         self._session = session_service or GameSessionService.get_instance()
         self._process_mgr = process_manager or GameProcessManager.get_instance()
+        self._console = console
+        self._env_var_manager = env_var_manager
+        self._awaiting_env_manager = False
+        self._env_pending_active_vars: dict[str, str] = {}
+
+        if self._env_var_manager is not None:
+            self._env_var_manager.committed.connect(self._on_env_vars_committed)
 
         self._mode = ""
         self._original_name = ""
@@ -114,6 +135,30 @@ class GameEditorViewModel(QObject):
         )
         self._name_suggestions.apiKeyMissing.connect(self._on_suggestion_api_key_missing)
 
+        self._subpage = ""
+        self._wine_only = False
+        self._tracking_windows: list[str] = []
+        self._tracking_window_items: list[tuple[str, Any]] = []
+
+        self._advanced = AdvancedSettingsModel(
+            platform=platform,
+            console=console,
+            on_text_edited=self.textEdited,
+            on_editing_finished=self.editingFinished,
+            on_changed=self._schedule_autosave,
+            card_probe=self._probe_card_for_advanced,
+            parent=self,
+        )
+        self._advanced.errorOccurred.connect(self.errorOccurred)
+        self._advanced.infoRequested.connect(self.infoRequested)
+
+        self._images = ImageManagerModel(
+            card_getter=lambda: self._current_card,
+            parent=self,
+        )
+        self._images.errorOccurred.connect(self.errorOccurred)
+        self._images.saved.connect(self._on_images_saved)
+
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
         self._process_mgr.game_started.connect(self._on_game_started)
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
@@ -130,13 +175,15 @@ class GameEditorViewModel(QObject):
             bridge.legacyGamesChanged.connect(self._reload_card_snapshot)
 
     def _reload_card_snapshot(self) -> None:
-        # 旧窗口可能改了表单外字段（图片、高级设置），换成磁盘最新记录，避免下次自动保存回写旧快照
+        # 旧窗口可能改了表单外字段，同步最新磁盘快照与高级设置子模型
         if self._mode != "edit" or not self._original_name:
             return
         latest = GameManager.get_game(self._original_name)
         if latest is None:
             return
         self._current_card = latest
+        prefix_type = self._all_prefixes.get(self._prefix, {}).get("type", "wine")
+        self._advanced.load(latest, prefix_type, self._prefix)
         self.mediaChanged.emit()
         self.savedataChanged.emit()
 
@@ -162,6 +209,65 @@ class GameEditorViewModel(QObject):
             self._tr("No API Key"),
             self._tr("No SteamGridDB API key is set.\n\nPlease add your key in Settings."),
         )
+
+    def _probe_card_for_advanced(self) -> Optional[GameCard]:
+        if self._current_card is None:
+            return None
+        probe = copy.deepcopy(self._current_card)
+        probe.name = self._name
+        probe.path = self._path
+        probe.prefix = self._prefix
+        return probe
+
+    def _on_images_saved(self, game_name: str) -> None:
+        if self._mode == "edit" and self._original_name == game_name:
+            updated = GameManager.get_game(game_name)
+            if updated is not None:
+                self._current_card = updated
+                self.mediaChanged.emit()
+            self.saved.emit(game_name, game_name)
+
+    def get_advanced(self) -> AdvancedSettingsModel:
+        return self._advanced
+
+    advanced = Property(QObject, get_advanced, constant=True)
+
+    def get_images(self) -> ImageManagerModel:
+        return self._images
+
+    images = Property(QObject, get_images, constant=True)
+
+    def get_subpage(self) -> str:
+        return self._subpage
+
+    def _set_subpage(self, page: str) -> None:
+        val = page or ""
+        if val == self._subpage:
+            return
+        self._subpage = val
+        self.subpageChanged.emit()
+
+    subpage = Property(str, get_subpage, notify=subpageChanged)
+
+    def get_tracking_windows(self) -> list[str]:
+        return list(self._tracking_windows)
+
+    trackingWindows = Property(
+        "QStringList", get_tracking_windows, notify=trackingWindowsChanged
+    )
+
+    def get_wine_only(self) -> bool:
+        return self._wine_only
+
+    def set_wine_only(self, value: bool) -> None:
+        val = bool(value)
+        if val == self._wine_only:
+            return
+        self._wine_only = val
+        self.wineOnlyChanged.emit()
+        self.refreshTrackingWindows()
+
+    wineOnly = Property(bool, get_wine_only, set_wine_only, notify=wineOnlyChanged)
 
     def get_mode(self) -> str:
         return self._mode
@@ -519,6 +625,9 @@ class GameEditorViewModel(QObject):
 
             prefix_type = self._all_prefixes.get(self._prefix, {}).get("type", "wine")
             self._rebuild_env_vars(prefix_type, dict(card.envvar or {}))
+            self._advanced.load(card, prefix_type, self._prefix)
+            self._images.close()
+            self._set_subpage("")
 
             self._set_mode("edit")
             self.savedataChanged.emit()
@@ -586,6 +695,9 @@ class GameEditorViewModel(QObject):
             }
             self._create_mode_defaults = default_env_vars
             self._rebuild_env_vars("wine", default_env_vars)
+            self._advanced.load(self._current_card, "wine", "")
+            self._images.close()
+            self._set_subpage("")
 
             self._set_mode("create")
             self.savedataChanged.emit()
@@ -601,9 +713,12 @@ class GameEditorViewModel(QObject):
         self._text_edit_pending = False
         self._text_edit_active = False
         self._name_suggestions.clear()
+        self._images.close()
+        self._set_subpage("")
         self._set_status_text("")
         self._current_card = None
         self._create_mode_defaults = None
+        self._awaiting_env_manager = False
         if self._original_name != "":
             self._original_name = ""
             self.originalNameChanged.emit()
@@ -699,6 +814,7 @@ class GameEditorViewModel(QObject):
         self._current_card.gamescope.parameters = self._gamescope_params
         self._current_card.rtUpscaler.enabled = "true" if self._upscaler_enabled else "false"
         self._current_card.rtUpscaler.parameters = self._upscaler_params
+        self._advanced.write_to_card(self._current_card)
 
         try:
             if is_new_game:
@@ -796,6 +912,7 @@ class GameEditorViewModel(QObject):
                 active_vars = self._collect_checked_env_vars()
                 self._current_card.envvar = dict(active_vars)
             self._rebuild_env_vars(prefix_type, active_vars)
+        self._advanced.on_prefix_changed(prefix_type, next_prefix)
 
         if not self._loading:
             self._schedule_autosave()
@@ -933,20 +1050,18 @@ class GameEditorViewModel(QObject):
         if self._current_card is None:
             return
         self.flush()
-        if self._bridge is None or not hasattr(self._bridge, "open_env_var_manager"):
+        if self._env_var_manager is None:
             return
+        self._env_pending_active_vars = self._collect_checked_env_vars()
+        self._awaiting_env_manager = True
+        self._env_var_manager.open()
 
-        user_settings = SettingsManager()
-        current_vars = user_settings.get(config.USER_CONF_ENV_VARIABLE_LIST, config.ENV_VARIABLES)
-        ui_active_vars = self._collect_checked_env_vars()
-
-        result = self._bridge.open_env_var_manager(current_vars)
-        if not result:
+    def _on_env_vars_committed(
+        self, new_vars: list[dict[str, Any]], _new_global_states: dict[str, bool]
+    ) -> None:
+        if not self._awaiting_env_manager or self._current_card is None:
             return
-        new_vars, new_global_states = result
-
-        user_settings.set(config.USER_CONF_ENV_VARIABLE_LIST, new_vars)
-        user_settings.set(config.USER_CONF_GLOBAL_VARIABLES, new_global_states)
+        self._awaiting_env_manager = False
 
         new_keys = [var["key"] for var in new_vars]
         GameManager.cleanup_env_vars(new_keys)
@@ -955,7 +1070,7 @@ class GameEditorViewModel(QObject):
             k: v for k, v in self._current_card.envvar.items() if k in new_keys
         }
         active_vars_for_ui = {
-            k: v for k, v in ui_active_vars.items() if k in new_keys
+            k: v for k, v in self._env_pending_active_vars.items() if k in new_keys
         }
 
         prefix_type = self._all_prefixes.get(self._prefix, {}).get("type", "wine")
@@ -967,26 +1082,82 @@ class GameEditorViewModel(QObject):
         if self._mode != "edit" or not self._original_name:
             return
         self.flush()
-        if self._bridge is not None and hasattr(self._bridge, "open_advanced_settings"):
-            self._bridge.open_advanced_settings(self._original_name)
-            self.load(self._original_name)
+        self._images.close()
+        self._set_subpage("advanced")
 
     @Slot()
     def openImages(self) -> None:
         if self._mode != "edit" or not self._original_name:
             return
         self.flush()
-        if self._bridge is not None and hasattr(self._bridge, "open_image_management"):
-            self._bridge.open_image_management(self._original_name)
-            self.load(self._original_name)
+        self._images.open(self._current_card)
+        self._set_subpage("images")
+
+    @Slot()
+    def closeSubpage(self) -> None:
+        if self._subpage == "advanced":
+            self.flush()
+        elif self._subpage == "images":
+            self._images.close()
+        self._set_subpage("")
 
     @Slot()
     def openManualTracking(self) -> None:
         if self._mode != "edit" or not self._original_name:
             return
         self.flush()
-        if self._bridge is not None and hasattr(self._bridge, "open_manual_tracking"):
-            self._bridge.open_manual_tracking(self._original_name)
+        card = GameManager.get_game(self._original_name)
+        if card is None:
+            return
+        timetracker_settings = SettingsManager().get(config.USER_CONF_TIMETRACKER, {})
+        tracker = self._process_mgr.get_tracker(self._original_name)
+        if not tracker or not tracker.tracker:
+            logger.warning("No active tracker found for %s. Creating one.", self._original_name)
+            tracker = self._process_mgr.start_timetracker(
+                self._original_name, card, timetracker_settings
+            )
+        if not tracker or not tracker.tracker:
+            return
+
+        if self._wine_only:
+            self._wine_only = False
+            self.wineOnlyChanged.emit()
+        self.refreshTrackingWindows()
+        self.manualTrackingRequested.emit()
+
+    @Slot()
+    def refreshTrackingWindows(self) -> None:
+        if not self._original_name:
+            self._tracking_window_items = []
+            self._tracking_windows = []
+            self.trackingWindowsChanged.emit()
+            return
+        tracker = self._process_mgr.get_tracker(self._original_name)
+        if not tracker or not tracker.tracker:
+            self._tracking_window_items = []
+            self._tracking_windows = []
+            self.trackingWindowsChanged.emit()
+            return
+        utils = tracker.tracker.desktop_utils
+        windows = TrackerSystemUtils.get_window_list(utils, self._wine_only)
+        filtered = [(title, wid) for title, wid in windows if title]
+        self._tracking_window_items = filtered
+        self._tracking_windows = [title for title, _wid in filtered]
+        self.trackingWindowsChanged.emit()
+
+    @Slot(int)
+    def attachTracking(self, index: int) -> None:
+        if not self._original_name or index < 0 or index >= len(self._tracking_window_items):
+            return
+        title, wid = self._tracking_window_items[index]
+        self._process_mgr.start_manual_tracking(self._original_name, wid, title)
+
+    @Slot()
+    def stopTracking(self) -> None:
+        if not self._original_name:
+            return
+        self._process_mgr.stop_tracking(self._original_name)
+        self.trackingStopped.emit(self._original_name)
 
     @Slot()
     def toggleRun(self) -> None:
