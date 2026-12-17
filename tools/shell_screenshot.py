@@ -1,5 +1,6 @@
 import argparse
 import atexit
+from datetime import datetime, timedelta
 import json
 import os
 import shutil
@@ -40,6 +41,8 @@ from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.stats_vm import StatsViewModel
+from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 
 
 class _MockBridge(QObject):
@@ -107,7 +110,7 @@ def _fake_specs() -> list[PageSpec]:
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
-        PageSpec("statistics", "Statistics", "chart-column", "manage"),
+        PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings"),
         PageSpec("settings.savedata", "Savedata", "cloud", "settings"),
@@ -205,6 +208,9 @@ def _seed_fake_library_data() -> None:
     exe_dir.mkdir(parents=True, exist_ok=True)
     log_mgr = LogManager()
 
+    now = datetime.now().replace(microsecond=0)
+    last_played_meta: dict[str, dict[str, str]] = {}
+
     for idx, (name, prefix, label, cover, last_played, duration) in enumerate(games):
         exe_path = exe_dir / f"game_{idx}.exe"
         exe_path.write_bytes(b"MZ" + bytes([idx]) * 16)
@@ -215,11 +221,34 @@ def _seed_fake_library_data() -> None:
         )
         card = GameManager.get_game(name)
         log_name = log_mgr.get_log_name_from_path(card)
-        log_mgr.get_app_file(log_name).write_text(
-            "Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags\n"
-            f"2026-12-01 10:00:00;2026-12-01 12:00:00;{duration};{duration};game_{idx}.exe;{name};ok;\n",
-            encoding="utf-8",
+        rows = ["Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags"]
+        # 为近期 4 天写入不同游玩时长，让柱状图与按天记录表格均有样本数据
+        day_specs = (
+            (4, 2, "01:45:00", "Tracked", "intro"),
+            (2, 3, "03:20:00", "Tracked", "route"),
+            (1, 2, "02:10:00", "Tracked", "chapter"),
+            (0, 4, duration, "Manual", "main"),
         )
+        for days_ago, offset_h, dur_text, status_val, tag_val in day_specs:
+            if idx > 0 and days_ago in (1, 4):
+                continue
+            start_dt = now - timedelta(days=days_ago, hours=offset_h + idx)
+            end_dt = start_dt + timedelta(hours=2)
+            rows.append(
+                f"{start_dt.strftime('%Y-%m-%d %H:%M:%S')};"
+                f"{end_dt.strftime('%Y-%m-%d %H:%M:%S')};"
+                f"{dur_text};{dur_text};{log_name};{name};{status_val};{tag_val}"
+            )
+        log_mgr.get_app_file(log_name).write_text("\n".join(rows) + "\n", encoding="utf-8")
+        last_played_meta[log_name] = {
+            "time": (now - timedelta(hours=idx + 1)).isoformat(),
+            "last_title": name,
+        }
+
+    config.LAST_PLAYED_METADATA.write_text(
+        json.dumps(last_played_meta, indent=2, ensure_ascii=False),
+        encoding="utf-8",
+    )
 
     pm = GameProcessManager.get_instance()
     pm.monitor_timer.stop()
@@ -238,6 +267,12 @@ def _create_singletons(bridge: _MockBridge):
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    log_manager = LogManager()
+    tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        on_refresh_entries=tracking_entries_vm.refreshApps,
+    )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge)
@@ -253,15 +288,22 @@ def _create_singletons(bridge: _MockBridge):
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     game_import.importFinished.connect(library_vm.refresh)
+    tracking_entries_vm.changed.connect(stats_vm.refresh)
+    nav_main = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
+    nav_main.currentPageIdChanged.connect(
+        lambda: stats_vm.refresh() if nav_main.currentPageId == "statistics" else None
+    )
     win_ctrl = _MockWindowController()
     singletons = {
-        "NavigationModel": NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge),
+        "NavigationModel": nav_main,
         "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
         "Console": console,
         "EnvVarManager": env_var_mgr,
         "Prefixes": prefixes_vm,
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
+        "Stats": stats_vm,
+        "TrackingEntries": tracking_entries_vm,
         "GameImport": game_import,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,
@@ -424,6 +466,75 @@ def _capture_p44(
     _wait_ms(160)
 
 
+def _capture_p45(
+    main_win: QQuickWindow,
+    theme_ctrl,
+    singletons: dict,
+    out_dir: Path,
+) -> None:
+    nav: NavigationModel = singletons["NavigationModel"]
+    stats: StatsViewModel = singletons["Stats"]
+    entries: TrackingEntriesViewModel = singletons["TrackingEntries"]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_reduce_motion(True)
+
+    pm = GameProcessManager.get_instance()
+    saved_active = dict(pm.active_runners)
+    pm.active_runners.clear()
+    pm.game_stopped.emit("Summer Pockets")
+
+    try:
+        nav.activate("statistics")
+        _wait_ms(260)
+        seg = main_win.findChild(QObject, "statsSegmented")
+
+        # 视图一：Individual App 深/浅色
+        stats.selectApp(0)
+        if seg is not None:
+            seg.activated.emit(0)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-individual.png"))
+
+        # 视图二：Global Summary 深/浅色
+        stats.setTimeframe("last7")
+        if seg is not None:
+            seg.activated.emit(1)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-global.png"))
+
+        # 视图三：Log Files 深/浅色
+        if seg is not None:
+            seg.activated.emit(2)
+        _wait_ms(200)
+        entries.select(0)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-entries.png"))
+
+        # 单条编辑弹窗（深/浅色）
+        entries.openEdit(0)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-tracking-entry-edit.png"))
+        entries.form.cancel()
+        _wait_ms(160)
+
+        # 切回 library 页确认切换卸载无报错与警告
+        nav.activate("library")
+        _wait_ms(200)
+    finally:
+        pm.active_runners.update(saved_active)
+        if saved_active:
+            pm.game_started.emit("Summer Pockets")
+
+
 def _capture(
     main_win: QQuickWindow,
     theme_ctrl,
@@ -583,6 +694,7 @@ def _capture(
     _wait_ms(120)
 
     _capture_p44(main_win, theme_ctrl, singletons, out_dir)
+    _capture_p45(main_win, theme_ctrl, singletons, out_dir)
 
     # 退出确认对话框与设置/日志独立窗口
     win_ctrl.simulate_critical = True
@@ -632,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44"),
+        choices=("all", "settings", "logs", "p44", "p45"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -659,6 +771,9 @@ def main(argv: list[str] | None = None) -> int:
     theme_ctrl.set_mode(args.theme)
     theme_ctrl.set_accent(args.accent)
 
+    warnings: list[str] = []
+    engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
+
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
     roots = engine.rootObjects()
     if not roots or not isinstance(roots[0], QQuickWindow):
@@ -674,9 +789,18 @@ def main(argv: list[str] | None = None) -> int:
             QTest.qWaitForWindowActive(main_win)
             theme_ctrl.set_accent(args.accent)
             _capture_p44(main_win, theme_ctrl, singletons, args.screenshot)
+        elif args.only == "p45":
+            QTest.qWaitForWindowExposed(main_win)
+            main_win.requestActivate()
+            QTest.qWaitForWindowActive(main_win)
+            theme_ctrl.set_accent(args.accent)
+            _capture_p45(main_win, theme_ctrl, singletons, args.screenshot)
         else:
             _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()
+        if warnings:
+            print("QML_WARNINGS:", "\n".join(warnings), file=sys.stderr)
+            return 2
         return 0
 
     return app.exec()

@@ -35,15 +35,16 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         assert title_text is not None
         assert title_text.property("text") == "All Games"
 
-        nav.activate("statistics")
-        assert _wait_until(lambda: title_text.property("text") == "Statistics")
-        assert bridge.opened == ["statistics"]
-
         # Ctrl+F 聚焦工具栏搜索框
         search_field = main_win.findChild(QObject, "searchField")
         assert search_field is not None
         QTest.keyClick(main_win, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
         assert _wait_until(lambda: search_field.property("activeFocus") is True)
+
+        nav.activate("statistics")
+        assert _wait_until(lambda: title_text.property("text") == "Statistics")
+        assert _wait_until(lambda: search_field.property("visible") is False)
+        assert bridge.opened == []
 
         # 单独加载 SettingsWindow 冒烟
         settings_win = qml_create(QML_DIR / "SettingsWindow.qml")

@@ -7,6 +7,7 @@ from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
 from core import config
+from core.timetracker.log_manager import LogManager
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
@@ -17,6 +18,8 @@ from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
+from viewmodels.stats_vm import StatsViewModel
+from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 
 
 class FakeLegacyBridge(QObject):
@@ -104,7 +107,7 @@ def _qml_session(qapp):
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
-        PageSpec("statistics", "Statistics", "chart-column", "manage"),
+        PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings"),
         PageSpec("settings.about", "About", "info", "settings"),
     ]
@@ -122,6 +125,12 @@ def _qml_session(qapp):
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    log_manager = LogManager()
+    tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        on_refresh_entries=tracking_entries_vm.refreshApps,
+    )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge)
@@ -152,6 +161,10 @@ def _qml_session(qapp):
         lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
+    tracking_entries_vm.changed.connect(stats_vm.refresh)
+    nav.currentPageIdChanged.connect(
+        lambda: stats_vm.refresh() if nav.currentPageId == "statistics" else None
+    )
 
     engine, theme_ctrl = create_qml_engine(
         qapp,
@@ -164,6 +177,8 @@ def _qml_session(qapp):
             "Prefixes": prefixes_vm,
             "PrefixEditor": prefix_editor,
             "Runners": runners_vm,
+            "Stats": stats_vm,
+            "TrackingEntries": tracking_entries_vm,
             "GameImport": game_import,
             "GameLogs": game_logs,
             "LibraryViewModel": library_vm,
@@ -181,6 +196,8 @@ def _qml_session(qapp):
         "prefixes": prefixes_vm,
         "prefix_editor": prefix_editor,
         "runners": runners_vm,
+        "stats": stats_vm,
+        "tracking_entries": tracking_entries_vm,
         "game_import": game_import,
         "game_logs": game_logs,
         "library_vm": library_vm,
@@ -239,6 +256,10 @@ def shell_fakes(_qml_session):
     fakes["runners"].set_runner_type("wine")
     fakes["runners"].select("")
     fakes["runners"].refresh()
+    fakes["tracking_entries"].form.cancel()
+    fakes["tracking_entries"].select(-1)
+    fakes["stats"].setTimeframe("last7")
+    fakes["stats"].refresh()
     fakes["game_import"].close()
     if not fakes["console"].running:
         fakes["console"].cancelAndHide()
