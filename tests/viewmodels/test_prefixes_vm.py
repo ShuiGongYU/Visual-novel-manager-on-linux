@@ -260,7 +260,7 @@ def test_game_editor_open_create_prefix_selects_new_prefix(qapp, tmp_path, monke
     vm.openCreatePrefix()
     assert prefix_editor.visible is True
     prefix_editor.cancel()
-    assert vm._awaiting_create_prefix is False
+    assert vm._awaiting_create_prefix is None
 
     # 从检查器发起新建并完成创建后自动选中新 prefix
     vm.openCreatePrefix()
@@ -292,3 +292,41 @@ def test_game_editor_open_create_prefix_selects_new_prefix(qapp, tmp_path, monke
     )
     prefix_editor.submit()
     assert _wait_until(lambda: vm.prefix == "brand-new")
+
+    # 创建期间检查器已关闭，完成后不再改写任何游戏
+    applied = []
+    monkeypatch.setattr(vm, "setPrefix", applied.append)
+    vm.openCreatePrefix()
+    vm.close()
+    prefix_editor.prefixCreated.emit("brand-new")
+    assert vm._awaiting_create_prefix is None
+    assert applied == []
+
+
+def test_prefix_rename_keeps_selection_and_reports_finalize_error(qapp, tmp_path, monkeypatch):
+    _setup_runners_and_prefixes(tmp_path)
+    console = ConsoleSession()
+    editor = PrefixEditorModel(console=console)
+    prefixes = PrefixesViewModel()
+    editor.prefixesChanged.connect(prefixes.refresh)
+    editor.prefixRenamed.connect(prefixes.select)
+    prefixes.refresh()
+    prefixes.select("zeta")
+    assert prefixes.selectedName == "zeta"
+
+    editor.openEdit("zeta")
+    editor.set_name("zeta-renamed")
+    editor.submit()
+    assert prefixes.selectedName == "zeta-renamed"
+
+    errors = []
+    editor.errorOccurred.connect(lambda title, text: errors.append(text))
+
+    def _fail(_manager):
+        raise RuntimeError("Prefix saving failed: disk full")
+
+    monkeypatch.setattr(PrefixService, "finalize_edit", staticmethod(_fail))
+    editor.openEdit("zeta-renamed")
+    editor.submit()
+    assert errors == ["Prefix saving failed: disk full"]
+    assert editor.visible is False

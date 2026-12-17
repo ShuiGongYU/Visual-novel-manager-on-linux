@@ -44,6 +44,7 @@ class PrefixEditorModel(QObject):
     prefixRenamed = Signal(str)
     prefixesChanged = Signal()
     cancelled = Signal()
+    errorOccurred = Signal(str, str)
 
     def __init__(
         self,
@@ -613,12 +614,14 @@ class PrefixEditorModel(QObject):
             try:
                 PrefixService.finalize_edit(manager)
             except RuntimeError as exc:
-                self._set_error(str(exc))
-            if renamed:
-                self.prefixRenamed.emit(manager.name)
+                # 弹窗已关闭，错误改走全局对话框
+                self.errorOccurred.emit(self._tr("Error"), str(exc))
             self.prefixesChanged.emit()
-            if renamed and self._games_changed is not None:
-                self._games_changed()
+            if renamed:
+                # 列表刷新后再选中新名称
+                self.prefixRenamed.emit(manager.name)
+                if self._games_changed is not None:
+                    self._games_changed()
 
         if not has_tasks:
             self._console.cancelAndHide()

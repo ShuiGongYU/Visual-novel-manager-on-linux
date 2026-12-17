@@ -114,9 +114,11 @@ def _qml_session(qapp):
     env_var_manager = EnvVarManagerModel()
     prefix_editor = PrefixEditorModel(
         console=console,
+        before_mutation=lambda: game_editor.flush(),
         games_changed=bridge.legacyGamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
+        before_mutation=lambda: game_editor.flush(),
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
@@ -129,8 +131,6 @@ def _qml_session(qapp):
         env_var_manager=env_var_manager,
         prefix_editor=prefix_editor,
     )
-    prefix_editor._before_mutation = game_editor.flush
-    prefixes_vm._before_mutation = game_editor.flush
     win_ctrl = FakeWindowController()
 
     game_editor.saved.connect(library_vm.onGameSaved)

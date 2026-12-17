@@ -95,7 +95,7 @@ class GameEditorViewModel(QObject):
         self._env_var_manager = env_var_manager
         self._prefix_editor = prefix_editor
         self._awaiting_env_manager = False
-        self._awaiting_create_prefix = False
+        self._awaiting_create_prefix: Optional[tuple[str, str]] = None
         self._env_pending_active_vars: dict[str, str] = {}
 
         if self._env_var_manager is not None:
@@ -1028,13 +1028,15 @@ class GameEditorViewModel(QObject):
         self.flush()
         if self._prefix_editor is None:
             return
-        self._awaiting_create_prefix = True
+        self._awaiting_create_prefix = (self._mode, self._original_name)
         self._prefix_editor.openCreate()
 
     def _on_prefix_created(self, created_name: str) -> None:
-        if not self._awaiting_create_prefix:
+        target = self._awaiting_create_prefix
+        self._awaiting_create_prefix = None
+        # 创建任务异步执行，期间检查器可能已切到别的游戏
+        if target is None or target != (self._mode, self._original_name):
             return
-        self._awaiting_create_prefix = False
         if not created_name:
             return
         self._reload_prefixes()
@@ -1042,7 +1044,7 @@ class GameEditorViewModel(QObject):
             self.setPrefix(created_name)
 
     def _on_prefix_create_cancelled(self) -> None:
-        self._awaiting_create_prefix = False
+        self._awaiting_create_prefix = None
 
     @Slot()
     def openSavedataManagement(self) -> None:

@@ -343,6 +343,15 @@ ApplicationWindow {
     }
 
     Connections {
+        target: PrefixEditor
+        function onErrorOccurred(title, message) {
+            root._shellErrorTitle = title
+            root._shellErrorMessage = message
+            shellErrorDialog.open()
+        }
+    }
+
+    Connections {
         target: GameImport
         function onErrorOccurred(title, message) {
             root._shellErrorTitle = title

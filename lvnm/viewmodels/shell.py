@@ -167,11 +167,14 @@ def create_main_window(
     settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
     console = ConsoleSession()
     env_var_manager = EnvVarManagerModel()
+    # game_editor 稍后创建，闭包在调用时再取
     prefix_editor = PrefixEditorModel(
         console=console,
+        before_mutation=lambda: game_editor.flush(),
         games_changed=bridge.legacyGamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
+        before_mutation=lambda: game_editor.flush(),
         games_changed=bridge.legacyGamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
@@ -185,8 +188,6 @@ def create_main_window(
         env_var_manager=env_var_manager,
         prefix_editor=prefix_editor,
     )
-    prefix_editor._before_mutation = game_editor.flush
-    prefixes_vm._before_mutation = game_editor.flush
     window_ctrl = WindowController()
 
     game_editor.saved.connect(library_vm.onGameSaved)
