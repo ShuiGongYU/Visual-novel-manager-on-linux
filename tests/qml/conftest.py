@@ -7,7 +7,11 @@ from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
 from core import config
+from viewmodels.console_vm import ConsoleSession
+from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_logs_vm import GameLogs
+from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 
@@ -101,15 +105,25 @@ def _qml_session(qapp):
     ]
     nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
+    console = ConsoleSession()
+    env_var_manager = EnvVarManagerModel()
+    game_import = ImportViewModel(console=console)
+    game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge)
-    game_editor = GameEditorViewModel(bridge=bridge)
+    game_editor = GameEditorViewModel(
+        bridge=bridge,
+        console=console,
+        env_var_manager=env_var_manager,
+    )
     win_ctrl = FakeWindowController()
 
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.deleted.connect(library_vm.onGameDeleted)
+    game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     library_vm.gameDeleted.connect(
         lambda name: game_editor.close() if game_editor.originalName == name else None
     )
+    game_import.importFinished.connect(library_vm.refresh)
 
     engine, theme_ctrl = create_qml_engine(
         qapp,
@@ -117,6 +131,10 @@ def _qml_session(qapp):
         singletons={
             "NavigationModel": nav,
             "SettingsNavigationModel": settings_nav,
+            "Console": console,
+            "EnvVarManager": env_var_manager,
+            "GameImport": game_import,
+            "GameLogs": game_logs,
             "LibraryViewModel": library_vm,
             "GameEditor": game_editor,
             "WindowController": win_ctrl,
@@ -127,6 +145,10 @@ def _qml_session(qapp):
         "bridge": bridge,
         "nav": nav,
         "settings_nav": settings_nav,
+        "console": console,
+        "env_var_manager": env_var_manager,
+        "game_import": game_import,
+        "game_logs": game_logs,
         "library_vm": library_vm,
         "game_editor": game_editor,
         "win_ctrl": win_ctrl,
@@ -171,6 +193,10 @@ def shell_fakes(_qml_session):
     lib.set_selected_name("")
     lib.refresh()
     fakes["game_editor"].close()
+    fakes["env_var_manager"].close()
+    fakes["game_import"].close()
+    if not fakes["console"].running:
+        fakes["console"].cancelAndHide()
     fakes["win_ctrl"].reset(has_critical=False)
     yield fakes
     fakes["win_ctrl"].set_force_close(True)

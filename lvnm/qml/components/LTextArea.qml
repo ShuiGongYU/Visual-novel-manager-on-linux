@@ -21,6 +21,20 @@ Control {
         area.clear()
     }
 
+    function isAtBottom() {
+        var vb = scrollView.ScrollBar.vertical
+        if (!vb || vb.size >= 1.0)
+            return true
+        return (vb.position + vb.size) >= 0.99
+    }
+
+    function scrollToBottom() {
+        area.cursorPosition = area.length
+        var vb = scrollView.ScrollBar.vertical
+        if (vb && vb.size < 1.0)
+            vb.position = Math.max(0, 1.0 - vb.size)
+    }
+
     implicitWidth: Theme.space3xl * 10
     implicitHeight: Theme.space3xl * 5
     padding: Theme.borderWidth
@@ -34,6 +48,7 @@ Control {
     }
 
     contentItem: ScrollView {
+        id: scrollView
         clip: true
         ScrollBar.vertical: LScrollBar {}
         ScrollBar.horizontal: LScrollBar {}

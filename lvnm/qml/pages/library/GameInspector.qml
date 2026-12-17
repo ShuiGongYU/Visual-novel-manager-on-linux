@@ -19,7 +19,7 @@ LDrawer {
     signal exportRequested(string gameName)
     signal deleteRequested(string gameName)
 
-    drawerWidth: 380
+    drawerWidth: GameEditor.subpage === "images" ? 640 : 380
     title: GameEditor.mode === "create" ? qsTr("New Game") : (GameEditor.name || "")
 
     function _syncTextFields() {
@@ -105,11 +105,19 @@ LDrawer {
         function onPrefixChanged() {
             root._syncPrefixCombo()
         }
+
+        function onManualTrackingRequested() {
+            manualTrackingSheet.open()
+        }
     }
 
-    ColumnLayout {
+    CrossFade {
+        id: subpageFade
         anchors.fill: parent
-        spacing: Theme.spaceMd
+        currentIndex: GameEditor.subpage === "advanced" ? 1 : (GameEditor.subpage === "images" ? 2 : 0)
+
+        ColumnLayout {
+            spacing: Theme.spaceMd
 
         Flickable {
             id: scrollArea
@@ -624,6 +632,16 @@ LDrawer {
         }
     }
 
+    AdvancedSettingsPanel {
+        backdropSource: root.sourceItem
+        dialogBackground: root.dialogBackground
+        overlayParent: root.overlayParent
+    }
+
+    ImageManagerPanel {
+    }
+    }
+
     FileDialog {
         id: browseExeDialog
         title: qsTr("Select Game Executable")
@@ -634,6 +652,12 @@ LDrawer {
 
     SavedataConfigSheet {
         id: savedataConfigSheet
+        parent: root.overlayParent ? root.overlayParent : root.parent
+        sourceItem: root.sourceItem
+    }
+
+    ManualTrackingSheet {
+        id: manualTrackingSheet
         parent: root.overlayParent ? root.overlayParent : root.parent
         sourceItem: root.sourceItem
     }

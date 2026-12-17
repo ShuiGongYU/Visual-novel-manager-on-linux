@@ -9,6 +9,7 @@ Popup {
 
     property string title: ""
     property bool closeOnEscape: true
+    property bool closable: true
     property Item sourceItem: null
     property int sheetWidth: Theme.space3xl * 14
     default property alias bodyData: bodySlot.data
@@ -69,6 +70,8 @@ Popup {
 
             LIconButton {
                 iconName: "x"
+                visible: root.closable
+                enabled: root.closable
                 tooltipText: qsTr("Close")
                 onClicked: root.close()
             }

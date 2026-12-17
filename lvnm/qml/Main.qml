@@ -1,9 +1,11 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import theme 1.0
 import components 1.0
 import lvnm.app 1.0
+import "dialogs"
 
 // LVNM 主窗口外壳：浮动玻璃侧栏、浮动工具栏、跨页面交叉淡化区与退出同步确认
 ApplicationWindow {
@@ -26,6 +28,9 @@ ApplicationWindow {
     property int _activeSlot: 0
     property bool _initialized: false
     property var _sidebarModel: []
+    property var _logWindows: ({})
+    property string _shellErrorTitle: ""
+    property string _shellErrorMessage: ""
 
     function showToast(text, kind, duration) {
         globalToast.show(text, kind, duration)
@@ -51,6 +56,45 @@ ApplicationWindow {
         if (settingsLoader.item)
             settingsLoader.item.close()
         settingsLoader.active = false
+    }
+
+    function openLogWindow(name) {
+        if (!name)
+            return
+        var existing = _logWindows[name]
+        if (existing) {
+            existing.show()
+            existing.raise()
+            existing.requestActivate()
+            return
+        }
+        var comp = Qt.createComponent(Qt.resolvedUrl("LogWindow.qml"))
+        if (comp.status !== Component.Ready)
+            return
+        var win = comp.createObject(null, { gameName: name })
+        if (!win)
+            return
+        var map = _logWindows
+        map[name] = win
+        _logWindows = map
+        win.windowClosed.connect(function(closedName) {
+            var cur = root._logWindows
+            if (cur[closedName]) {
+                delete cur[closedName]
+                root._logWindows = cur
+            }
+            win.destroy()
+        })
+        win.show()
+    }
+
+    function _closeLogWindows() {
+        var map = _logWindows
+        for (var key in map) {
+            if (map[key])
+                map[key].close()
+        }
+        _logWindows = ({})
     }
 
     function _rebuildSidebarModel() {
@@ -162,6 +206,7 @@ ApplicationWindow {
         if (WindowController.forceClose) {
             LegacyBridge.close_all()
             root._closeSettingsWindow()
+            root._closeLogWindows()
             close.accepted = true
             return
         }
@@ -180,6 +225,7 @@ ApplicationWindow {
 
         LegacyBridge.close_all()
         root._closeSettingsWindow()
+        root._closeLogWindows()
         close.accepted = true
     }
 
@@ -239,12 +285,24 @@ ApplicationWindow {
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
         }
+        function onLogsRequested(name) {
+            root.openLogWindow(name)
+        }
     }
 
     Connections {
         target: GameEditor
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
+        }
+    }
+
+    Connections {
+        target: GameImport
+        function onErrorOccurred(title, message) {
+            root._shellErrorTitle = title
+            root._shellErrorMessage = message
+            shellErrorDialog.open()
         }
     }
 
@@ -420,7 +478,7 @@ ApplicationWindow {
                         variant: "bordered"
                         iconName: "download"
                         text: qsTr("Import")
-                        onClicked: LibraryViewModel.openLegacyImport()
+                        onClicked: mainImportDialog.open()
                     }
 
                     LButton {
@@ -482,6 +540,64 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.spaceXl
             z: 10
+        }
+
+        EnvVarManagerSheet {
+            id: envVarManagerSheet
+            parent: mainCanvas
+            sourceItem: backdropHost
+        }
+
+        ImportSheet {
+            id: importSheet
+            parent: mainCanvas
+            sourceItem: backdropHost
+        }
+
+        ConsoleSheet {
+            id: consoleSheet
+            parent: mainCanvas
+            sourceItem: backdropHost
+        }
+    }
+
+    FileDialog {
+        id: mainImportDialog
+        title: qsTr("Import Game")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("JSON Files (*.json)")]
+        onAccepted: GameImport.openFile(selectedFile.toString())
+    }
+
+    LDialog {
+        id: shellErrorDialog
+        objectName: "shellErrorDialog"
+        parent: mainCanvas
+        backgroundItem: mainCanvas
+        implicitWidth: Theme.space3xl * 12
+        title: root._shellErrorTitle
+
+        ColumnLayout {
+            width: shellErrorDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: root._shellErrorMessage
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "prominent"
+                    text: qsTr("OK")
+                    onClicked: shellErrorDialog.accept()
+                }
+            }
         }
     }
 

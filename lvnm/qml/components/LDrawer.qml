@@ -16,6 +16,14 @@ Popup {
     readonly property alias slideSpring: slideSpring
     property bool _dragging: false
 
+    SpringValue {
+        id: widthSpring
+        objectName: "widthSpring"
+        preset: Motion.sheet
+        value: root.drawerWidth
+        target: root.drawerWidth
+    }
+
     function beginDrag() {
         _dragging = true
     }
@@ -46,7 +54,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape
     padding: Theme.spaceLg
 
-    width: drawerWidth
+    width: Math.round(widthSpring.value)
     height: parent ? Math.max(Theme.space3xl * 4, parent.height - topOffset - Theme.floatInset) : Theme.space3xl * 16
     x: parent ? (parent.width - width - Theme.floatInset) : 0
     y: topOffset

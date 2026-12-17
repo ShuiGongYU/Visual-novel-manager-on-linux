@@ -8,6 +8,7 @@ Button {
 
     property string iconName: ""
     property int iconSize: Theme.iconMd
+    property real iconRotation: 0
     property string tooltipText: ""
 
     implicitWidth: Theme.controlHeightMd
@@ -44,6 +45,7 @@ Button {
             anchors.centerIn: parent
             name: root.iconName
             size: root.iconSize
+            rotation: root.iconRotation
             color: root.hovered ? Theme.label : Theme.secondaryLabel
         }
     }

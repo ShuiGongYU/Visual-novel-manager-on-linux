@@ -446,7 +446,7 @@ Item {
                     variant: "bordered"
                     iconName: "download"
                     text: qsTr("Import")
-                    onClicked: LibraryViewModel.openLegacyImport()
+                    onClicked: importJsonDialog.open()
                 }
 
                 LButton {
@@ -551,7 +551,7 @@ Item {
         LMenuItem {
             iconName: "terminal"
             text: qsTr("Show Logs")
-            onTriggered: LibraryViewModel.showLegacyLogs(root._menuGameName)
+            onTriggered: LibraryViewModel.openLogs(root._menuGameName)
         }
 
         LMenuItem {
@@ -569,13 +569,23 @@ Item {
             height: visible ? implicitHeight : 0
             iconName: "sliders-horizontal"
             text: qsTr("Advanced Settings")
-            onTriggered: LibraryViewModel.openLegacyAdvanced(root._menuGameName)
+            onTriggered: {
+                LibraryViewModel.selectedName = root._menuGameName
+                GameEditor.load(root._menuGameName)
+                GameEditor.openAdvanced()
+                inspectorDrawer.open()
+            }
         }
 
         LMenuItem {
             iconName: "image"
             text: qsTr("Manage Images")
-            onTriggered: LibraryViewModel.openLegacyImages(root._menuGameName)
+            onTriggered: {
+                LibraryViewModel.selectedName = root._menuGameName
+                GameEditor.load(root._menuGameName)
+                GameEditor.openImages()
+                inspectorDrawer.open()
+            }
         }
 
         LMenuItem {
@@ -1142,6 +1152,14 @@ Item {
         onAccepted: runExePathField.text = selectedFile.toString()
     }
 
+    FileDialog {
+        id: importJsonDialog
+        title: qsTr("Import Game")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("JSON Files (*.json)")]
+        onAccepted: GameImport.openFile(selectedFile.toString())
+    }
+
     Connections {
         target: LibraryViewModel
 
@@ -1200,6 +1218,12 @@ Item {
         }
 
         function onPrefixChangeWarning(title, message) {
+            root._prefixWarningTitle = title
+            root._prefixWarningMessage = message
+            prefixWarningDialog.open()
+        }
+
+        function onInfoRequested(title, message) {
             root._prefixWarningTitle = title
             root._prefixWarningMessage = message
             prefixWarningDialog.open()
