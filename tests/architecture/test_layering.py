@@ -86,12 +86,18 @@ def test_services_static_no_ui_or_widgets_imports():
     assert violations == [], f"services 存在禁止导入: {violations}"
 
 
-def test_viewmodels_static_no_widgets_imports_except_legacy_shell():
-    # shell 与 legacy_bridge 负责承载尚未迁移的旧 Widgets 页面，其余 viewmodel 不得依赖 QtWidgets
-    legacy = {"shell.py", "legacy_bridge.py"}
+def test_viewmodels_static_no_ui_or_widgets_imports():
+    violations = _collect_forbidden_imports(
+        _LVNM_DIR / "viewmodels",
+        ("ui", "PySide6.QtWidgets"),
+    )
+    assert violations == [], f"viewmodels 存在禁止导入: {violations}"
+
+
+def test_no_widgets_or_ui_imports_outside_launcher():
     violations = []
-    for py_file in sorted((_LVNM_DIR / "viewmodels").glob("*.py")):
-        if py_file.name in legacy:
+    for py_file in sorted(_LVNM_DIR.rglob("*.py")):
+        if py_file == _LVNM_DIR / "launcher.py":
             continue
         violations.extend(_collect_forbidden_imports_in_file(py_file, ("ui", "PySide6.QtWidgets")))
-    assert violations == [], f"viewmodels 存在禁止导入: {violations}"
+    assert violations == [], f"launcher.py 之外存在禁止导入 QtWidgets/ui: {violations}"

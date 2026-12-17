@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import logging
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from PySide6.QtCore import (
     QAbstractListModel,
@@ -38,8 +38,6 @@ class PageSpec:
     icon: str
     section: str
     qml: str | None = None
-    # 仅由旧页面桥接层调用，避免在此模块引入 QtWidgets 依赖
-    legacy_factory: Callable[[], Any] | None = None
     feature: Feature | None = None
 
 
@@ -51,11 +49,9 @@ class NavigationModel(QAbstractListModel):
     IconRole = Qt.ItemDataRole.UserRole + 3
     SectionRole = Qt.ItemDataRole.UserRole + 4
     SourceRole = Qt.ItemDataRole.UserRole + 5
-    IsLegacyRole = Qt.ItemDataRole.UserRole + 6
 
     currentPageIdChanged = Signal()
     currentSourceChanged = Signal()
-    currentIsLegacyChanged = Signal()
     currentPageChanged = Signal()
     navItemsChanged = Signal()
 
@@ -66,36 +62,33 @@ class NavigationModel(QAbstractListModel):
         section_filter: Optional[set[str]] = None,
         parent: Optional[QObject] = None,
         *,
-        bridge: Optional[Any] = None,
         qml_dir: Optional[Path] = None,
     ) -> None:
         super().__init__(parent)
         self._platform = platform
         self._section_filter = set(section_filter) if section_filter is not None else None
-        self._bridge = bridge
         self._qml_dir = Path(qml_dir) if qml_dir is not None else _DEFAULT_QML_DIR
 
-        self._pages: list[PageSpec] = [
-            spec
-            for spec in specs
-            if (spec.feature is None or platform.supports(spec.feature))
-            and (self._section_filter is None or spec.section in self._section_filter)
-        ]
+        pages: list[PageSpec] = []
+        for spec in specs:
+            if spec.feature is not None and not platform.supports(spec.feature):
+                continue
+            if not spec.qml:
+                logger.warning("页面 %r 缺少 qml 路径，已跳过", spec.page_id)
+                continue
+            if self._section_filter is not None and spec.section not in self._section_filter:
+                continue
+            pages.append(spec)
+        self._pages = pages
         self._by_id: dict[str, PageSpec] = {spec.page_id: spec for spec in self._pages}
         self._current_page_id: str = self._pages[0].page_id if self._pages else ""
-
-    def set_bridge(self, bridge: Optional[Any]) -> None:
-        self._bridge = bridge
 
     @staticmethod
     def _translate(text: str) -> str:
         return QCoreApplication.translate("Navigation", text)
 
     def _resolve_source(self, spec: PageSpec) -> QUrl:
-        if spec.qml is not None:
-            target = (self._qml_dir / spec.qml).resolve()
-        else:
-            target = (self._qml_dir / "pages" / "LegacyPage.qml").resolve()
+        target = (self._qml_dir / spec.qml).resolve()
         return QUrl.fromLocalFile(str(target))
 
     def rowCount(
@@ -113,7 +106,6 @@ class NavigationModel(QAbstractListModel):
             self.IconRole: b"icon",
             self.SectionRole: b"section",
             self.SourceRole: b"source",
-            self.IsLegacyRole: b"isLegacy",
         }
 
     def data(
@@ -137,8 +129,6 @@ class NavigationModel(QAbstractListModel):
             return spec.section
         if role == self.SourceRole:
             return self._resolve_source(spec)
-        if role == self.IsLegacyRole:
-            return spec.qml is None
         return None
 
     def _current_spec(self) -> Optional[PageSpec]:
@@ -156,7 +146,6 @@ class NavigationModel(QAbstractListModel):
         self._current_page_id = page_id
         self.currentPageIdChanged.emit()
         self.currentSourceChanged.emit()
-        self.currentIsLegacyChanged.emit()
         self.currentPageChanged.emit()
 
     currentPageId = Property(
@@ -173,14 +162,6 @@ class NavigationModel(QAbstractListModel):
         return self._resolve_source(spec)
 
     currentSource = Property(QUrl, get_current_source, notify=currentSourceChanged)
-
-    def get_current_is_legacy(self) -> bool:
-        spec = self._current_spec()
-        if spec is None:
-            return False
-        return spec.qml is None
-
-    currentIsLegacy = Property(bool, get_current_is_legacy, notify=currentIsLegacyChanged)
 
     def get_current_title(self) -> str:
         spec = self._current_spec()
@@ -254,8 +235,6 @@ class NavigationModel(QAbstractListModel):
             logger.warning("尝试激活未注册页面: %r", page_id)
             return
         self.set_current_page_id(page_id)
-        if spec.qml is None and self._bridge is not None:
-            self._bridge.open(page_id)
 
     @Slot()
     def retranslate(self) -> None:

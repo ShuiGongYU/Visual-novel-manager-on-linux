@@ -6,7 +6,6 @@ from PySide6.QtTest import QTest
 
 from core import config
 from core.runner_manager import RunnerManagerInterface
-from ui.runner_tab import RunnerSubTab
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.runners_vm import RunnersViewModel
 
@@ -36,24 +35,18 @@ def test_runners_vm_version_sort_parity_search_and_delete_error(qapp, monkeypatc
         encoding="utf-8",
     )
 
-    class _DummyMgr:
-        WINE_RUNNERS_PATH = config.WINE_RUNNERS_DIR
-
-    sub_tab = RunnerSubTab(_DummyMgr(), config.WINE_RUNNERS_DIR, "wine")
     vm = RunnersViewModel(console=ConsoleSession())
 
-    # 最新版本在前：与 RunnerSubTab._populate_runners 输出顺序一致
-    expected_newest = [sub_tab.list_widget.item(i).text() for i in range(sub_tab.list_widget.count())]
+    # 最新版本在前：与旧 RunnerSubTab 输出顺序一致
+    expected_newest = ["wine-10.1", "wine-10.0 (vn1)", "wine-9.2", "backup-runner", "custom-alpha"]
     actual_newest = [vm.data(vm.index(i, 0), RunnersViewModel.DisplayNameRole) for i in range(vm.rowCount())]
     assert actual_newest == expected_newest
 
     # 最旧版本在前（无版本号仍排在末尾按名称升序）
-    sub_tab.sort_combo.setCurrentIndex(1)
     vm.set_sort_key("oldest")
-    expected_oldest = [sub_tab.list_widget.item(i).text() for i in range(sub_tab.list_widget.count())]
+    expected_oldest = ["wine-9.2", "wine-10.0 (vn1)", "wine-10.1", "backup-runner", "custom-alpha"]
     actual_oldest = [vm.data(vm.index(i, 0), RunnersViewModel.DisplayNameRole) for i in range(vm.rowCount())]
     assert actual_oldest == expected_oldest
-    sub_tab.close()
 
     # 搜索过滤
     vm.set_search_text("vn1")

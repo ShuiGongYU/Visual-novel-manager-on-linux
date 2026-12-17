@@ -10,9 +10,11 @@ from core import config
 from core.timetracker.log_manager import LogManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
@@ -25,29 +27,6 @@ from viewmodels.savedata_management_vm import SavedataManagementModel
 from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
-
-
-class FakeLegacyBridge(QObject):
-    """QML 壳层测试用旧页面桥接替身。"""
-
-    legacyGamesChanged = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.opened: list[str] = []
-        self.closed_all = False
-
-    def reset(self) -> None:
-        self.opened.clear()
-        self.closed_all = False
-
-    @Slot(str)
-    def open(self, page_id: str) -> None:
-        self.opened.append(page_id)
-
-    @Slot()
-    def close_all(self) -> None:
-        self.closed_all = True
 
 
 class FakeAuthWorker(QObject):
@@ -141,7 +120,7 @@ class FakeWindowController(QObject):
 @pytest.fixture(scope="session")
 def _qml_session(qapp, tmp_path_factory):
     """会话级 QML 引擎与单例替身，避免跨测试重复注册破坏元类型表。"""
-    bridge = FakeLegacyBridge()
+    events = GameEvents()
     specs = [
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
@@ -154,18 +133,19 @@ def _qml_session(qapp, tmp_path_factory):
         PageSpec("settings.system_info", "System Info", "monitor", "settings", qml="pages/settings/SystemInfoPage.qml"),
         PageSpec("settings.about", "About", "info", "settings", qml="pages/settings/AboutPage.qml"),
     ]
-    nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
-    settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
+    nav = NavigationModel(specs, section_filter={"library", "manage"})
+    settings_nav = NavigationModel(specs, section_filter={"settings"})
+    cli_sync = CliSyncModel()
     console = ConsoleSession()
     env_var_manager = EnvVarManagerModel()
     prefix_editor = PrefixEditorModel(
         console=console,
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(env_var_manager=env_var_manager)
@@ -174,7 +154,7 @@ def _qml_session(qapp, tmp_path_factory):
     about = AboutModel(worker_factory=FakeInfoWorker)
     savedata_management = SavedataManagementModel(
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
         settings_file=tmp_path_factory.mktemp("savedata_ui") / "ui.ini",
     )
     log_manager = LogManager()
@@ -185,9 +165,9 @@ def _qml_session(qapp, tmp_path_factory):
     )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
-    library_vm = LibraryViewModel(bridge=bridge)
+    library_vm = LibraryViewModel(events=events)
     game_editor = GameEditorViewModel(
-        bridge=bridge,
+        events=events,
         console=console,
         env_var_manager=env_var_manager,
         prefix_editor=prefix_editor,
@@ -207,7 +187,7 @@ def _qml_session(qapp, tmp_path_factory):
     game_import.importFinished.connect(library_vm.refresh)
     game_import.importFinished.connect(prefixes_vm.refresh)
     game_import.importFinished.connect(runners_vm.refresh)
-    bridge.legacyGamesChanged.connect(prefixes_vm.refresh)
+    events.gamesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(runners_vm.refresh)
     prefix_editor.prefixRenamed.connect(prefixes_vm.select)
@@ -243,11 +223,12 @@ def _qml_session(qapp, tmp_path_factory):
             "LibraryViewModel": library_vm,
             "GameEditor": game_editor,
             "WindowController": win_ctrl,
-            "LegacyBridge": bridge,
+            "CliSync": cli_sync,
         },
     )
     fakes = {
-        "bridge": bridge,
+        "events": events,
+        "cli_sync": cli_sync,
         "nav": nav,
         "settings_nav": settings_nav,
         "console": console,
@@ -297,7 +278,10 @@ def qml_theme_controller(_qml_session):
 def shell_fakes(_qml_session):
     """重置壳层单例替身状态，供 Main/SettingsWindow 交互测试使用。"""
     fakes = _qml_session[2]
-    fakes["bridge"].reset()
+    fakes["cli_sync"]._failure_requests.clear()
+    fakes["cli_sync"]._conflict_requests.clear()
+    fakes["cli_sync"]._set_status_text("")
+    fakes["cli_sync"]._set_active(False)
     fakes["nav"].set_current_page_id("library")
     fakes["settings_nav"].set_current_page_id("settings.general")
     lib = fakes["library_vm"]

@@ -4,7 +4,6 @@ import time
 from PySide6.QtTest import QTest
 
 from services.task_queue import TaskQueue
-from ui.console_dialog import ConsoleDialog
 
 
 def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
@@ -98,20 +97,3 @@ def test_task_queue_abort_on_command_failure_and_callback_error(qapp):
     assert "callback boom" in failed2[0]
     assert q2.completed_successfully is False
     assert ran_next == []
-
-
-def test_console_dialog_wrapper_preserves_legacy_interface(qapp):
-    dlg = ConsoleDialog()
-    finished = []
-    dlg.finished_all.connect(lambda: finished.append(True))
-    dlg.set_header_info("/pfx", "/runner")
-    dlg.add_task(lambda logger: logger("wrapped_ok"), {}, "Callable task")
-    dlg.start_queue()
-
-    assert _wait_until(lambda: finished == [True])
-    assert dlg.completed_successfully is True
-    assert dlg.close_btn.isEnabled() is True
-    plain = dlg.console.toPlainText()
-    assert "[ENVIRONMENT]" in plain
-    assert "wrapped_ok" in plain
-    dlg.close()

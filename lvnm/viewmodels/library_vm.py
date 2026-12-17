@@ -30,6 +30,7 @@ from services.desktop_service import DesktopService
 from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
+from viewmodels.game_events import GameEvents
 from viewmodels.game_list_model import GameListModel
 
 logger = logging.getLogger(__name__)
@@ -314,13 +315,13 @@ class LibraryViewModel(QObject):
     def __init__(
         self,
         *,
-        bridge: Optional[Any] = None,
+        events: Optional[GameEvents] = None,
         platform: PlatformProfile = CURRENT_PLATFORM,
         ui_settings_file: Optional[Path | str] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
-        self._bridge = bridge
+        self._events = events
         self._platform = platform
         self._explicit_ui_settings_path = (
             Path(ui_settings_file) if ui_settings_file is not None else None
@@ -365,30 +366,26 @@ class LibraryViewModel(QObject):
         self._session.runtime_setup.connect(self.runtimeSetup)
         self._session.background_sync_result.connect(self._on_background_sync_result)
 
-        self._connect_bridge_signals()
+        self._connect_events()
 
         self.refresh()
 
-    def _connect_bridge_signals(self) -> None:
-        if self._bridge is None:
-            return
-        if hasattr(self._bridge, "legacyGamesChanged"):
-            self._bridge.legacyGamesChanged.connect(self.refresh)
+    def _connect_events(self) -> None:
+        if self._events is not None:
+            self._events.gamesChanged.connect(self.refresh)
 
-    def _disconnect_bridge_signals(self) -> None:
-        if self._bridge is None:
+    def _disconnect_events(self) -> None:
+        if self._events is None:
             return
-        sig = getattr(self._bridge, "legacyGamesChanged", None)
-        if sig is not None:
-            try:
-                sig.disconnect(self.refresh)
-            except (TypeError, RuntimeError):
-                pass
+        try:
+            self._events.gamesChanged.disconnect(self.refresh)
+        except (TypeError, RuntimeError):
+            pass
 
-    def set_bridge(self, bridge: Optional[Any]) -> None:
-        self._disconnect_bridge_signals()
-        self._bridge = bridge
-        self._connect_bridge_signals()
+    def set_events(self, events: Optional[GameEvents]) -> None:
+        self._disconnect_events()
+        self._events = events
+        self._connect_events()
 
     @property
     def _user_settings(self) -> SettingsManager:

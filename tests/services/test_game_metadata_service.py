@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
@@ -114,10 +113,7 @@ def test_metadata_service_sgdb_api_key_and_cover_writeback(
     assert card.cover_source_url == "https://cdn.example/42.png"
 
 
-def test_sgdb_autocomplete_worker_moved_and_downloads_thumb(tmp_path, monkeypatch):
-    from ui.sgdb_autocomplete import SgdbAutocompleteWorker as ReexportedWorker
-
-    assert ReexportedWorker is steamgrid_workers.SgdbAutocompleteWorker
+def test_sgdb_autocomplete_worker_downloads_thumb(tmp_path, monkeypatch):
 
     temp_covers = tmp_path / "temp_covers"
     monkeypatch.setattr(config, "TEMP_COVERS", temp_covers)

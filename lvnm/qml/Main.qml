@@ -246,7 +246,6 @@ ApplicationWindow {
     onClosing: function(close) {
         GameEditor.flush()
         if (WindowController.forceClose) {
-            LegacyBridge.close_all()
             root._closeSettingsWindow()
             root._closeLogWindows()
             root._closeSavedataWindow()
@@ -266,7 +265,6 @@ ApplicationWindow {
             return
         }
 
-        LegacyBridge.close_all()
         root._closeSettingsWindow()
         root._closeLogWindows()
         root._closeSavedataWindow()

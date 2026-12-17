@@ -16,7 +16,6 @@ def _wait_until(predicate, timeout_ms: int = 1500) -> bool:
 
 
 def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create, shell_fakes):
-    bridge = shell_fakes["bridge"]
     nav = shell_fakes["nav"]
     settings_nav = shell_fakes["settings_nav"]
 
@@ -44,7 +43,6 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         nav.activate("statistics")
         assert _wait_until(lambda: title_text.property("text") == "Statistics")
         assert _wait_until(lambda: search_field.property("visible") is False)
-        assert bridge.opened == []
 
         # 单独加载 SettingsWindow 冒烟
         settings_win = qml_create(QML_DIR / "SettingsWindow.qml")
@@ -53,7 +51,6 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         assert QTest.qWaitForWindowActive(settings_win)
         settings_nav.activate("settings.about")
         assert _wait_until(lambda: settings_win.findChild(QObject, "aboutSettingsPage") is not None)
-        assert bridge.opened == []
 
         assert warnings == []
     finally:
@@ -61,7 +58,6 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
 
 
 def test_main_closing_intercepted_when_critical_threads_running(qapp, qml_create, shell_fakes):
-    bridge = shell_fakes["bridge"]
     win_ctrl = shell_fakes["win_ctrl"]
     win_ctrl.reset(has_critical=True)
 
@@ -80,7 +76,6 @@ def test_main_closing_intercepted_when_critical_threads_running(qapp, qml_create
     assert _wait_until(lambda: confirm_dlg.property("opened") is True)
     assert main_win.property("visible") is True
     assert len(win_ctrl.saved_geometries) == 1
-    assert bridge.closed_all is False
 
     # 点击 Cancel 后关闭确认框，窗口保持打开
     cancel_btn = main_win.findChild(QObject, "cancelQuitButton")
@@ -103,11 +98,9 @@ def test_main_closing_intercepted_when_critical_threads_running(qapp, qml_create
     win_ctrl.finish_critical()
     assert _wait_until(lambda: main_win.property("visible") is False)
     assert win_ctrl.forceClose is True
-    assert bridge.closed_all is True
 
 
 def test_main_closing_force_quit_bypasses_wait(qapp, qml_create, shell_fakes):
-    bridge = shell_fakes["bridge"]
     win_ctrl = shell_fakes["win_ctrl"]
     win_ctrl.reset(has_critical=True)
 
@@ -127,4 +120,3 @@ def test_main_closing_force_quit_bypasses_wait(qapp, qml_create, shell_fakes):
     QMetaObject.invokeMethod(force_btn, "click")
     assert _wait_until(lambda: main_win.property("visible") is False)
     assert win_ctrl.forceClose is True
-    assert bridge.closed_all is True

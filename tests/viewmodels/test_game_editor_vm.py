@@ -14,6 +14,7 @@ from core.settings_manager import SettingsManager
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_events import GameEvents
 
 
 def _wait_until(predicate, timeout_ms: int = 1500) -> bool:
@@ -42,30 +43,6 @@ class _FakeMetadataService(QObject):
         return self.sgdb_ok
 
 
-class _FakeBridge:
-    def __init__(self, *, created_prefix="", env_result=None):
-        self.created_prefix = created_prefix
-        self.env_result = env_result
-        self.advanced_opened = []
-        self.images_opened = []
-        self.manual_tracking_opened = []
-
-    def open_create_prefix(self) -> str:
-        return self.created_prefix
-
-    def open_env_var_manager(self, _current_vars):
-        return self.env_result
-
-    def open_advanced_settings(self, name: str) -> None:
-        self.advanced_opened.append(name)
-
-    def open_image_management(self, name: str) -> None:
-        self.images_opened.append(name)
-
-    def open_manual_tracking(self, name: str) -> None:
-        self.manual_tracking_opened.append(name)
-
-
 def _setup_prefixes():
     config.PREFIXES_DATA.write_text(
         json.dumps(
@@ -88,12 +65,12 @@ def _setup_prefixes():
     )
 
 
-def _make_vm(monkeypatch, *, bridge=None, meta=None, platform=None):
+def _make_vm(monkeypatch, *, events=None, meta=None, platform=None):
     monkeypatch.setattr(GameProcessManager, "_instance", None)
     monkeypatch.setattr(GameSessionService, "_instance", None)
     meta_svc = meta or _FakeMetadataService()
     vm = GameEditorViewModel(
-        bridge=bridge,
+        events=events,
         platform=platform or PlatformProfile("test", frozenset(Feature)),
         metadata_service=meta_svc,
         session_service=GameSessionService.get_instance(),
@@ -107,7 +84,7 @@ def test_autosave_debounce_active_gating_and_flush_points(qapp, tmp_path, monkey
     _setup_prefixes()
     GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
     GameManager.add_game("/games/sp.exe", "Summer Pockets", "proton-ge", "v20424")
-    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+    vm, _ = _make_vm(monkeypatch)
 
     vm.load("CLANNAD")
     assert vm.mode == "edit"
@@ -378,20 +355,16 @@ def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):
     assert _raw_record("RenamedGame") == expected_clear
 
 
-class _SignalBridge(QObject):
-    legacyGamesChanged = Signal()
-
-
-def test_external_legacy_edit_not_overwritten_by_autosave(qapp, tmp_path, monkeypatch):
+def test_external_events_edit_not_overwritten_by_autosave(qapp, tmp_path, monkeypatch):
     _setup_prefixes()
     GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
-    bridge = _SignalBridge()
-    vm, _ = _make_vm(monkeypatch, bridge=bridge)
+    events = GameEvents()
+    vm, _ = _make_vm(monkeypatch, events=events)
     vm.load("CLANNAD")
 
-    # 检查器打开期间，旧窗口改了表单外字段
+    # 检查器打开期间，外部操作改了表单外字段
     GameManager.update_game("CLANNAD", {"cover_path": "/covers/new.jpg", "arguments": "-x"})
-    bridge.legacyGamesChanged.emit()
+    events.gamesChanged.emit()
 
     vm.set_path("/games/clannad_hd.exe")
     vm.textEdited()
@@ -406,7 +379,7 @@ def test_external_legacy_edit_not_overwritten_by_autosave(qapp, tmp_path, monkey
 def test_open_savedata_management_flushes_and_emits_request(qapp, monkeypatch):
     _setup_prefixes()
     GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
-    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+    vm, _ = _make_vm(monkeypatch)
 
     requested = []
     vm.savedataManagementRequested.connect(lambda: requested.append(True))
@@ -423,7 +396,7 @@ def test_open_savedata_management_flushes_and_emits_request(qapp, monkeypatch):
 def test_reload_card_snapshot_syncs_gdrive_flag_after_external_change(qapp, monkeypatch):
     _setup_prefixes()
     GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
-    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+    vm, _ = _make_vm(monkeypatch)
     vm.load("CLANNAD")
     assert vm.gdrive is False
 

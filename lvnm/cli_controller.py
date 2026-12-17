@@ -1,12 +1,13 @@
 import os
 import logging
 import sys
-import time
 import signal
 from core import config
 from datetime import datetime
 from pathlib import Path
-from PySide6.QtCore import QObject, QCoreApplication, QTimer, QEventLoop
+from PySide6.QtCore import QObject, QCoreApplication, QTimer, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQuick import QQuickWindow
 from core.launchers.launcher_factory import create_launcher
 from core.game_manager import GameManager
 from core.prefix_manager import PrefixManager
@@ -14,9 +15,7 @@ from core.settings_manager import SettingsManager
 from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from core.timetracker.log_manager import LogManager
-from services.pregame_sync_pipeline import PreLaunchSyncPipeline, SavedataSyncStep, TrackingSyncStep
-from ui.sync_pipeline_ui import bind_sync_pipeline_ui
-from ui.savedata_conflict_prompt import prompt_savedata_conflict
+from services.pregame_sync_pipeline import SavedataSyncStep, TrackingSyncStep
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +27,9 @@ class CliController(QObject):
         self.savedata_settings = self.user_settings.get(config.USER_CONF_SAVEDATA, {})
         self.tracking = None
         self._is_exiting = False
+        self._sync_engine = None
+        self._sync_vm = None
+        self._sync_window = None
     
     def handle_args(self, args):
         if args.list_prefixes:
@@ -308,18 +310,19 @@ class CliController(QObject):
             return True
 
         self._sync_savedata_to_cloud(game, game_card.to_dict())
-        steps = [SavedataSyncStep(
-            game, game_card.to_dict(), f"Syncing save data with Google Drive...",
-            conflict_prompt=lambda conflicts, respond: respond(
-                prompt_savedata_conflict(None, game, conflicts)
-            ),
-        )]
+        steps = [
+            SavedataSyncStep(
+                game,
+                game_card.to_dict(),
+                "Syncing save data with Google Drive...",
+            )
+        ]
 
         if tracking_enabled and self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_GDRIVE_SYNC, False):
             self.tracking_file = log_name or LogManager().get_log_name_from_path(game_card)
-            steps.append(TrackingSyncStep(game_card, f"Syncing time tracking data..."))
+            steps.append(TrackingSyncStep(game_card, "Syncing time tracking data..."))
 
-        return self._run_sync_pipeline_blocking(steps)
+        return self._run_sync_pipeline_blocking(steps, game)
 
     def _sync_after_exit(self, game: str, game_card):
         """Post-game sync."""
@@ -331,25 +334,33 @@ class CliController(QObject):
         if self.tracking and self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_GDRIVE_SYNC, False):
             self._sync_tracking_to_cloud(game, game_card)
 
-    def _run_sync_pipeline_blocking(self, steps) -> bool:
-        """
-        Runs a PreLaunchSyncPipeline and blocks via a nested Qt event loop
-        until it finishes, so the game doesn't launch until sync (and any
-        conflict prompt) has fully resolved
-        """
+    def _ensure_sync_ui(self):
+        if self._sync_vm is not None:
+            return self._sync_vm
+
+        app = QCoreApplication.instance() or QGuiApplication(sys.argv)
+        from app import QML_DIR, create_qml_engine
+        from viewmodels.cli_sync_vm import CliSyncModel
+
+        vm = CliSyncModel()
+        engine, _ = create_qml_engine(
+            app,
+            settings=self.user_settings,
+            singletons={"CliSync": vm},
+        )
+        engine.setParent(app)
+        engine.load(QUrl.fromLocalFile(str(QML_DIR / "CliSyncWindow.qml")))
+        roots = engine.rootObjects()
+        if not roots or not isinstance(roots[0], QQuickWindow):
+            raise RuntimeError("加载 CliSyncWindow.qml 失败")
+        self._sync_engine = engine
+        self._sync_vm = vm
+        self._sync_window = roots[0]
+        return vm
+
+    def _run_sync_pipeline_blocking(self, steps, game_name: str = "") -> bool:
+        """运行启动前同步管线并用嵌套事件循环阻塞到同步与冲突决策全部完成。"""
         if not steps:
             return True
-        loop = QEventLoop()
-        outcome = {"proceed": True}
-
-        def on_finished(proceed):
-            outcome["proceed"] = proceed
-            loop.quit()
-
-        pipeline = PreLaunchSyncPipeline(steps)
-        progress = bind_sync_pipeline_ui(None, pipeline, allow_proceed_on_error=True)
-        pipeline.finished.connect(on_finished)
-        pipeline.start()
-        loop.exec()
-        progress.close()
-        return outcome["proceed"]
+        vm = self._ensure_sync_ui()
+        return vm.run(steps, game_name)

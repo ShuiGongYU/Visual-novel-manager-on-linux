@@ -34,9 +34,11 @@ from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
@@ -49,18 +51,6 @@ from viewmodels.savedata_management_vm import SavedataManagementModel
 from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
-
-
-class _MockBridge(QObject):
-    legacyGamesChanged = Signal()
-
-    @Slot(str)
-    def open(self, page_id: str) -> None:
-        pass
-
-    @Slot()
-    def close_all(self) -> None:
-        pass
 
 
 class _MockWindowController(QObject):
@@ -352,16 +342,17 @@ def _seed_fake_library_data() -> None:
     pm.active_runners["Summer Pockets"] = _DummyRunner()
 
 
-def _create_singletons(bridge: _MockBridge):
+def _create_singletons():
+    events = GameEvents()
     specs = _fake_specs()
     console = ConsoleSession()
     env_var_mgr = EnvVarManagerModel()
     prefix_editor = PrefixEditorModel(
         console=console,
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(env_var_manager=env_var_mgr)
@@ -369,7 +360,7 @@ def _create_singletons(bridge: _MockBridge):
     system_info = SystemInfoModel(worker_factory=_SystemInfoWorker)
     about = AboutModel(worker_factory=_UpdateWorker)
     savedata_management = SavedataManagementModel(
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
         settings_file=Path(_TEMP_HOME) / "savedata_window.ini",
     )
     log_manager = LogManager()
@@ -380,9 +371,9 @@ def _create_singletons(bridge: _MockBridge):
     )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
-    library_vm = LibraryViewModel(bridge=bridge)
+    library_vm = LibraryViewModel(events=events)
     game_editor = GameEditorViewModel(
-        bridge=bridge,
+        events=events,
         console=console,
         env_var_manager=env_var_mgr,
         prefix_editor=prefix_editor,
@@ -395,14 +386,14 @@ def _create_singletons(bridge: _MockBridge):
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     game_import.importFinished.connect(library_vm.refresh)
     tracking_entries_vm.changed.connect(stats_vm.refresh)
-    nav_main = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
+    nav_main = NavigationModel(specs, section_filter={"library", "manage"})
     nav_main.currentPageIdChanged.connect(
         lambda: stats_vm.refresh() if nav_main.currentPageId == "statistics" else None
     )
     win_ctrl = _MockWindowController()
     singletons = {
         "NavigationModel": nav_main,
-        "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
+        "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}),
         "Console": console,
         "EnvVarManager": env_var_mgr,
         "Prefixes": prefixes_vm,
@@ -420,7 +411,6 @@ def _create_singletons(bridge: _MockBridge):
         "LibraryViewModel": library_vm,
         "GameEditor": game_editor,
         "WindowController": win_ctrl,
-        "LegacyBridge": bridge,
     }
     return singletons
 
@@ -428,7 +418,7 @@ def _create_singletons(bridge: _MockBridge):
 def _capture_settings_only(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
-    singletons = _create_singletons(_MockBridge())
+    singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
     theme_ctrl.set_mode("dark")
     theme_ctrl.set_accent(accent)
@@ -449,7 +439,7 @@ def _capture_settings_only(out_dir: Path, accent: str) -> int:
 def _capture_logs_only(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
-    singletons = _create_singletons(_MockBridge())
+    singletons = _create_singletons()
     pm = GameProcessManager.get_instance()
     pm.monitor_timer.stop()
     pm.runners_logs["Summer Pockets"] = (
@@ -494,7 +484,7 @@ def _capture_p46_settings(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
-    singletons = _create_singletons(_MockBridge())
+    singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
@@ -569,7 +559,7 @@ def _capture_p46_savedata(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
-    singletons = _create_singletons(_MockBridge())
+    singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
@@ -635,6 +625,73 @@ def _capture_p46_savedata(out_dir: Path, accent: str) -> int:
         QMetaObject.invokeMethod(dialog, "close")
     _wait_ms(200)
 
+    win.close()
+    if warnings:
+        print("QML_WARNINGS:", "\n".join(warnings), file=sys.stderr)
+        return 2
+    return 0
+
+
+def _capture_p47_cli_sync(out_dir: Path, accent: str) -> int:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    app = QGuiApplication(sys.argv[:1])
+    vm = CliSyncModel()
+    engine, theme_ctrl = create_qml_engine(
+        app,
+        persist_theme=False,
+        singletons={"CliSync": vm},
+    )
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+
+    warnings: list[str] = []
+    engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
+
+    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "CliSyncWindow.qml")))
+    win = comp.create()
+    if not isinstance(win, QQuickWindow):
+        return 1
+
+    vm._set_status_text("Syncing save data with Google Drive...")
+    vm._set_active(True)
+    QTest.qWaitForWindowExposed(win)
+    win.requestActivate()
+    QTest.qWaitForWindowActive(win)
+    _wait_ms(220)
+
+    def shot(slug: str) -> None:
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            win.grabWindow().save(str(out_dir / f"{mode}-cli-sync-{slug}.png"))
+
+    shot("progress")
+
+    # 失败继续询问弹窗
+    vm.failurePrompt.emit("shot-fail", "Network connection timed out while contacting Google Drive.")
+    shot("failure")
+    fail_dlg = win.findChild(QObject, "cliSyncFailureDialog")
+    if fail_dlg is not None:
+        QMetaObject.invokeMethod(fail_dlg, "close")
+    _wait_ms(160)
+
+    # 存档冲突决策弹窗
+    now = time.time()
+    vm.conflictPrompt.emit(
+        "shot-conflict",
+        "Summer Pockets",
+        [
+            {"rel_path": "save01.dat", "local_mtime": now - 300, "remote_mtime": now - 86400 * 2},
+            {"rel_path": "system/config.ini", "local_mtime": now - 7200, "remote_mtime": now - 86400 * 5},
+        ],
+    )
+    shot("conflict")
+    conflict_dlg = win.findChild(QObject, "savedataConflictDialog")
+    if conflict_dlg is not None:
+        QMetaObject.invokeMethod(conflict_dlg, "close")
+    _wait_ms(160)
+
+    vm._set_active(False)
     win.close()
     if warnings:
         print("QML_WARNINGS:", "\n".join(warnings), file=sys.stderr)
@@ -978,7 +1035,7 @@ def _capture(
     win_ctrl.set_force_close(True)
 
     # 离屏 OpenGL RHI 下同进程第二个 QQuickWindow 纹理会失效，用子进程分别截取设置与日志窗口
-    for sub in ("settings", "logs", "p46-settings", "p46-savedata"):
+    for sub in ("settings", "logs", "p46-settings", "p46-savedata", "p47-cli-sync"):
         subprocess.run(
             [
                 sys.executable,
@@ -1017,7 +1074,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata"),
+        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -1039,11 +1096,15 @@ def main(argv: list[str] | None = None) -> int:
         if args.screenshot is None:
             return 1
         return _capture_p46_savedata(args.screenshot, args.accent)
+    if args.only == "p47-cli-sync":
+        if args.screenshot is None:
+            return 1
+        return _capture_p47_cli_sync(args.screenshot, args.accent)
 
     app = QGuiApplication(sys.argv[:1])
     _seed_fake_library_data()
 
-    singletons = _create_singletons(_MockBridge())
+    singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(
         app,
         persist_theme=False,

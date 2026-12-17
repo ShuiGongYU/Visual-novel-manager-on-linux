@@ -1,7 +1,6 @@
 import json
 import time
 
-from PySide6.QtCore import QObject, Signal
 from PySide6.QtTest import QTest
 
 from core import config
@@ -12,9 +11,9 @@ from core.settings_manager import SettingsManager
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
 from services.prefix_service import PrefixService
-from ui.prefix_tab import CreatePrefixDialog, EditPrefixDialog
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_events import GameEvents
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 
@@ -84,20 +83,16 @@ def _setup_runners_and_prefixes(tmp_path):
     return wine_a, wine_w, proton_a
 
 
-class _LegacySignalHost(QObject):
-    legacyGamesChanged = Signal()
-
-
 def test_prefixes_vm_sort_search_used_by_and_delete_callbacks(qapp, tmp_path):
     _setup_runners_and_prefixes(tmp_path)
     events = []
-    legacy_host = _LegacySignalHost()
+    game_events = GameEvents()
 
     vm = PrefixesViewModel(
         before_mutation=lambda: events.append("before"),
         games_changed=lambda: events.append("games_changed"),
     )
-    legacy_host.legacyGamesChanged.connect(vm.refresh)
+    game_events.gamesChanged.connect(vm.refresh)
 
     # 默认按更新时间倒序：zeta (12-10) 在前
     assert vm.count == 2
@@ -126,9 +121,9 @@ def test_prefixes_vm_sort_search_used_by_and_delete_callbacks(qapp, tmp_path):
     assert vm.count == 1
     assert PrefixManager.get_prefix_info("zeta") is None
 
-    # 监听 legacyGamesChanged 后重算 usedBy
+    # 监听 gamesChanged 后重算 usedBy
     GameManager.add_game("/g/3.exe", "Kanon", "alpha", "v1")
-    legacy_host.legacyGamesChanged.emit()
+    game_events.gamesChanged.emit()
     assert vm.data(vm.index(0, 0), PrefixesViewModel.UsedByRole) == ["Clannad", "Air", "Kanon"]
 
 
@@ -177,17 +172,16 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
     editor.toggleTrick("quartz")
     editor.set_extra_tricks("vcrun2019")
 
-    legacy_create = CreatePrefixDialog()
-    legacy_create.name_edit.setText("new-vn")
-    legacy_create.runner_combo.setCurrentText("wine-10.0-amd64")
-    legacy_create.dpi_checkbox.setChecked(True)
-    legacy_create.wayland_checkbox.setChecked(True)
-    legacy_create.useless_checkbox.setChecked(True)
-    legacy_create.codec_boxes["lavfilters"].setChecked(True)
-    legacy_create.trick_boxes["quartz"].setChecked(True)
-    legacy_create.extra_tricks_edit.setText("vcrun2019")
-    assert editor.get_data() == legacy_create.get_data()
-    legacy_create.close()
+    assert editor.get_data() == {
+        "name": "new-vn",
+        "runner_path": str(wine_a),
+        "codecs": "lavfilters",
+        "winetricks": "quartz vcrun2019",
+        "dpi": True,
+        "wayland": True,
+        "32bit": True,
+        "fonts": "/tmp/my-fonts",
+    }
 
     # 提交创建 -> 异步队列完成后发出 prefixCreated
     created_names = []
@@ -218,14 +212,15 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
     editor.set_dpi(False)
     editor.set_name("alpha-v2")
 
-    legacy_edit = EditPrefixDialog(PrefixManager("alpha"))
-    legacy_edit.name_edit.setText("alpha-v2")
-    legacy_edit.codec_boxes["wmp11"].setChecked(True)
-    legacy_edit.trick_boxes["xact"].setChecked(True)
-    legacy_edit.extra_tricks_edit.setText("d3dcompiler_47")
-    legacy_edit.dpi_checkbox.setChecked(False)
-    assert editor.get_data() == legacy_edit.get_data()
-    legacy_edit.close()
+    assert editor.get_data() == {
+        "name": "alpha-v2",
+        "path": str(config.PREFIXES_DIR / "alpha-v2"),
+        "codecs": "wmp11",
+        "winetricks": "xact d3dcompiler_47",
+        "dpi": False,
+        "wayland": False,
+        "fonts": "/tmp/my-fonts",
+    }
 
     # 无任务改名编辑：不打开控制台，直接 before_mutation -> finalize -> games_changed
     editor.openEdit("zeta")

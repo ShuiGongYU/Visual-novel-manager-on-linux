@@ -30,6 +30,7 @@ from services.savedata_management_service import SavedataManagementService
 from viewmodels.advanced_settings_vm import AdvancedSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from viewmodels.game_events import GameEvents
 from viewmodels.image_manager_vm import ImageManagerModel
 from viewmodels.name_suggestions import NameSuggestionProvider
 from viewmodels.prefix_editor_vm import PrefixEditorModel
@@ -76,7 +77,7 @@ class GameEditorViewModel(QObject):
     def __init__(
         self,
         *,
-        bridge: Optional[Any] = None,
+        events: Optional[GameEvents] = None,
         platform: PlatformProfile = CURRENT_PLATFORM,
         metadata_service: Optional[GameMetadataService] = None,
         session_service: Optional[GameSessionService] = None,
@@ -87,7 +88,7 @@ class GameEditorViewModel(QObject):
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
-        self._bridge: Optional[Any] = None
+        self._events: Optional[GameEvents] = None
         self._platform = platform
         self._metadata_service = metadata_service or GameMetadataService.get_instance()
         self._session = session_service or GameSessionService.get_instance()
@@ -170,20 +171,20 @@ class GameEditorViewModel(QObject):
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
         self._process_mgr.game_started.connect(self._on_game_started)
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
-        self.set_bridge(bridge)
+        self.set_events(events)
 
-    def set_bridge(self, bridge: Optional[Any]) -> None:
-        if self._bridge is not None and hasattr(self._bridge, "legacyGamesChanged"):
+    def set_events(self, events: Optional[GameEvents]) -> None:
+        if self._events is not None:
             try:
-                self._bridge.legacyGamesChanged.disconnect(self._reload_card_snapshot)
+                self._events.gamesChanged.disconnect(self._reload_card_snapshot)
             except (RuntimeError, TypeError):
                 pass
-        self._bridge = bridge
-        if bridge is not None and hasattr(bridge, "legacyGamesChanged"):
-            bridge.legacyGamesChanged.connect(self._reload_card_snapshot)
+        self._events = events
+        if events is not None:
+            events.gamesChanged.connect(self._reload_card_snapshot)
 
     def _reload_card_snapshot(self) -> None:
-        # 旧窗口可能改了表单外字段，同步最新磁盘快照与高级设置子模型
+        # 外部窗口可能改了表单外字段，同步最新磁盘快照与高级设置子模型
         if self._mode != "edit" or not self._original_name:
             return
         latest = GameManager.get_game(self._original_name)

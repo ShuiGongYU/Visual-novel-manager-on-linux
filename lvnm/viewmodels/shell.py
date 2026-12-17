@@ -2,7 +2,6 @@ from typing import Optional
 
 from PySide6.QtCore import QCoreApplication, QUrl
 from PySide6.QtQuick import QQuickWindow
-from PySide6.QtWidgets import QWidget
 
 from app import QML_DIR, create_qml_engine
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
@@ -13,10 +12,10 @@ from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_vm import ImportViewModel
-from viewmodels.legacy_bridge import LegacyBridge
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
@@ -31,12 +30,6 @@ from viewmodels.window_controller import WindowController
 
 def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageSpec]:
     """构建主侧栏与设置窗口的页面注册表。"""
-
-    def _create_game_tab() -> QWidget:
-        from ui.game_tab import GameTab
-
-        return GameTab(platform=platform)
-
     return [
         PageSpec(
             page_id="library",
@@ -44,7 +37,6 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
             icon="gamepad-2",
             section="library",
             qml="pages/LibraryPage.qml",
-            legacy_factory=_create_game_tab,
         ),
         PageSpec(
             page_id="prefixes",
@@ -120,24 +112,23 @@ def create_main_window(
     settings: Optional[SettingsManager] = None,
     platform: PlatformProfile = CURRENT_PLATFORM,
 ) -> QQuickWindow:
-    """组装导航模型、旧页面桥接与窗口控制器并加载 QML 主窗口。"""
-    bridge = LegacyBridge()
+    """组装导航模型与窗口控制器并加载 QML 主窗口。"""
+    events = GameEvents()
     specs = build_page_specs(platform)
-    bridge.set_specs(specs)
 
-    main_nav = NavigationModel(specs, platform, {"library", "manage"}, bridge=bridge)
-    settings_nav = NavigationModel(specs, platform, {"settings"}, bridge=bridge)
+    main_nav = NavigationModel(specs, platform, {"library", "manage"})
+    settings_nav = NavigationModel(specs, platform, {"settings"})
     console = ConsoleSession()
     env_var_manager = EnvVarManagerModel()
     # game_editor 稍后创建，闭包在调用时再取
     prefix_editor = PrefixEditorModel(
         console=console,
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(platform=platform, env_var_manager=env_var_manager)
@@ -147,7 +138,7 @@ def create_main_window(
     savedata_management = SavedataManagementModel(
         platform=platform,
         before_mutation=lambda: game_editor.flush(),
-        games_changed=bridge.legacyGamesChanged.emit,
+        games_changed=events.gamesChanged.emit,
     )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
@@ -157,9 +148,9 @@ def create_main_window(
     )
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
-    library_vm = LibraryViewModel(bridge=bridge, platform=platform)
+    library_vm = LibraryViewModel(events=events, platform=platform)
     game_editor = GameEditorViewModel(
-        bridge=bridge,
+        events=events,
         platform=platform,
         console=console,
         env_var_manager=env_var_manager,
@@ -180,7 +171,7 @@ def create_main_window(
     game_import.importFinished.connect(library_vm.refresh)
     game_import.importFinished.connect(prefixes_vm.refresh)
     game_import.importFinished.connect(runners_vm.refresh)
-    bridge.legacyGamesChanged.connect(prefixes_vm.refresh)
+    events.gamesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(runners_vm.refresh)
     prefix_editor.prefixRenamed.connect(prefixes_vm.select)
@@ -213,7 +204,6 @@ def create_main_window(
         "LibraryViewModel": library_vm,
         "GameEditor": game_editor,
         "WindowController": window_ctrl,
-        "LegacyBridge": bridge,
     }
     engine, _ = create_qml_engine(app, settings=settings, singletons=singletons)
     # 引擎与应用同生命周期，其子对象单例在引擎析构时按顺序清理

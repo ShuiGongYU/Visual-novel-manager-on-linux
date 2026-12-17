@@ -212,7 +212,7 @@ class RegeditManager:
 
     @classmethod
     def queue_registry_copy(cls, registry_path: str, source_prefix: str, target_prefix: str, executor, game=None):
-        """Adds a non-blocking export/copy/import sequence to a ConsoleDialog."""
+        """Adds a non-blocking export/copy/import sequence to a ConsoleSession."""
         operation = cls._prepare_copy(registry_path, source_prefix, target_prefix, game)
         source = operation["source"]
         target = operation["target"]
