@@ -37,6 +37,9 @@ from viewmodels.game_logs_vm import GameLogs
 from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
+from viewmodels.prefix_editor_vm import PrefixEditorModel
+from viewmodels.prefixes_vm import PrefixesViewModel
+from viewmodels.runners_vm import RunnersViewModel
 
 
 class _MockBridge(QObject):
@@ -102,8 +105,8 @@ def _wait_ms(ms: int) -> None:
 def _fake_specs() -> list[PageSpec]:
     return [
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
-        PageSpec("prefixes", "Prefixes", "layers", "manage"),
-        PageSpec("runners", "Runners", "cpu", "manage"),
+        PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
+        PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage"),
         PageSpec("settings.general", "General", "settings", "settings"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings"),
@@ -126,15 +129,62 @@ def _make_cover_png(target: Path, top_hex: str, bottom_hex: str) -> None:
 
 
 def _seed_fake_library_data() -> None:
+    wine_10 = Path(_TEMP_HOME) / "runners" / "wine" / "wine-10.0-amd64"
+    (wine_10 / "bin").mkdir(parents=True, exist_ok=True)
+    (wine_10 / "bin" / "wine").touch()
+    wine_9 = Path(_TEMP_HOME) / "runners" / "wine" / "wine-9.21-wow64"
+    (wine_9 / "bin").mkdir(parents=True, exist_ok=True)
+    (wine_9 / "bin" / "wine").touch()
+
+    proton_20 = Path(_TEMP_HOME) / "runners" / "proton" / "GE-Proton9-20"
+    proton_20.mkdir(parents=True, exist_ok=True)
+    (proton_20 / "proton").touch()
+    proton_16 = Path(_TEMP_HOME) / "runners" / "proton" / "GE-Proton9-16"
+    proton_16.mkdir(parents=True, exist_ok=True)
+    (proton_16 / "proton").touch()
+
+    p1 = Path(_TEMP_HOME) / "prefixes" / "proton-ge"
+    p2 = Path(_TEMP_HOME) / "prefixes" / "wine-vn"
+    p1.mkdir(parents=True, exist_ok=True)
+    p2.mkdir(parents=True, exist_ok=True)
+
     config.PREFIXES_DATA.write_text(
         json.dumps(
             {
-                "proton-ge": {"name": "proton-ge", "type": "proton", "path": "/tmp/p1", "runner": "/tmp/r1"},
-                "wine-vn": {"name": "wine-vn", "type": "wine", "path": "/tmp/p2", "runner": "/tmp/r2"},
+                "proton-ge": {
+                    "name": "proton-ge",
+                    "type": "proton",
+                    "path": str(p1),
+                    "runner": str(proton_20),
+                    "codecs": "lavfilters",
+                    "winetricks": "quartz",
+                    "fonts": True,
+                    "dpi": True,
+                    "wayland": False,
+                    "threetwop": False,
+                    "update_date": "2026-12-16 18:30:00",
+                },
+                "wine-vn": {
+                    "name": "wine-vn",
+                    "type": "wine",
+                    "path": str(p2),
+                    "runner": str(wine_10),
+                    "codecs": "",
+                    "winetricks": "vcrun2019",
+                    "fonts": False,
+                    "dpi": False,
+                    "wayland": False,
+                    "threetwop": True,
+                    "update_date": "2026-12-10 14:15:00",
+                },
             }
         ),
         encoding="utf-8",
     )
+    SettingsManager().set(config.USER_CONF_WINE_RUNNERS_PATH, str(wine_10.parent))
+    SettingsManager().set(config.USER_CONF_PROTON_RUNNERS_PATH, str(proton_20.parent))
+    SettingsManager().set(config.USER_CONF_PREFIXES_PATH, str(p1.parent))
+    SettingsManager().set(config.USER_CONF_FONT_FOLDER, "/usr/share/fonts")
     SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Playing", "Completed"])
     SettingsManager().set(config.USER_CONF_SAVEDATA, {config.USER_CONF_SAVEDATA_ENABLED: True})
 
@@ -180,6 +230,14 @@ def _create_singletons(bridge: _MockBridge):
     specs = _fake_specs()
     console = ConsoleSession()
     env_var_mgr = EnvVarManagerModel()
+    prefix_editor = PrefixEditorModel(
+        console=console,
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    prefixes_vm = PrefixesViewModel(
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    runners_vm = RunnersViewModel(console=console)
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge)
@@ -187,7 +245,10 @@ def _create_singletons(bridge: _MockBridge):
         bridge=bridge,
         console=console,
         env_var_manager=env_var_mgr,
+        prefix_editor=prefix_editor,
     )
+    prefix_editor._before_mutation = game_editor.flush
+    prefixes_vm._before_mutation = game_editor.flush
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
@@ -198,6 +259,9 @@ def _create_singletons(bridge: _MockBridge):
         "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
         "Console": console,
         "EnvVarManager": env_var_mgr,
+        "Prefixes": prefixes_vm,
+        "PrefixEditor": prefix_editor,
+        "Runners": runners_vm,
         "GameImport": game_import,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,
@@ -261,6 +325,103 @@ def _capture_logs_only(out_dir: Path, accent: str) -> int:
         log_win.grabWindow().save(str(out_dir / f"{mode}-log-window.png"))
     log_win.close()
     return 0
+
+
+def _capture_p44(
+    main_win: QQuickWindow,
+    theme_ctrl,
+    singletons: dict,
+    out_dir: Path,
+) -> None:
+    nav: NavigationModel = singletons["NavigationModel"]
+    prefixes: PrefixesViewModel = singletons["Prefixes"]
+    prefix_editor: PrefixEditorModel = singletons["PrefixEditor"]
+    runners: RunnersViewModel = singletons["Runners"]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_reduce_motion(True)
+
+    # Prefix 页（含右侧检查器）深/浅色
+    nav.activate("prefixes")
+    _wait_ms(260)
+    prefixes.select("proton-ge")
+    inspector = main_win.findChild(QObject, "prefixInspectorDrawer")
+    if inspector is not None:
+        QMetaObject.invokeMethod(inspector, "open")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-prefixes-inspector.png"))
+
+    # PrefixEditorSheet 创建模式（深/浅色）
+    prefix_editor.openCreate()
+    prefix_editor.set_name("mahoyo-prefix")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-prefix-editor-create.png"))
+    prefix_editor.cancel()
+    _wait_ms(160)
+
+    # PrefixEditorSheet 编辑模式（深/浅色）
+    prefix_editor.openEdit("wine-vn")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(260)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-prefix-editor-edit.png"))
+    prefix_editor.cancel()
+    _wait_ms(160)
+    if inspector is not None:
+        QMetaObject.invokeMethod(inspector, "close")
+        _wait_ms(160)
+
+    # Runner 页 Wine 与 Proton（深/浅色）
+    nav.activate("runners")
+    _wait_ms(260)
+    for rtype in ("wine", "proton"):
+        runners.set_runner_type(rtype)
+        runners.select("wine-10.0-amd64" if rtype == "wine" else "GE-Proton9-20")
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-runners-{rtype}.png"))
+
+    # RunnerDownloadSheet 加载中与版本列表（离线拦截网络线程，直接模拟状态）
+    runners.set_runner_type("wine")
+    dl = runners.download
+    dl._runner_type = "wine"
+    dl.runnerTypeChanged.emit()
+    dl._page = 1
+    dl.pageChanged.emit()
+    dl._loading = True
+    dl.loadingChanged.emit()
+    dl._error = ""
+    dl.errorChanged.emit()
+    dl._items = []
+    dl.itemsChanged.emit()
+    dl._set_visible(True)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-runner-download-loading.png"))
+
+    dl._loading = False
+    dl.loadingChanged.emit()
+    dl._items = [
+        {"label": "10.0 (amd64)", "tag": "10.0", "arch": "amd64", "release": {"tag": "10.0", "has_amd64": True, "has_wow64": True}},
+        {"label": "10.0 (wow64)", "tag": "10.0", "arch": "wow64", "release": {"tag": "10.0", "has_amd64": True, "has_wow64": True}},
+        {"label": "9.21 (amd64)", "tag": "9.21", "arch": "amd64", "release": {"tag": "9.21", "has_amd64": True, "has_wow64": True}},
+    ]
+    dl.itemsChanged.emit()
+    dl._can_next = True
+    dl.paginationChanged.emit()
+    dl.select(0)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-runner-download-list.png"))
+    dl.cancel()
+    _wait_ms(160)
 
 
 def _capture(
@@ -421,6 +582,8 @@ def _capture(
     console.close()
     _wait_ms(120)
 
+    _capture_p44(main_win, theme_ctrl, singletons, out_dir)
+
     # 退出确认对话框与设置/日志独立窗口
     win_ctrl.simulate_critical = True
     main_win.requestActivate()
@@ -469,7 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs"),
+        choices=("all", "settings", "logs", "p44"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -505,7 +668,14 @@ def main(argv: list[str] | None = None) -> int:
     main_win.show()
 
     if args.screenshot is not None:
-        _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
+        if args.only == "p44":
+            QTest.qWaitForWindowExposed(main_win)
+            main_win.requestActivate()
+            QTest.qWaitForWindowActive(main_win)
+            theme_ctrl.set_accent(args.accent)
+            _capture_p44(main_win, theme_ctrl, singletons, args.screenshot)
+        else:
+            _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()
         return 0
 

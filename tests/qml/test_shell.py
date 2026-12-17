@@ -35,9 +35,9 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         assert title_text is not None
         assert title_text.property("text") == "All Games"
 
-        nav.activate("prefixes")
-        assert _wait_until(lambda: title_text.property("text") == "Prefixes")
-        assert bridge.opened == ["prefixes"]
+        nav.activate("statistics")
+        assert _wait_until(lambda: title_text.property("text") == "Statistics")
+        assert bridge.opened == ["statistics"]
 
         # Ctrl+F 聚焦工具栏搜索框
         search_field = main_win.findChild(QObject, "searchField")

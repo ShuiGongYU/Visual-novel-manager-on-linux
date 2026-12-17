@@ -14,10 +14,15 @@ from viewmodels.game_logs_vm import GameLogs
 from viewmodels.import_vm import ImportViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
+from viewmodels.prefix_editor_vm import PrefixEditorModel
+from viewmodels.prefixes_vm import PrefixesViewModel
+from viewmodels.runners_vm import RunnersViewModel
 
 
 class FakeLegacyBridge(QObject):
     """QML 壳层测试用旧页面桥接替身。"""
+
+    legacyGamesChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -97,8 +102,8 @@ def _qml_session(qapp):
     bridge = FakeLegacyBridge()
     specs = [
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
-        PageSpec("prefixes", "Prefixes", "layers", "manage"),
-        PageSpec("runners", "Runners", "cpu", "manage"),
+        PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
+        PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage"),
         PageSpec("settings.general", "General", "settings", "settings"),
         PageSpec("settings.about", "About", "info", "settings"),
@@ -107,6 +112,14 @@ def _qml_session(qapp):
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
     console = ConsoleSession()
     env_var_manager = EnvVarManagerModel()
+    prefix_editor = PrefixEditorModel(
+        console=console,
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    prefixes_vm = PrefixesViewModel(
+        games_changed=bridge.legacyGamesChanged.emit,
+    )
+    runners_vm = RunnersViewModel(console=console)
     game_import = ImportViewModel(console=console)
     game_logs = GameLogs()
     library_vm = LibraryViewModel(bridge=bridge)
@@ -114,16 +127,31 @@ def _qml_session(qapp):
         bridge=bridge,
         console=console,
         env_var_manager=env_var_manager,
+        prefix_editor=prefix_editor,
     )
+    prefix_editor._before_mutation = game_editor.flush
+    prefixes_vm._before_mutation = game_editor.flush
     win_ctrl = FakeWindowController()
 
     game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
     game_editor.deleted.connect(library_vm.onGameDeleted)
+    game_editor.deleted.connect(lambda *_: prefixes_vm.refresh())
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     library_vm.gameDeleted.connect(
         lambda name: game_editor.close() if game_editor.originalName == name else None
     )
     game_import.importFinished.connect(library_vm.refresh)
+    game_import.importFinished.connect(prefixes_vm.refresh)
+    game_import.importFinished.connect(runners_vm.refresh)
+    bridge.legacyGamesChanged.connect(prefixes_vm.refresh)
+    prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
+    prefix_editor.prefixesChanged.connect(runners_vm.refresh)
+    prefix_editor.prefixRenamed.connect(prefixes_vm.select)
+    prefix_editor.prefixCreated.connect(
+        lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
+    )
+    prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
 
     engine, theme_ctrl = create_qml_engine(
         qapp,
@@ -133,6 +161,9 @@ def _qml_session(qapp):
             "SettingsNavigationModel": settings_nav,
             "Console": console,
             "EnvVarManager": env_var_manager,
+            "Prefixes": prefixes_vm,
+            "PrefixEditor": prefix_editor,
+            "Runners": runners_vm,
             "GameImport": game_import,
             "GameLogs": game_logs,
             "LibraryViewModel": library_vm,
@@ -147,6 +178,9 @@ def _qml_session(qapp):
         "settings_nav": settings_nav,
         "console": console,
         "env_var_manager": env_var_manager,
+        "prefixes": prefixes_vm,
+        "prefix_editor": prefix_editor,
+        "runners": runners_vm,
         "game_import": game_import,
         "game_logs": game_logs,
         "library_vm": library_vm,
@@ -194,6 +228,17 @@ def shell_fakes(_qml_session):
     lib.refresh()
     fakes["game_editor"].close()
     fakes["env_var_manager"].close()
+    fakes["prefix_editor"].cancel()
+    fakes["prefixes"].set_search_text("")
+    fakes["prefixes"].set_sort_key("updated")
+    fakes["prefixes"].select("")
+    fakes["prefixes"].refresh()
+    fakes["runners"].download.cancel()
+    fakes["runners"].set_search_text("")
+    fakes["runners"].set_sort_key("newest")
+    fakes["runners"].set_runner_type("wine")
+    fakes["runners"].select("")
+    fakes["runners"].refresh()
     fakes["game_import"].close()
     if not fakes["console"].running:
         fakes["console"].cancelAndHide()

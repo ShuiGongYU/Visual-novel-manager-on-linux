@@ -1,0 +1,294 @@
+import json
+import time
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtTest import QTest
+
+from core import config
+from core.game_manager import GameManager
+from core.platform_profile import Feature, PlatformProfile
+from core.prefix_manager import PrefixManager
+from core.settings_manager import SettingsManager
+from services.game_process_manager import GameProcessManager
+from services.game_session_service import GameSessionService
+from services.prefix_service import PrefixService
+from ui.prefix_tab import CreatePrefixDialog, EditPrefixDialog
+from viewmodels.console_vm import ConsoleSession
+from viewmodels.game_editor_vm import GameEditorViewModel
+from viewmodels.prefix_editor_vm import PrefixEditorModel
+from viewmodels.prefixes_vm import PrefixesViewModel
+
+
+def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        QTest.qWait(15)
+    return predicate()
+
+
+def _setup_runners_and_prefixes(tmp_path):
+    wine_a = config.WINE_RUNNERS_DIR / "wine-10.0-amd64"
+    (wine_a / "bin").mkdir(parents=True)
+    (wine_a / "bin" / "wine").touch()
+
+    wine_w = config.WINE_RUNNERS_DIR / "wine-10.0-wow64"
+    (wine_w / "bin").mkdir(parents=True)
+    (wine_w / "bin" / "wine").touch()
+
+    proton_a = config.PROTON_RUNNERS_DIR / "GE-Proton9-20"
+    proton_a.mkdir(parents=True)
+    (proton_a / "proton").touch()
+
+    p_alpha = config.PREFIXES_DIR / "alpha"
+    p_alpha.mkdir(parents=True)
+    p_zeta = config.PREFIXES_DIR / "zeta"
+    p_zeta.mkdir(parents=True)
+
+    config.PREFIXES_DATA.write_text(
+        json.dumps(
+            {
+                "alpha": {
+                    "name": "alpha",
+                    "path": str(p_alpha),
+                    "runner": str(wine_a),
+                    "type": "wine",
+                    "codecs": "lavfilters",
+                    "winetricks": "quartz custom_verb",
+                    "fonts": True,
+                    "dpi": True,
+                    "wayland": False,
+                    "threetwop": True,
+                    "update_date": "2026-12-01 10:00:00",
+                },
+                "zeta": {
+                    "name": "zeta",
+                    "path": str(p_zeta),
+                    "runner": str(proton_a),
+                    "type": "proton",
+                    "codecs": "",
+                    "winetricks": "",
+                    "fonts": False,
+                    "dpi": False,
+                    "wayland": False,
+                    "threetwop": False,
+                    "update_date": "2026-12-10 12:00:00",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    GameManager.add_game("/g/1.exe", "Clannad", "alpha", "v4")
+    GameManager.add_game("/g/2.exe", "Air", "alpha", "v3")
+    return wine_a, wine_w, proton_a
+
+
+class _LegacySignalHost(QObject):
+    legacyGamesChanged = Signal()
+
+
+def test_prefixes_vm_sort_search_used_by_and_delete_callbacks(qapp, tmp_path):
+    _setup_runners_and_prefixes(tmp_path)
+    events = []
+    legacy_host = _LegacySignalHost()
+
+    vm = PrefixesViewModel(
+        before_mutation=lambda: events.append("before"),
+        games_changed=lambda: events.append("games_changed"),
+    )
+    legacy_host.legacyGamesChanged.connect(vm.refresh)
+
+    # 默认按更新时间倒序：zeta (12-10) 在前
+    assert vm.count == 2
+    assert vm.data(vm.index(0, 0), PrefixesViewModel.NameRole) == "zeta"
+    assert vm.data(vm.index(1, 0), PrefixesViewModel.DisplayNameRole) == "alpha (Clannad, Air)"
+    assert vm.data(vm.index(1, 0), PrefixesViewModel.UsedByRole) == ["Clannad", "Air"]
+
+    # 按名称排序 A-Z
+    vm.set_sort_key("name")
+    assert vm.data(vm.index(0, 0), PrefixesViewModel.NameRole) == "alpha"
+
+    # 按使用游戏名过滤会同步命中 displayName，选中被过滤出时自动取消
+    vm.select("zeta")
+    assert vm.selectedName == "zeta"
+    vm.set_search_text("clannad")
+    assert vm.filteredCount == 1
+    assert vm.selectedName == ""
+
+    vm.set_search_text("")
+    vm.select("zeta")
+    assert vm.selected["type"] == "proton"
+
+    # 删除选中项按顺序触发 before_mutation -> 删除 -> games_changed
+    vm.deleteSelected()
+    assert events == ["before", "games_changed"]
+    assert vm.count == 1
+    assert PrefixManager.get_prefix_info("zeta") is None
+
+    # 监听 legacyGamesChanged 后重算 usedBy
+    GameManager.add_game("/g/3.exe", "Kanon", "alpha", "v1")
+    legacy_host.legacyGamesChanged.emit()
+    assert vm.data(vm.index(0, 0), PrefixesViewModel.UsedByRole) == ["Clannad", "Air", "Kanon"]
+
+
+def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkeypatch):
+    wine_a, _, proton_a = _setup_runners_and_prefixes(tmp_path)
+    SettingsManager().set(config.USER_CONF_FONT_FOLDER, "/tmp/my-fonts")
+
+    events = []
+    console = ConsoleSession()
+    editor = PrefixEditorModel(
+        console=console,
+        before_mutation=lambda: events.append("before"),
+        games_changed=lambda: events.append("games_changed"),
+    )
+
+    # 创建模式路径预览与 32 位可见规则
+    editor.openCreate()
+    assert editor.mode == "create"
+    assert editor.pathPreview == str(config.PREFIXES_DIR / "...")
+    editor.set_name("new-vn")
+    assert editor.pathPreview == str(config.PREFIXES_DIR / "new-vn")
+
+    opts = editor.runnerOptions
+    amd64_idx = opts.index("wine-10.0-amd64")
+    wow64_idx = opts.index("wine-10.0-wow64")
+    proton_idx = opts.index("GE-Proton9-20")
+
+    editor.set_runner_index(amd64_idx)
+    assert editor.threetwopVisible is True
+    editor.set_threetwop(True)
+    assert editor.threetwop is True
+
+    editor.set_runner_index(wow64_idx)
+    assert editor.threetwopVisible is False
+    assert editor.threetwop is False
+
+    editor.set_runner_index(proton_idx)
+    assert editor.threetwopVisible is False
+
+    # 与旧 CreatePrefixDialog.get_data() 逐键等价
+    editor.set_runner_index(amd64_idx)
+    editor.set_threetwop(True)
+    editor.set_dpi(True)
+    editor.set_wayland(True)
+    editor.toggleCodec("lavfilters")
+    editor.toggleTrick("quartz")
+    editor.set_extra_tricks("vcrun2019")
+
+    legacy_create = CreatePrefixDialog()
+    legacy_create.name_edit.setText("new-vn")
+    legacy_create.runner_combo.setCurrentText("wine-10.0-amd64")
+    legacy_create.dpi_checkbox.setChecked(True)
+    legacy_create.wayland_checkbox.setChecked(True)
+    legacy_create.useless_checkbox.setChecked(True)
+    legacy_create.codec_boxes["lavfilters"].setChecked(True)
+    legacy_create.trick_boxes["quartz"].setChecked(True)
+    legacy_create.extra_tricks_edit.setText("vcrun2019")
+    assert editor.get_data() == legacy_create.get_data()
+    legacy_create.close()
+
+    # 提交创建 -> 异步队列完成后发出 prefixCreated
+    created_names = []
+    editor.prefixCreated.connect(created_names.append)
+    monkeypatch.setattr(
+        PrefixService,
+        "plan_create",
+        staticmethod(lambda data, ex: (ex.add_task(lambda logger: logger("ok"), {}, "init"), PrefixManager(data["name"]))[1]),
+    )
+    editor.submit()
+    assert editor.visible is False
+    assert _wait_until(lambda: created_names == ["new-vn"])
+
+    # 编辑模式：已装项锁定、未知已装 trick 追加末尾、get_data() 对齐旧 EditPrefixDialog
+    editor.openEdit("alpha")
+    assert editor.mode == "edit"
+    assert editor.threetwopVisible is True
+    assert editor.threetwopLocked is True
+    assert editor.fontsLocked is True
+    assert any(c["id"] == "lavfilters" and c["checked"] and c["locked"] for c in editor.codecs)
+    assert editor.winetricks[-1] == {"id": "custom_verb", "checked": True, "locked": True}
+
+    editor.toggleCodec("lavfilters")
+    assert editor.get_data()["codecs"] == ""
+    editor.toggleCodec("wmp11")
+    editor.toggleTrick("xact")
+    editor.set_extra_tricks("d3dcompiler_47")
+    editor.set_dpi(False)
+    editor.set_name("alpha-v2")
+
+    legacy_edit = EditPrefixDialog(PrefixManager("alpha"))
+    legacy_edit.name_edit.setText("alpha-v2")
+    legacy_edit.codec_boxes["wmp11"].setChecked(True)
+    legacy_edit.trick_boxes["xact"].setChecked(True)
+    legacy_edit.extra_tricks_edit.setText("d3dcompiler_47")
+    legacy_edit.dpi_checkbox.setChecked(False)
+    assert editor.get_data() == legacy_edit.get_data()
+    legacy_edit.close()
+
+    # 无任务改名编辑：不打开控制台，直接 before_mutation -> finalize -> games_changed
+    editor.openEdit("zeta")
+    editor.set_name("zeta-new")
+    renamed_events = []
+    editor.prefixRenamed.connect(renamed_events.append)
+    editor.submit()
+    assert console.visible is False
+    assert renamed_events == ["zeta-new"]
+    assert events == ["before", "games_changed"]
+    assert PrefixManager.get_prefix_info("zeta-new") is not None
+
+
+def test_game_editor_open_create_prefix_selects_new_prefix(qapp, tmp_path, monkeypatch):
+    _setup_runners_and_prefixes(tmp_path)
+    monkeypatch.setattr(GameProcessManager, "_instance", None)
+    monkeypatch.setattr(GameSessionService, "_instance", None)
+
+    console = ConsoleSession()
+    prefix_editor = PrefixEditorModel(console=console)
+    vm = GameEditorViewModel(
+        platform=PlatformProfile("full", frozenset(Feature)),
+        console=console,
+        prefix_editor=prefix_editor,
+        session_service=GameSessionService.get_instance(),
+        process_manager=GameProcessManager.get_instance(),
+    )
+    vm.startCreate()
+    assert vm.prefix == ""
+
+    # 取消一次创建后，外部再创建不会误改当前游戏
+    vm.openCreatePrefix()
+    assert prefix_editor.visible is True
+    prefix_editor.cancel()
+    assert vm._awaiting_create_prefix is False
+
+    # 从检查器发起新建并完成创建后自动选中新 prefix
+    vm.openCreatePrefix()
+    assert prefix_editor.visible is True
+    prefix_editor.set_name("brand-new")
+    monkeypatch.setattr(
+        PrefixService,
+        "plan_create",
+        staticmethod(
+            lambda data, ex: (
+                config.PREFIXES_DATA.write_text(
+                    json.dumps(
+                        {
+                            **PrefixManager.get_prefix_json(),
+                            "brand-new": {
+                                "name": "brand-new",
+                                "path": str(config.PREFIXES_DIR / "brand-new"),
+                                "runner": data["runner_path"],
+                                "type": "wine",
+                            },
+                        }
+                    ),
+                    encoding="utf-8",
+                ),
+                ex.add_task(lambda logger: logger("created"), {}, "create"),
+                PrefixManager("brand-new"),
+            )[2]
+        ),
+    )
+    prefix_editor.submit()
+    assert _wait_until(lambda: vm.prefix == "brand-new")
