@@ -11,7 +11,7 @@ def test_scale_env_set_from_settings_when_unset(monkeypatch):
     monkeypatch.delenv("QT_SCALE_FACTOR")
     SettingsManager().set(config.USER_CONF_UI_ZOOM, 1.25)
 
-    launcher.apply_ui_scale_env(SettingsManager())
+    assert launcher.apply_ui_scale_env(SettingsManager()) is True
 
     assert os.environ["QT_SCALE_FACTOR"] == "1.25"
 
@@ -22,13 +22,13 @@ def test_scale_env_falls_back_to_one_for_invalid_value(monkeypatch):
     monkeypatch.delenv("QT_SCALE_FACTOR")
     SettingsManager().set(config.USER_CONF_UI_ZOOM, "huge")
 
-    launcher.apply_ui_scale_env(SettingsManager())
-    assert os.environ["QT_SCALE_FACTOR"] == "1.0"
+    assert launcher.apply_ui_scale_env(SettingsManager()) is False
+    assert "QT_SCALE_FACTOR" not in os.environ
 
 
 def test_scale_env_keeps_user_defined_value(monkeypatch):
     monkeypatch.setenv("QT_SCALE_FACTOR", "2")
     SettingsManager().set(config.USER_CONF_UI_ZOOM, 0.7)
 
-    launcher.apply_ui_scale_env(SettingsManager())
+    assert launcher.apply_ui_scale_env(SettingsManager()) is False
     assert os.environ["QT_SCALE_FACTOR"] == "2"

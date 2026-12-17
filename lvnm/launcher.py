@@ -34,11 +34,15 @@ def install_translator(app, settings):
         return translator
     return None
 
-def apply_ui_scale_env(settings):
-    """在创建 QApplication 之前写入 QT_SCALE_FACTOR，环境里已有时不覆盖。"""
+def apply_ui_scale_env(settings) -> bool:
+    """在创建 QApplication 之前写入 QT_SCALE_FACTOR，环境里已有时不覆盖；返回是否由本函数写入。"""
     if "QT_SCALE_FACTOR" in os.environ:
-        return
-    os.environ["QT_SCALE_FACTOR"] = str(SettingsService.ui_scale_factor(settings))
+        return False
+    factor = SettingsService.ui_scale_factor(settings)
+    if factor == 1.0:
+        return False
+    os.environ["QT_SCALE_FACTOR"] = str(factor)
+    return True
 
 def main():
     setproctitle.setproctitle("linux-vn-manager-lvnm")
@@ -69,8 +73,11 @@ def main():
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
     
-    apply_ui_scale_env(settings)
+    scale_env_set = apply_ui_scale_env(settings)
     app = QApplication(sys.argv)
+    # 缩放只在 QApplication 构造时读取，读完即移除，避免被游戏和模拟器子进程继承
+    if scale_env_set:
+        os.environ.pop("QT_SCALE_FACTOR", None)
     DesktopService.register_resolution_probes()
     LauncherBaseGame.desktop_utils_provider = staticmethod(get_desktop_utils)
 
