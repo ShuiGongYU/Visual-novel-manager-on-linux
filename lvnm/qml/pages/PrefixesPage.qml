@@ -1,0 +1,609 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import theme 1.0
+import components 1.0
+import lvnm.app 1.0
+
+// Prefix 管理页：左侧可筛可排列表，右侧浮动检查器详情、工具启动与右键菜单
+Item {
+    id: root
+
+    property var navModel: NavigationModel
+    property Item backdropSource: null
+    property Item dialogBackground: null
+    property Item overlayParent: null
+    property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
+
+    property string _errorTitle: ""
+    property string _errorMessage: ""
+
+    function _openInspectorFor(name) {
+        Prefixes.select(name)
+        if (Prefixes.selectedName !== "" && !prefixInspector.opened)
+            prefixInspector.open()
+    }
+
+    onVisibleChanged: {
+        if (!visible && prefixInspector.opened)
+            prefixInspector.close()
+    }
+
+    Connections {
+        target: Prefixes
+
+        function onSelectedNameChanged() {
+            if (Prefixes.selectedName === "" && prefixInspector.opened)
+                prefixInspector.close()
+        }
+
+        function onErrorOccurred(title, text) {
+            root._errorTitle = title
+            root._errorMessage = text
+            errorDialog.open()
+        }
+    }
+
+    // 空白区域右键菜单（列表未填满时直接创建 Prefix）
+    MouseArea {
+        anchors.fill: parent
+        z: -1
+        acceptedButtons: Qt.RightButton
+        onClicked: function(mouse) {
+            blankMenu.popup(root, mouse.x, mouse.y)
+        }
+    }
+
+    ListView {
+        id: prefixesList
+        objectName: "prefixesListView"
+        anchors.fill: parent
+        anchors.leftMargin: Theme.contentInset
+        anchors.rightMargin: Theme.contentInset
+        visible: Prefixes.filteredCount > 0
+        clip: true
+        spacing: Theme.spaceXs
+        model: Prefixes
+        ScrollBar.vertical: LScrollBar {}
+        onOriginYChanged: if (atYBeginning) contentY = originY
+
+        header: Item {
+            width: 1
+            height: root.topContentInset
+        }
+
+        footer: Item {
+            width: 1
+            height: Theme.contentInset
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            z: -1
+            acceptedButtons: Qt.RightButton
+            onClicked: function(mouse) {
+                blankMenu.popup(prefixesList, mouse.x, mouse.y)
+            }
+        }
+
+        delegate: LListRow {
+            id: rowItem
+
+            required property string name
+            required property string displayName
+            required property string runnerName
+            required property string type
+            required property string updateDate
+            required property var usedBy
+
+            width: ListView.view ? ListView.view.width : 0
+            iconName: "layers"
+            title: rowItem.name
+            subtitle: rowItem.runnerName
+                + (rowItem.updateDate ? " · " + rowItem.updateDate : "")
+            selected: Prefixes.selectedName === rowItem.name
+            onClicked: root._openInspectorFor(rowItem.name)
+
+            TapHandler {
+                acceptedButtons: Qt.LeftButton
+                onDoubleTapped: {
+                    Prefixes.select(rowItem.name)
+                    PrefixEditor.openEdit(rowItem.name)
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.RightButton
+                onClicked: function(mouse) {
+                    Prefixes.select(rowItem.name)
+                    rowMenu.popup(rowItem, mouse.x, mouse.y)
+                }
+            }
+
+            LBadge {
+                visible: (rowItem.usedBy || []).length > 0
+                text: String((rowItem.usedBy || []).length)
+                variant: "neutral"
+                numeric: true
+            }
+        }
+    }
+
+    // 空状态：尚无 Prefix
+    LCard {
+        id: emptyCard
+        objectName: "emptyPrefixesCard"
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: root.topContentInset / 2
+        visible: Prefixes.count === 0
+        width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 13)
+        padding: Theme.space2xl
+
+        ColumnLayout {
+            width: parent.width
+            spacing: Theme.spaceLg
+
+            Rectangle {
+                Layout.alignment: Qt.AlignHCenter
+                width: Theme.space3xl * 2
+                height: Theme.space3xl * 2
+                radius: Theme.radiusPanel
+                color: Theme.accentSubtle
+
+                LIcon {
+                    anchors.centerIn: parent
+                    name: "layers"
+                    size: Theme.iconLg + Theme.spaceSm
+                    color: Theme.accent
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("No Prefixes Yet")
+                    font: Theme.title2
+                    color: Theme.label
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: qsTr("Create a Wine or Proton prefix to organize game dependencies and settings.")
+                    font: Theme.body
+                    color: Theme.secondaryLabel
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            LButton {
+                objectName: "emptyCreatePrefixButton"
+                Layout.alignment: Qt.AlignHCenter
+                variant: "prominent"
+                iconName: "plus"
+                text: qsTr("Create Prefix")
+                onClicked: PrefixEditor.openCreate()
+            }
+        }
+    }
+
+    // 搜索无结果状态
+    LCard {
+        id: noMatchCard
+        objectName: "noMatchPrefixesCard"
+        anchors.centerIn: parent
+        anchors.verticalCenterOffset: root.topContentInset / 2
+        visible: Prefixes.count > 0 && Prefixes.filteredCount === 0
+        width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 12)
+        padding: Theme.space2xl
+
+        ColumnLayout {
+            width: parent.width
+            spacing: Theme.spaceMd
+
+            LIcon {
+                Layout.alignment: Qt.AlignHCenter
+                name: "search"
+                size: Theme.iconLg
+                color: Theme.tertiaryLabel
+            }
+
+            Text {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: qsTr("No Matching Prefixes")
+                font: Theme.title3
+                color: Theme.label
+            }
+
+            LButton {
+                Layout.alignment: Qt.AlignHCenter
+                variant: "bordered"
+                text: qsTr("Clear Search")
+                onClicked: Prefixes.searchText = ""
+            }
+        }
+    }
+
+    // 右侧 Prefix 检查器
+    LDrawer {
+        id: prefixInspector
+        objectName: "prefixInspectorDrawer"
+        parent: root.overlayParent ? root.overlayParent : root
+        sourceItem: root.backdropSource
+        drawerWidth: Theme.space3xl * 12
+        topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
+        title: Prefixes.selectedName
+
+        onClosed: {
+            if (Prefixes.selectedName !== "")
+                Prefixes.select("")
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.spaceMd
+
+            Flickable {
+                id: inspectorScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: inspectorCol.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: LScrollBar {}
+
+                ColumnLayout {
+                    id: inspectorCol
+                    width: inspectorScroll.width
+                    spacing: Theme.spaceLg
+
+                    LFormSection {
+                        Layout.fillWidth: true
+                        title: qsTr("Info")
+
+                        LFormRow {
+                            label: qsTr("Path:")
+
+                            TextInput {
+                                id: copyablePathText
+                                Layout.maximumWidth: Theme.space3xl * 6
+                                readOnly: true
+                                selectByMouse: true
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                clip: true
+                                text: String(Prefixes.selected.path || "")
+                                onTextChanged: cursorPosition = 0
+                            }
+
+                            LIconButton {
+                                objectName: "copyPrefixPathButton"
+                                iconName: "copy"
+                                tooltipText: qsTr("Copy")
+                                onClicked: {
+                                    copyablePathText.selectAll()
+                                    copyablePathText.copy()
+                                    copyablePathText.deselect()
+                                }
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Runner:")
+                            Text {
+                                Layout.maximumWidth: Theme.space3xl * 7
+                                text: String(Prefixes.selected.runner || "")
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                wrapMode: Text.WrapAnywhere
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Type:")
+                            Text {
+                                text: {
+                                    var t = String(Prefixes.selected.type || "")
+                                    return t ? t.charAt(0).toUpperCase() + t.slice(1) : ""
+                                }
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Last Updated:")
+                            Text {
+                                text: String(Prefixes.selected.updateDate || "") || qsTr("Never")
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Used By:")
+                            Text {
+                                Layout.maximumWidth: Theme.space3xl * 7
+                                text: {
+                                    var list = Prefixes.selected.usedBy || []
+                                    return list.length > 0 ? list.join(", ") : qsTr("None")
+                                }
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    LFormSection {
+                        Layout.fillWidth: true
+                        title: qsTr("Features")
+
+                        LFormRow {
+                            label: qsTr("Options")
+                            Flow {
+                                Layout.maximumWidth: Theme.space3xl * 8
+                                spacing: Theme.spaceXs
+
+                                LBadge {
+                                    text: qsTr("Fonts")
+                                    variant: Prefixes.selected.fonts ? "accent" : "neutral"
+                                }
+                                LBadge {
+                                    text: qsTr("Auto DPI")
+                                    variant: Prefixes.selected.dpi ? "accent" : "neutral"
+                                }
+                                LBadge {
+                                    text: qsTr("Wayland")
+                                    variant: Prefixes.selected.wayland ? "accent" : "neutral"
+                                }
+                                LBadge {
+                                    visible: Boolean(Prefixes.selected.threetwop)
+                                    text: qsTr("32 bit")
+                                    variant: "neutral"
+                                }
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Codecs")
+                            Text {
+                                Layout.maximumWidth: Theme.space3xl * 7
+                                text: String(Prefixes.selected.codecs || "") || qsTr("None")
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+
+                        LFormRow {
+                            label: qsTr("Winetricks")
+                            Text {
+                                Layout.maximumWidth: Theme.space3xl * 7
+                                text: String(Prefixes.selected.winetricks || "") || qsTr("None")
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    LFormSection {
+                        Layout.fillWidth: true
+                        title: qsTr("Wine Tools")
+
+                        LFormRow {
+                            label: qsTr("Utilities")
+
+                            Flow {
+                                Layout.maximumWidth: Theme.space3xl * 8
+                                spacing: Theme.spaceXs
+
+                                LButton {
+                                    variant: "bordered"
+                                    text: qsTr("Regedit")
+                                    onClicked: Prefixes.runTool("regedit")
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    text: qsTr("Winecfg")
+                                    onClicked: Prefixes.runTool("winecfg")
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    text: qsTr("Winefile")
+                                    onClicked: Prefixes.runTool("winefile")
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    text: qsTr("wineboot cmd")
+                                    onClicked: Prefixes.runTool("wineconsole")
+                                }
+                                LButton {
+                                    variant: "bordered"
+                                    text: qsTr("Bash")
+                                    onClicked: Prefixes.openBash()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+
+                LButton {
+                    objectName: "editPrefixButton"
+                    variant: "bordered"
+                    iconName: "pencil"
+                    text: qsTr("Edit Prefix")
+                    onClicked: PrefixEditor.openEdit(Prefixes.selectedName)
+                }
+
+                LButton {
+                    objectName: "browsePrefixButton"
+                    variant: "bordered"
+                    iconName: "folder"
+                    text: qsTr("Browse Files")
+                    onClicked: Prefixes.browseFiles()
+                }
+
+                Item { Layout.fillWidth: true }
+
+                LButton {
+                    objectName: "deletePrefixButton"
+                    variant: "bordered"
+                    destructive: true
+                    iconName: "trash-2"
+                    text: qsTr("Delete Prefix")
+                    onClicked: deletePrefixDialog.open()
+                }
+            }
+        }
+    }
+
+    // 行右键菜单
+    LMenu {
+        id: rowMenu
+        objectName: "prefixContextMenu"
+        sourceItem: root.backdropSource
+
+        LMenuItem {
+            iconName: "pencil"
+            text: qsTr("Edit Prefix")
+            onTriggered: PrefixEditor.openEdit(Prefixes.selectedName)
+        }
+        LMenuItem {
+            iconName: "folder"
+            text: qsTr("Browse files")
+            onTriggered: Prefixes.browseFiles()
+        }
+        LMenuItem {
+            iconName: "trash-2"
+            text: qsTr("Delete Prefix")
+            onTriggered: deletePrefixDialog.open()
+        }
+        LMenuSeparator {}
+        LMenuItem {
+            text: qsTr("Open Regedit")
+            onTriggered: Prefixes.runTool("regedit")
+        }
+        LMenuItem {
+            text: qsTr("Open Winecfg")
+            onTriggered: Prefixes.runTool("winecfg")
+        }
+        LMenuItem {
+            text: qsTr("Open Windows Cmd")
+            onTriggered: Prefixes.runTool("wineconsole")
+        }
+        LMenuItem {
+            iconName: "terminal"
+            text: qsTr("Open Bash Terminal")
+            onTriggered: Prefixes.openBash()
+        }
+    }
+
+    // 空白右键菜单
+    LMenu {
+        id: blankMenu
+        objectName: "prefixBlankMenu"
+        sourceItem: root.backdropSource
+
+        LMenuItem {
+            iconName: "plus"
+            text: qsTr("Create Prefix")
+            onTriggered: PrefixEditor.openCreate()
+        }
+    }
+
+    LDialog {
+        id: deletePrefixDialog
+        objectName: "deletePrefixDialog"
+        parent: root.overlayParent ? root.overlayParent : root
+        backgroundItem: root.dialogBackground
+        sourceItem: root.backdropSource
+        implicitWidth: Math.max(Theme.space3xl * 12, deleteBtns.implicitWidth + leftPadding + rightPadding)
+        title: qsTr("Delete?")
+
+        ColumnLayout {
+            width: deletePrefixDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Delete Prefix %1?").arg(Prefixes.selectedName)
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                id: deleteBtns
+                Layout.fillWidth: true
+                spacing: Theme.spaceMd
+
+                Item { Layout.fillWidth: true }
+
+                LButton {
+                    objectName: "cancelDeletePrefixButton"
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: deletePrefixDialog.reject()
+                }
+
+                LButton {
+                    objectName: "confirmDeletePrefixButton"
+                    variant: "prominent"
+                    destructive: true
+                    text: qsTr("Delete")
+                    onClicked: {
+                        deletePrefixDialog.accept()
+                        Prefixes.deleteSelected()
+                    }
+                }
+            }
+        }
+    }
+
+    LDialog {
+        id: errorDialog
+        objectName: "prefixErrorDialog"
+        parent: root.overlayParent ? root.overlayParent : root
+        backgroundItem: root.dialogBackground
+        sourceItem: root.backdropSource
+        implicitWidth: Theme.space3xl * 12
+        title: root._errorTitle
+
+        ColumnLayout {
+            width: errorDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: root._errorMessage
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "prominent"
+                    text: qsTr("OK")
+                    onClicked: errorDialog.accept()
+                }
+            }
+        }
+    }
+}

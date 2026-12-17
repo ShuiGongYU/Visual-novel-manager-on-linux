@@ -31,6 +31,22 @@ ApplicationWindow {
     property var _logWindows: ({})
     property string _shellErrorTitle: ""
     property string _shellErrorMessage: ""
+    property bool _syncingSearch: false
+
+    function _syncToolbarSearch() {
+        _syncingSearch = true
+        var page = NavigationModel.currentPageId
+        var target = ""
+        if (page === "library")
+            target = LibraryViewModel.searchText
+        else if (page === "prefixes")
+            target = Prefixes.searchText
+        else if (page === "runners")
+            target = Runners.searchText
+        if (searchField.text !== target)
+            searchField.text = target
+        _syncingSearch = false
+    }
 
     function showToast(text, kind, duration) {
         globalToast.show(text, kind, duration)
@@ -264,6 +280,7 @@ ApplicationWindow {
         function onCurrentPageIdChanged() {
             root._syncPage()
             root._syncSidebarIndex()
+            root._syncToolbarSearch()
         }
         function onNavItemsChanged() {
             root._rebuildSidebarModel()
@@ -279,14 +296,42 @@ ApplicationWindow {
             root._syncSidebarIndex()
         }
         function onSearchTextChanged() {
-            if (searchField.text !== LibraryViewModel.searchText)
+            if (NavigationModel.currentPageId === "library" && searchField.text !== LibraryViewModel.searchText) {
+                root._syncingSearch = true
                 searchField.text = LibraryViewModel.searchText
+                root._syncingSearch = false
+            }
         }
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
         }
         function onLogsRequested(name) {
             root.openLogWindow(name)
+        }
+    }
+
+    Connections {
+        target: Prefixes
+        function onSearchTextChanged() {
+            if (NavigationModel.currentPageId === "prefixes" && searchField.text !== Prefixes.searchText) {
+                root._syncingSearch = true
+                searchField.text = Prefixes.searchText
+                root._syncingSearch = false
+            }
+        }
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
+        }
+    }
+
+    Connections {
+        target: Runners
+        function onSearchTextChanged() {
+            if (NavigationModel.currentPageId === "runners" && searchField.text !== Runners.searchText) {
+                root._syncingSearch = true
+                searchField.text = Runners.searchText
+                root._syncingSearch = false
+            }
         }
     }
 
@@ -443,14 +488,25 @@ ApplicationWindow {
                         text: qsTr("Run in prefix")
                         onClicked: root.openRunInPrefix()
                     }
+                }
 
-                    LButton {
-                        id: sortBtn
-                        objectName: "sortButton"
-                        variant: "bordered"
-                        iconName: "sliders-horizontal"
-                        text: qsTr("Sort by")
-                        onClicked: sortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                LButton {
+                    id: sortBtn
+                    objectName: "sortButton"
+                    visible: NavigationModel.currentPageId === "library"
+                        || NavigationModel.currentPageId === "prefixes"
+                        || NavigationModel.currentPageId === "runners"
+                    variant: "bordered"
+                    iconName: "sliders-horizontal"
+                    text: qsTr("Sort by")
+                    onClicked: {
+                        var page = NavigationModel.currentPageId
+                        if (page === "prefixes")
+                            prefixSortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                        else if (page === "runners")
+                            runnerSortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                        else
+                            sortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
                     }
                 }
 
@@ -460,12 +516,26 @@ ApplicationWindow {
                     Layout.preferredWidth: Theme.space3xl * 6
                     Layout.maximumWidth: Theme.space3xl * 8
                     leadingIcon: "search"
-                    placeholderText: NavigationModel.currentPageId === "library"
-                        ? qsTr("Search games...")
-                        : qsTr("Search...")
+                    placeholderText: {
+                        var page = NavigationModel.currentPageId
+                        if (page === "library")
+                            return qsTr("Search games...")
+                        if (page === "prefixes")
+                            return qsTr("Search prefixes...")
+                        if (page === "runners")
+                            return qsTr("Search installed runners...")
+                        return qsTr("Search...")
+                    }
                     onTextChanged: {
-                        if (NavigationModel.currentPageId === "library" && LibraryViewModel.searchText !== text)
+                        if (root._syncingSearch)
+                            return
+                        var page = NavigationModel.currentPageId
+                        if (page === "library" && LibraryViewModel.searchText !== text)
                             LibraryViewModel.searchText = text
+                        else if (page === "prefixes" && Prefixes.searchText !== text)
+                            Prefixes.searchText = text
+                        else if (page === "runners" && Runners.searchText !== text)
+                            Runners.searchText = text
                     }
                 }
 
@@ -488,6 +558,24 @@ ApplicationWindow {
                         text: qsTr("Add Game")
                         onClicked: GameEditor.startCreate()
                     }
+                }
+
+                LButton {
+                    objectName: "createPrefixToolbarButton"
+                    visible: NavigationModel.currentPageId === "prefixes"
+                    variant: "prominent"
+                    iconName: "plus"
+                    text: qsTr("Create Prefix")
+                    onClicked: PrefixEditor.openCreate()
+                }
+
+                LButton {
+                    objectName: "downloadRunnerToolbarButton"
+                    visible: NavigationModel.currentPageId === "runners"
+                    variant: "prominent"
+                    iconName: "download"
+                    text: qsTr("Download")
+                    onClicked: Runners.openDownload()
                 }
 
                 LIconButton {
@@ -531,6 +619,44 @@ ApplicationWindow {
             }
         }
 
+        LMenu {
+            id: prefixSortMenu
+            objectName: "prefixSortMenu"
+            sourceItem: backdropHost
+
+            LMenuItem {
+                text: qsTr("Latest updated")
+                checkable: true
+                checked: Prefixes.sortKey === "updated"
+                onTriggered: Prefixes.sortKey = "updated"
+            }
+            LMenuItem {
+                text: qsTr("Name (A-Z)")
+                checkable: true
+                checked: Prefixes.sortKey === "name"
+                onTriggered: Prefixes.sortKey = "name"
+            }
+        }
+
+        LMenu {
+            id: runnerSortMenu
+            objectName: "runnerSortMenu"
+            sourceItem: backdropHost
+
+            LMenuItem {
+                text: qsTr("Newest version first")
+                checkable: true
+                checked: Runners.sortKey === "newest"
+                onTriggered: Runners.sortKey = "newest"
+            }
+            LMenuItem {
+                text: qsTr("Oldest version first")
+                checkable: true
+                checked: Runners.sortKey === "oldest"
+                onTriggered: Runners.sortKey = "oldest"
+            }
+        }
+
         LToast {
             id: globalToast
             objectName: "globalToast"
@@ -550,6 +676,12 @@ ApplicationWindow {
 
         ImportSheet {
             id: importSheet
+            parent: mainCanvas
+            sourceItem: backdropHost
+        }
+
+        PrefixEditorSheet {
+            id: prefixEditorSheet
             parent: mainCanvas
             sourceItem: backdropHost
         }
@@ -707,5 +839,6 @@ ApplicationWindow {
         }
         _rebuildSidebarModel()
         _syncPage()
+        _syncToolbarSearch()
     }
 }
