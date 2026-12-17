@@ -30,6 +30,7 @@ from core.game_manager import GameManager
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
+from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 
@@ -131,6 +132,7 @@ def _seed_fake_library_data() -> None:
         encoding="utf-8",
     )
     SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Playing", "Completed"])
+    SettingsManager().set(config.USER_CONF_SAVEDATA, {config.USER_CONF_SAVEDATA_ENABLED: True})
 
     cover_sp = config.COVERS_DIR / "summer_pockets.png"
     cover_cl = config.COVERS_DIR / "clannad.png"
@@ -182,6 +184,7 @@ def _capture_settings_only(out_dir: Path, accent: str) -> int:
             "NavigationModel": NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge),
             "SettingsNavigationModel": NavigationModel(specs, section_filter={"settings"}, bridge=bridge),
             "LibraryViewModel": LibraryViewModel(bridge=bridge),
+            "GameEditor": GameEditorViewModel(bridge=bridge),
             "WindowController": _MockWindowController(),
             "LegacyBridge": bridge,
         },
@@ -206,6 +209,7 @@ def _capture(
     main_win: QQuickWindow,
     theme_ctrl,
     lib_vm: LibraryViewModel,
+    game_editor: GameEditorViewModel,
     win_ctrl: _MockWindowController,
     out_dir: Path,
     accent: str,
@@ -216,22 +220,92 @@ def _capture(
 
     # 1. 游戏库页浅色与深色截图
     QTest.qWaitForWindowExposed(main_win)
+    main_win.requestActivate()
+    QTest.qWaitForWindowActive(main_win)
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
         _wait_ms(180)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
-    # 2. 检查器打开状态（选中运行中游戏）
+    # 2. 检查器编辑态（深/浅色）
     lib_vm.set_selected_name("Summer Pockets")
+    game_editor.load("Summer Pockets")
     inspector = main_win.findChild(QObject, "inspectorDrawer")
     if inspector is not None:
         QMetaObject.invokeMethod(inspector, "open")
-        _wait_ms(220)
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(220)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
+        theme_ctrl.set_mode("dark")
+        _wait_ms(120)
         main_win.grabWindow().save(str(out_dir / "dark-inspector.png"))
+
+        # 3. 名称自动补全下拉截图
+        name_field = inspector.findChild(QObject, "inspectorNameField")
+        if name_field is not None:
+            thumb_file = Path(_TEMP_HOME) / "auto_thumb.png"
+            _make_cover_png(thumb_file, "#54A0FF", "#2E86DE")
+            QMetaObject.invokeMethod(name_field.property("inputField"), "forceActiveFocus")
+            _wait_ms(80)
+            game_editor.nameSuggestions._set_results(
+                [
+                    {
+                        "title": "Summer Pockets",
+                        "id": "v20424",
+                        "thumbUrl": thumb_file.as_uri(),
+                        "data": {"id": "v20424", "title": "Summer Pockets"},
+                    },
+                    {
+                        "title": "Summer Pockets REFLECTION BLUE",
+                        "id": "v27437",
+                        "thumbUrl": thumb_file.as_uri(),
+                        "data": {"id": "v27437", "title": "Summer Pockets REFLECTION BLUE"},
+                    },
+                ]
+            )
+            _wait_ms(180)
+            main_win.grabWindow().save(str(out_dir / "dark-autocomplete.png"))
+            game_editor.nameSuggestions.clear()
+            _wait_ms(80)
+
+        # 4. 存档源配置面板截图
+        savedata_sheet = inspector.findChild(QObject, "savedataConfigSheet")
+        if savedata_sheet is not None:
+            savedata_sheet.openWithConfig(
+                {
+                    "version": 1,
+                    "mode": "folders",
+                    "folders": [
+                        {
+                            "path": "/home/user/Games/SummerPockets/savedata",
+                            "excluded": ["config.dat", "cache/tmp.bin"],
+                            "source_id": "primary",
+                        }
+                    ],
+                    "file_groups": [],
+                },
+                "/home/user/Games/SummerPockets",
+            )
+            _wait_ms(220)
+            main_win.grabWindow().save(str(out_dir / "dark-savedata-config.png"))
+            QMetaObject.invokeMethod(savedata_sheet, "close")
+            _wait_ms(120)
+
         QMetaObject.invokeMethod(inspector, "close")
         _wait_ms(140)
 
-    # 3. 右键菜单打开状态
+    # 5. 检查器新建态（深/浅色）
+    game_editor.startCreate()
+    for mode in ("light", "dark"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(220)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-create.png"))
+    theme_ctrl.set_mode("dark")
+    game_editor.close()
+    _wait_ms(140)
+
+    # 6. 右键菜单打开状态
     sections_view = main_win.findChild(QObject, "sectionsListView")
     lib_page = sections_view.parent() if sections_view is not None else None
     if lib_page is not None and sections_view is not None:
@@ -243,7 +317,7 @@ def _capture(
             QMetaObject.invokeMethod(ctx_menu, "close")
             _wait_ms(100)
 
-    # 4. 删除确认对话框
+    # 7. 删除确认对话框
     del_item = main_win.findChild(QObject, "menuDeleteItem")
     del_dlg = main_win.findChild(QObject, "deleteConfirmDialog")
     if lib_page is not None and sections_view is not None and del_item is not None and del_dlg is not None:
@@ -255,7 +329,7 @@ def _capture(
         QMetaObject.invokeMethod(del_dlg, "close")
         _wait_ms(100)
 
-    # 5. 退出确认对话框截图
+    # 8. 退出确认对话框截图
     win_ctrl.simulate_critical = True
     main_win.requestActivate()
     main_win.close()
@@ -321,7 +395,11 @@ def main(argv: list[str] | None = None) -> int:
     main_nav = NavigationModel(specs, section_filter={"library", "manage"}, bridge=bridge)
     settings_nav = NavigationModel(specs, section_filter={"settings"}, bridge=bridge)
     library_vm = LibraryViewModel(bridge=bridge)
+    game_editor = GameEditorViewModel(bridge=bridge)
     win_ctrl = _MockWindowController()
+
+    game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.deleted.connect(library_vm.onGameDeleted)
 
     engine, theme_ctrl = create_qml_engine(
         app,
@@ -330,6 +408,7 @@ def main(argv: list[str] | None = None) -> int:
             "NavigationModel": main_nav,
             "SettingsNavigationModel": settings_nav,
             "LibraryViewModel": library_vm,
+            "GameEditor": game_editor,
             "WindowController": win_ctrl,
             "LegacyBridge": bridge,
         },
@@ -346,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
     main_win.show()
 
     if args.screenshot is not None:
-        _capture(main_win, theme_ctrl, library_vm, win_ctrl, args.screenshot, args.accent)
+        _capture(main_win, theme_ctrl, library_vm, game_editor, win_ctrl, args.screenshot, args.accent)
         main_win.close()
         return 0
 

@@ -22,7 +22,7 @@ LSheet {
     property string _invalidFileMsg: ""
 
     title: qsTr("Configure Savedata Sources")
-    sheetWidth: Theme.space3xl * 19
+    sheetWidth: Theme.space3xl * 21
 
     function _urlToPath(urlVal) {
         var raw = decodeURIComponent(String(urlVal || ""))

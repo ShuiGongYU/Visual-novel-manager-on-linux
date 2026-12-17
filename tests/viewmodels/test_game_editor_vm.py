@@ -1,0 +1,382 @@
+import datetime as dt
+import json
+import time
+
+from PySide6.QtCore import QObject, Signal
+from PySide6.QtTest import QTest
+
+from core import config
+from core.game_manager import GameManager
+from core.model.game_card import GameCard, GameScope, RtUpscaler
+from core.platform_profile import Feature, PlatformProfile
+from core.savedata_manager import SavedataManager
+from core.settings_manager import SettingsManager
+from services.game_process_manager import GameProcessManager
+from services.game_session_service import GameSessionService
+from viewmodels.game_editor_vm import GameEditorViewModel
+
+
+def _wait_until(predicate, timeout_ms: int = 1500) -> bool:
+    deadline = time.monotonic() + timeout_ms / 1000.0
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        QTest.qWait(15)
+    return predicate()
+
+
+class _FakeMetadataService(QObject):
+    metadata_updated = Signal(str)
+
+    def __init__(self, *, sgdb_ok: bool = True):
+        super().__init__()
+        self.sgdb_ok = sgdb_ok
+        self.vndb_calls: list[tuple[str, str, str]] = []
+        self.sgdb_calls: list[tuple[str, int]] = []
+
+    def fetch_vndb(self, name: str, vndb_id: str, current_cover_path: str = "") -> None:
+        self.vndb_calls.append((name, vndb_id, current_cover_path))
+
+    def fetch_sgdb_cover(self, name: str, sgdb_id: int) -> bool:
+        self.sgdb_calls.append((name, sgdb_id))
+        return self.sgdb_ok
+
+
+class _FakeBridge:
+    def __init__(self, *, created_prefix="", env_result=None):
+        self.created_prefix = created_prefix
+        self.env_result = env_result
+        self.savedata_opened = 0
+        self.advanced_opened = []
+        self.images_opened = []
+        self.manual_tracking_opened = []
+
+    def open_create_prefix(self) -> str:
+        return self.created_prefix
+
+    def open_savedata_management(self) -> None:
+        self.savedata_opened += 1
+
+    def open_env_var_manager(self, _current_vars):
+        return self.env_result
+
+    def open_advanced_settings(self, name: str) -> None:
+        self.advanced_opened.append(name)
+
+    def open_image_management(self, name: str) -> None:
+        self.images_opened.append(name)
+
+    def open_manual_tracking(self, name: str) -> None:
+        self.manual_tracking_opened.append(name)
+
+
+def _setup_prefixes():
+    config.PREFIXES_DATA.write_text(
+        json.dumps(
+            {
+                "wine-default": {
+                    "name": "wine-default",
+                    "type": "wine",
+                    "path": "/tmp/pfx-wine",
+                    "runner": "/tmp/wine",
+                },
+                "proton-ge": {
+                    "name": "proton-ge",
+                    "type": "proton",
+                    "path": "/tmp/pfx-proton",
+                    "runner": "/tmp/proton",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _make_vm(monkeypatch, *, bridge=None, meta=None, platform=None):
+    monkeypatch.setattr(GameProcessManager, "_instance", None)
+    monkeypatch.setattr(GameSessionService, "_instance", None)
+    meta_svc = meta or _FakeMetadataService()
+    vm = GameEditorViewModel(
+        bridge=bridge,
+        platform=platform or PlatformProfile("test", frozenset(Feature)),
+        metadata_service=meta_svc,
+        session_service=GameSessionService.get_instance(),
+        process_manager=GameProcessManager.get_instance(),
+    )
+    vm._autosave_timer.setInterval(40)
+    return vm, meta_svc
+
+
+def test_autosave_debounce_active_gating_and_flush_points(qapp, tmp_path, monkeypatch):
+    _setup_prefixes()
+    GameManager.add_game("/games/clannad.exe", "CLANNAD", "wine-default", "v4")
+    GameManager.add_game("/games/sp.exe", "Summer Pockets", "proton-ge", "v20424")
+    vm, _ = _make_vm(monkeypatch, bridge=_FakeBridge())
+
+    vm.load("CLANNAD")
+    assert vm.mode == "edit"
+
+    # textEdited 阻止定时器运行；直到 editingFinished 才启动 600ms 防抖
+    vm.set_path("/games/clannad_hd.exe")
+    vm.textEdited()
+    QTest.qWait(90)
+    assert GameManager.get_game("CLANNAD").path == "/games/clannad.exe"
+
+    vm.editingFinished()
+    assert _wait_until(lambda: GameManager.get_game("CLANNAD").path == "/games/clannad_hd.exe")
+
+    # flush 调用点：load / startCreate / close / exportTo / toggleRun / open* / deleteGame
+    vm.set_path("/games/clannad_flush_load.exe")
+    vm.textEdited()
+    vm.load("Summer Pockets")
+    assert GameManager.get_game("CLANNAD").path == "/games/clannad_flush_load.exe"
+
+    vm.set_path("/games/sp_close.exe")
+    vm.textEdited()
+    vm.close()
+    assert vm.mode == ""
+    assert GameManager.get_game("Summer Pockets").path == "/games/sp_close.exe"
+
+    vm.load("Summer Pockets")
+    vm.set_path("/games/sp_export.exe")
+    vm.textEdited()
+    out_file = tmp_path / "exported"
+    vm.exportTo(out_file.as_uri())
+    assert GameManager.get_game("Summer Pockets").path == "/games/sp_export.exe"
+    assert (tmp_path / "exported.json").exists()
+
+    vm.set_path("/games/sp_adv.exe")
+    vm.textEdited()
+    vm.openAdvanced()
+    assert GameManager.get_game("Summer Pockets").path == "/games/sp_adv.exe"
+
+
+def test_create_mode_gating_defaults_duplicate_guard_and_prefix_switch(
+    qapp, tmp_path, monkeypatch
+):
+    _setup_prefixes()
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", True)
+    SettingsManager().set(
+        config.USER_CONF_SAVEDATA,
+        {
+            config.USER_CONF_SAVEDATA_ENABLED: True,
+            config.USER_CONF_SAVEDATA_GDRIVE_ALL_GAMES: True,
+        },
+    )
+    SettingsManager().set(config.USER_CONF_GAMESCOPE_ENABLED, True)
+    SettingsManager().set(config.USER_CONF_GAMESCOPE_PARAMS, "-w 1920 -h 1080")
+    SettingsManager().set(config.USER_CONF_RT_UPSCALER_ENABLED, True)
+    SettingsManager().set(config.USER_CONF_RT_UPSCALER_PARAMS, "--profile 1080p")
+    SettingsManager().set(
+        config.USER_CONF_ENV_VARIABLE_LIST,
+        [
+            {"id": "w1", "name": "Wine Only", "key": "WINEDBG", "value": "-all", "req": "wine"},
+            {"id": "p1", "name": "Proton Only", "key": "PROTON_LOG", "value": "1", "req": "proton"},
+            {"id": "b1", "name": "Both", "key": "LANG", "value": "ja_JP.UTF-8", "req": ""},
+        ],
+    )
+    SettingsManager().set(config.USER_CONF_GLOBAL_VARIABLES, {"w1": True, "p1": True, "b1": True})
+
+    GameManager.add_game("/games/existing.exe", "Existing", "wine-default", "v1")
+    vm, _ = _make_vm(monkeypatch)
+    created_names = []
+    vm.createFinished.connect(created_names.append)
+
+    vm.startCreate()
+    assert vm.mode == "create"
+    assert vm.gdrive is True
+    assert vm.gamescopeEnabled is True
+    assert vm.gamescopeParams == "-w 1920 -h 1080"
+    assert vm.upscalerEnabled is True
+    assert vm.upscalerParams == "--profile 1080p"
+    assert vm.prefix == ""
+    assert [v["id"] for v in vm.envVars] == ["w1", "b1"]
+
+    # 新建模式缺 path/prefix 时静默跳过保存
+    vm.set_name("Existing")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+    assert vm.mode == "create"
+
+    # 重名防护：补全 path 与 prefix 后不覆盖已有记录且给出行内提示
+    vm.set_path("/games/new.exe")
+    vm.setPrefix("proton-ge")
+    vm.flush()
+    assert [v["id"] for v in vm.envVars if v["checked"]] == ["p1", "b1"]
+    assert vm.statusText == "A game named 'Existing' already exists."
+    assert GameManager.get_game("Existing").path == "/games/existing.exe"
+    assert vm.mode == "create"
+
+    # 改用不重名并切换回 wine prefix：使用新建模式默认值保存并转为 edit 模式
+    vm.set_name("New VN")
+    vm.setPrefix("wine-default")
+    vm.textEdited()
+    vm.editingFinished()
+    assert _wait_until(lambda: vm.mode == "edit")
+    assert created_names == ["New VN"]
+    assert vm.statusText == ""
+    saved_card = GameManager.get_game("New VN")
+    assert saved_card is not None
+    assert saved_card.envvar == {"WINEDBG": "-all", "LANG": "ja_JP.UTF-8"}
+
+    # 编辑模式切换 prefix：保留当前界面已勾选变量，并在存档位于 prefix 内且启用 gdrive 时告警
+    save_inside = tmp_path / "pfx-wine" / "saves"
+    save_inside.mkdir(parents=True)
+    monkeypatch.setattr(
+        SavedataManager,
+        "is_savedata_inside_prefix",
+        staticmethod(lambda _gd: True),
+    )
+    warnings = []
+    vm.prefixChangeWarning.connect(lambda t, m: warnings.append((t, m)))
+    vm.setEnvVar("w1", False)
+    vm.setPrefix("proton-ge")
+    assert len(warnings) == 1
+    assert [v["id"] for v in vm.envVars if v["checked"]] == ["b1"]
+
+
+def test_metadata_fetch_branches_and_api_key_error(qapp, monkeypatch):
+    _setup_prefixes()
+    GameManager.add_game("/games/m.exe", "MetaGame", "wine-default", "")
+
+    vm, meta = _make_vm(monkeypatch, meta=_FakeMetadataService(sgdb_ok=False))
+    errors = []
+    vm.errorOccurred.connect(lambda t, m: errors.append((t, m)))
+    vm.load("MetaGame")
+
+    # 1. 非法 sgdb ID 仅记日志不调用服务
+    vm.set_metadata_id("sgdb_bad")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+    assert meta.vndb_calls == []
+    assert meta.sgdb_calls == []
+
+    # 2. 合法 sgdb ID 且返回 False -> 发 errorOccurred
+    vm.set_metadata_id("sgdb12345")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+    assert meta.sgdb_calls == [("MetaGame", 12345)]
+    assert errors and errors[0][0] == "No API Key"
+
+    # 3. 合法 VNDB ID 且变更 -> 触发 fetch_vndb；同名再编辑其他字段时因 metadataId 未变不重复拉取
+    vm.set_metadata_id("v11")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+    assert meta.vndb_calls == [("MetaGame", "v11", "")]
+    assert [lnk["title"] for lnk in vm.links] == ["VNDB", "ErogameScape", "EGS_V2"]
+
+    vm.set_path("/games/m2.exe")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+    assert len(meta.vndb_calls) == 1
+
+
+def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):
+    """验证检查器在编辑、新建、改名、清封面四种场景写出的 JSON 与旧 save_data 逐键一致。"""
+    fixed_now = dt.datetime(2026, 12, 17, 10, 0, 0)
+
+    class _FixedDateTime(dt.datetime):
+        @classmethod
+        def today(cls):
+            return fixed_now
+
+    monkeypatch.setattr("core.game_manager.datetime", _FixedDateTime)
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", False)
+    _setup_prefixes()
+    SettingsManager().set(
+        config.USER_CONF_ENV_VARIABLE_LIST,
+        [
+            {"id": "lang", "name": "Japanese", "key": "LANG", "value": "ja_JP.UTF-8", "req": ""},
+            {"id": "fsync", "name": "FSYNC", "key": "WINEFSYNC", "value": "1", "req": "wine"},
+        ],
+    )
+    SettingsManager().set(config.USER_CONF_GLOBAL_VARIABLES, {})
+
+    def _raw_record(name: str) -> dict:
+        return json.loads(config.GAMES_DATA.read_text(encoding="utf-8"))[name]
+
+    vm, _ = _make_vm(monkeypatch)
+
+    # 场景 1：新建
+    vm.startCreate()
+    vm.set_name("CreatedGame")
+    vm.set_path("/games/created.exe")
+    vm.setPrefix("wine-default")
+    vm.set_metadata_id("v99")
+    vm.gdrive = True
+    vm.gamescopeEnabled = True
+    vm.set_gamescope_params("-W 1920")
+    vm.setEnvVar("lang", True)
+    vm.flush()
+
+    expected_create = GameCard(
+        name="CreatedGame",
+        path="/games/created.exe",
+        prefix="wine-default",
+        vndb="v99",
+        gdrive=True,
+        envvar={"LANG": "ja_JP.UTF-8"},
+        gamescope=GameScope(enabled="true", parameters="-W 1920"),
+        rtUpscaler=RtUpscaler(enabled="false", parameters=""),
+        update_date=fixed_now.strftime("%Y-%m-%d %H:%M:%S"),
+    ).to_dict()
+    assert _raw_record("CreatedGame") == expected_create
+
+    # 场景 2：编辑并保留外部修改的 label / last_played
+    GameManager.update_game("CreatedGame", {"label": "Playing", "last_played": "2026-12-16 12:00:00"})
+    vm.set_path("/games/created_v2.exe")
+    vm.setEnvVar("fsync", True)
+    vm.flush()
+
+    expected_edit = GameCard(
+        name="CreatedGame",
+        path="/games/created_v2.exe",
+        prefix="wine-default",
+        vndb="v99",
+        gdrive=True,
+        label="Playing",
+        last_played="2026-12-16 12:00:00",
+        envvar={"LANG": "ja_JP.UTF-8", "WINEFSYNC": "1"},
+        gamescope=GameScope(enabled="true", parameters="-W 1920"),
+        rtUpscaler=RtUpscaler(enabled="false", parameters=""),
+        update_date=fixed_now.strftime("%Y-%m-%d %H:%M:%S"),
+    ).to_dict()
+    assert _raw_record("CreatedGame") == expected_edit
+
+    # 场景 3：改名
+    vm.set_name("RenamedGame")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+
+    expected_rename = dict(expected_edit)
+    expected_rename["name"] = "RenamedGame"
+    raw_all = json.loads(config.GAMES_DATA.read_text(encoding="utf-8"))
+    assert "CreatedGame" not in raw_all
+    assert raw_all["RenamedGame"] == expected_rename
+
+    # 场景 4：修改 metadataId 时清空 cover_path / cover_source_url
+    cover_file = tmp_path / "cover.png"
+    cover_file.write_bytes(b"img")
+    GameManager.update_game(
+        "RenamedGame",
+        {"cover_path": str(cover_file), "cover_source_url": "https://cdn.example/c.png"},
+    )
+    vm.load("RenamedGame")
+    vm.set_metadata_id("sgdb42")
+    vm.textEdited()
+    vm.editingFinished()
+    vm.flush()
+
+    expected_clear = dict(expected_rename)
+    expected_clear["vndb"] = "sgdb42"
+    expected_clear["cover_path"] = ""
+    expected_clear["cover_source_url"] = ""
+    assert _raw_record("RenamedGame") == expected_clear

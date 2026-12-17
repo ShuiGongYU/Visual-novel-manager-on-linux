@@ -15,7 +15,7 @@ FocusScope {
     property alias placeholderText: field.placeholderText
     property alias leadingIcon: field.leadingIcon
     property alias clearable: field.clearable
-    property alias inputField: field
+    property Item inputField: field
 
     property int highlightedIndex: -1
     readonly property alias popupOpen: suggestionPopup.opened
@@ -159,7 +159,7 @@ FocusScope {
         parent: field
         x: 0
         y: field.height + Theme.spaceXs
-        width: Math.max(field.width, Theme.space3xl * 8)
+        width: field.width
         padding: Theme.spaceXs
         focus: false
         modal: false
@@ -180,10 +180,13 @@ FocusScope {
             openSpring.velocity = 0
         }
 
+        onOpened: bgGlass.updateCaptureRect()
+
         scale: 0.96 + 0.04 * openSpring.value
         opacity: openSpring.value
 
         background: LGlass {
+            id: bgGlass
             level: "regular"
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem

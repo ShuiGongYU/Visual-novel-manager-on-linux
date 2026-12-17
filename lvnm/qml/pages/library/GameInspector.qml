@@ -331,6 +331,7 @@ LDrawer {
                             id: nameField
                             objectName: "inspectorNameField"
                             Layout.preferredWidth: Theme.space3xl * 6 + Theme.spaceMd
+                            sourceItem: scrollArea
                             autocompleteEnabled: GameEditor.nameSuggestions.source !== "none"
                             model: GameEditor.nameSuggestions.source === "none" ? [] : GameEditor.nameSuggestions.results
                             loading: GameEditor.nameSuggestions.loading
