@@ -1,3 +1,5 @@
+from dataclasses import dataclass
+from enum import StrEnum
 import os
 import requests
 from core import config
@@ -9,6 +11,25 @@ from typing import Any, Optional
 from core.model.game_card import normalize_str_list
 from core.system_utils import SystemUtils
 from core.settings_manager import SettingsManager
+
+
+class VndbSearchError(StrEnum):
+    """VNDB 轻量标题查询的错误分类。"""
+
+    NONE = "none"
+    EMPTY = "empty"
+    RATE_LIMITED = "rate_limited"
+    NETWORK = "network"
+
+
+@dataclass(frozen=True)
+class VndbTitleSearchResult:
+    """VNDB 轻量标题查询结果。"""
+
+    results: list[dict[str, Any]]
+    error: VndbSearchError = VndbSearchError.NONE
+    message: str = ""
+
 
 class VndbManager:
     API_URL = config.VNDB_API_URL
@@ -169,6 +190,64 @@ class VndbManager:
         except Exception as e:
             logger.error(f"Temp search failed: {e}")
             return [], False
+
+    @staticmethod
+    def search_vn_titles(name: str, limit: int = 10) -> VndbTitleSearchResult:
+        """轻量查询 VNDB 标题列表（不下载封面），超时 5 秒并返回明确错误分类。"""
+        query = str(name or "").strip()
+        if not query:
+            return VndbTitleSearchResult(results=[], error=VndbSearchError.EMPTY, message="Empty query")
+
+        endpoint = f"{VndbManager.API_URL}/vn"
+        payload = {
+            "filters": ["search", "=", query],
+            "fields": "id, title, alttitle, titles.title",
+            "results": max(1, int(limit or 10)),
+            "sort": "searchrank",
+        }
+        try:
+            response = requests.post(endpoint, json=payload, timeout=5)
+            if getattr(response, "status_code", None) == 429:
+                logger.warning("[VNDB] 标题查询触发限流 (429): %s", query)
+                return VndbTitleSearchResult(
+                    results=[],
+                    error=VndbSearchError.RATE_LIMITED,
+                    message="VNDB API rate limited (429)",
+                )
+            response.raise_for_status()
+            data = response.json()
+        except requests.HTTPError as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 429:
+                logger.warning("[VNDB] 标题查询触发限流 (429): %s", query)
+                return VndbTitleSearchResult(
+                    results=[],
+                    error=VndbSearchError.RATE_LIMITED,
+                    message="VNDB API rate limited (429)",
+                )
+            logger.warning("[VNDB] 标题查询 HTTP 错误 (%s): %s", query, exc)
+            return VndbTitleSearchResult(
+                results=[],
+                error=VndbSearchError.NETWORK,
+                message=str(exc),
+            )
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            logger.warning("[VNDB] 标题查询网络/解析失败 (%s): %s", query, exc)
+            return VndbTitleSearchResult(
+                results=[],
+                error=VndbSearchError.NETWORK,
+                message=str(exc),
+            )
+
+        raw_results = data.get("results") if isinstance(data, dict) else None
+        results = [item for item in (raw_results or []) if isinstance(item, dict)]
+        if not results:
+            return VndbTitleSearchResult(
+                results=[],
+                error=VndbSearchError.EMPTY,
+                message="No results found",
+            )
+        return VndbTitleSearchResult(results=results, error=VndbSearchError.NONE)
 
     @staticmethod
     def get_developers(data: Any) -> list[str]:

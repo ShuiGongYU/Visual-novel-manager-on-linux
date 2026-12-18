@@ -1,0 +1,108 @@
+from core.metadata.auto_match import (
+    AUTO_MATCH_MARGIN,
+    AUTO_MATCH_THRESHOLD,
+    pick_confident_match,
+)
+from core.metadata.matching import title_similarity
+
+
+def test_pick_confident_match_exact_and_aliases():
+    results = [
+        {
+            "id": "v100",
+            "title": "Some Romaji Title",
+            "alttitle": "原名タイトル",
+            "titles": [
+                {"title": "中文别名"},
+                {"title": "Romaji Alias", "latin": "Latin Title"},
+            ],
+        },
+        {
+            "id": "v200",
+            "title": "Another Game",
+            "alttitle": "別のゲーム",
+            "titles": [],
+        },
+    ]
+
+    # 命中原名 alttitle
+    res_alt = pick_confident_match("原名タイトル", results)
+    assert res_alt.vndb_id == "v100"
+    assert res_alt.score == 1.0
+    assert res_alt.reason == "matched"
+
+    # 命中别名 titles[].title
+    res_alias = pick_confident_match("中文别名", results)
+    assert res_alias.vndb_id == "v100"
+    assert res_alias.score == 1.0
+
+    # 命中罗马字 title / latin
+    res_latin = pick_confident_match("Latin Title", results)
+    assert res_latin.vndb_id == "v100"
+    assert res_latin.score == 1.0
+
+
+def test_pick_confident_match_threshold_boundary():
+    # 构造长度 25 的字符串，修改 2 个字符：ratio = 46 / 50 = 0.92
+    base = "abcdefghijklmnopqrstuvwxy"
+    near = "abcdefghijklmnopqrstuvwxz"  # 48/50 = 0.96
+    exact_092 = "abcdefghijklmnopqrstuvwzz"  # 46/50 = 0.92
+    below_092 = "abcdefghijklmnopqrstuvzzz"  # 44/50 = 0.88
+
+    assert AUTO_MATCH_THRESHOLD == 0.92
+    assert title_similarity(base, exact_092) == 0.92
+    assert title_similarity(base, below_092) < 0.92
+
+    pass_res = pick_confident_match(base, [{"id": "v1", "title": exact_092}])
+    assert pass_res.vndb_id == "v1"
+    assert pass_res.score == 0.92
+
+    fail_res = pick_confident_match(base, [{"id": "v1", "title": below_092}])
+    assert fail_res.vndb_id is None
+    assert fail_res.reason == "below_threshold"
+
+    # 0.96 只有一个候选时也通过
+    single_ok = pick_confident_match(base, [{"id": "v1", "title": near}])
+    assert single_ok.vndb_id == "v1"
+
+
+def test_pick_confident_match_margin_boundary():
+    assert AUTO_MATCH_MARGIN == 0.05
+    # 长度 20 的字符串：
+    # 1 处不同 -> 38/40 = 0.95
+    # 2 处不同 -> 36/40 = 0.90 (差值 0.05 -> 应通过)
+    # 1 处不同 vs 1 处不同 -> 差值 0.00 -> 应拒绝
+    query = "abcdefghijklmnopqrst"
+    cand_095 = "abcdefghijklmnopqrsz"
+    cand_090 = "abcdefghijklmnopqrzz"
+
+    assert title_similarity(query, cand_095) == 0.95
+    assert title_similarity(query, cand_090) == 0.90
+
+    # 领先刚好 0.05 -> 通过
+    ok_res = pick_confident_match(
+        query,
+        [
+            {"id": "v1", "title": cand_095},
+            {"id": "v2", "title": cand_090},
+        ],
+    )
+    assert ok_res.vndb_id == "v1"
+    assert ok_res.reason == "matched"
+
+    # 领先不足 0.05 -> 拒绝
+    ambiguous_res = pick_confident_match(
+        query,
+        [
+            {"id": "v1", "title": cand_095},
+            {"id": "v2", "title": cand_095},
+        ],
+    )
+    assert ambiguous_res.vndb_id is None
+    assert ambiguous_res.reason == "ambiguous_margin"
+
+
+def test_pick_confident_match_empty_inputs():
+    assert pick_confident_match("", [{"id": "v1", "title": "Test"}]).vndb_id is None
+    assert pick_confident_match("Test", []).vndb_id is None
+    assert pick_confident_match("Test", [{"title": "Test"}]).vndb_id is None
