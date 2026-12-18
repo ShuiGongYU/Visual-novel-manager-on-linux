@@ -75,11 +75,15 @@ def test_persistence_and_reload(qapp):
     ctrl.set_accent("purple")
     ctrl.set_reduce_motion(True)
     ctrl.set_reduce_transparency(True)
+    ctrl.set_ambient_glow(False)
+    ctrl.set_liquid_optics(False)
 
     assert settings.get(config.USER_CONF_THEME_MODE) == "dark"
     assert settings.get(config.USER_CONF_ACCENT) == "purple"
     assert settings.get(config.USER_CONF_REDUCE_MOTION) is True
     assert settings.get(config.USER_CONF_REDUCE_TRANSPARENCY) is True
+    assert settings.get(config.USER_CONF_AMBIENT_GLOW) is False
+    assert settings.get(config.USER_CONF_LIQUID_OPTICS) is False
 
     reloaded = ThemeController(settings=SettingsManager(), persist=True)
     assert reloaded.mode == "dark"
@@ -88,6 +92,8 @@ def test_persistence_and_reload(qapp):
     assert reloaded.accentColor == QColor("#BF5AF2")
     assert reloaded.reduceMotion is True
     assert reloaded.reduceTransparency is True
+    assert reloaded.ambientGlow is False
+    assert reloaded.liquidOptics is False
 
     # persist=False 时修改不应写入磁盘配置
     ephemeral = ThemeController(settings=settings, persist=False)
@@ -103,6 +109,8 @@ def test_invalid_and_legacy_values_fallback_with_warning(qapp, caplog):
     settings.set(config.USER_CONF_ACCENT, "rose")
     settings.set(config.USER_CONF_REDUCE_MOTION, "yes")
     settings.set(config.USER_CONF_REDUCE_TRANSPARENCY, 1)
+    settings.set(config.USER_CONF_AMBIENT_GLOW, "off")
+    settings.set(config.USER_CONF_LIQUID_OPTICS, 0)
 
     with caplog.at_level(logging.WARNING):
         ctrl = ThemeController(settings=settings, persist=True)
@@ -111,7 +119,9 @@ def test_invalid_and_legacy_values_fallback_with_warning(qapp, caplog):
     assert ctrl.accent == config.DEFAULT_THEME_ACCENT
     assert ctrl.reduceMotion is config.DEFAULT_REDUCE_MOTION
     assert ctrl.reduceTransparency is config.DEFAULT_REDUCE_TRANSPARENCY
-    assert len(caplog.records) >= 4
+    assert ctrl.ambientGlow is config.DEFAULT_AMBIENT_GLOW
+    assert ctrl.liquidOptics is config.DEFAULT_LIQUID_OPTICS
+    assert len(caplog.records) >= 6
 
     caplog.clear()
     with caplog.at_level(logging.WARNING):

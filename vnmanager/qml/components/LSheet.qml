@@ -11,6 +11,7 @@ Popup {
     property bool closeOnEscape: true
     property bool closable: true
     property Item sourceItem: null
+    property Item backgroundItem: sourceItem
     property int sheetWidth: Theme.space3xl * 14
     default property alias bodyData: bodySlot.data
     property alias footerData: footerSlot.data
@@ -24,19 +25,42 @@ Popup {
     implicitWidth: Math.max(sheetWidth, contentCol.implicitWidth + leftPadding + rightPadding)
     implicitHeight: contentCol.implicitHeight + topPadding + bottomPadding
 
+    property bool _active: false
+
+    // 关闭时通过 PauseAnimation 保活，让 SpringValue 完整播放对称退场曲线
+    exit: Transition {
+        PauseAnimation { duration: Motion.exitDurationSheet }
+    }
+
     SpringValue {
         id: enterSpring
         preset: Motion.sheet
         value: 0
-        target: root.opened ? 1 : 0
+        target: root._active ? 1 : 0
+        onValueChanged: {
+            if (root.backgroundItem && !Motion.reduceMotion)
+                root.backgroundItem.scale = 1.0 - 0.015 * value
+        }
     }
 
     onAboutToShow: {
-        enterSpring.value = 0
-        enterSpring.velocity = 0
+        if (!visible) {
+            enterSpring.jump(0)
+        }
+        _active = true
     }
 
-    scale: 0.97 + 0.03 * enterSpring.value
+    onAboutToHide: {
+        _active = false
+    }
+
+    onClosed: {
+        _active = false
+        if (root.backgroundItem)
+            root.backgroundItem.scale = 1.0
+    }
+
+    scale: Motion.reduceMotion ? 1.0 : (0.97 + 0.03 * enterSpring.value)
     opacity: enterSpring.value
 
     // 与 LDialog 一致：通过颜色透明度驱动遮罩，避免 Popup 改写 dimmer.opacity
@@ -48,7 +72,7 @@ Popup {
         level: "thick"
         radius: Theme.radiusSheet
         sourceItem: root.sourceItem
-        active: root.opened
+        active: root._active
     }
 
     contentItem: ColumnLayout {

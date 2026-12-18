@@ -247,6 +247,152 @@ Item {
     assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
 
 
+def test_lglass_loads_liquid_glass_shader_and_syncs_capture_rect(qapp, qml_create, qml_theme_controller):
+    qml_theme_controller.set_reduce_transparency(False)
+    root = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+Item {
+    id: rootItem
+    width: 400
+    height: 300
+    property real offsetX: 120
+    Rectangle { id: bg; anchors.fill: parent }
+    LGlass {
+        objectName: "glass"
+        x: 50
+        y: 40
+        width: 160
+        height: 120
+        sourceItem: bg
+        captureSyncValue: rootItem.offsetX
+        transform: Translate { x: rootItem.offsetX }
+    }
+}
+"""
+    )
+    glass = root.findChild(QObject, "glass")
+    assert _wait_until(lambda: glass.findChild(QObject, "liquidGlassShader") is not None)
+    shader = glass.findChild(QObject, "liquidGlassShader")
+    assert "liquid_glass.frag.qsb" in str(shader.property("fragmentShader").toString())
+
+    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - 170.0) < 1.0)
+
+    root.setProperty("offsetX", 0.0)
+    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - 50.0) < 1.0)
+
+
+def test_ldrawer_syncs_glass_capture_rect_after_slide(qapp, qml_create, qml_theme_controller):
+    qml_theme_controller.set_reduce_transparency(False)
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 900
+    height: 600
+    visible: true
+    Item {
+        id: canvas
+        anchors.fill: parent
+        Rectangle { id: bg; anchors.fill: parent; color: "#ECECEC" }
+        LDrawer {
+            objectName: "drawer"
+            parent: canvas
+            sourceItem: bg
+            title: "Test"
+            drawerWidth: 320
+        }
+    }
+}
+"""
+    )
+    drawer = win.findChild(QObject, "drawer")
+    assert drawer is not None
+    QMetaObject.invokeMethod(drawer, "open", Qt.ConnectionType.DirectConnection)
+    assert _wait_until(lambda: drawer.property("opened") is True)
+
+    slide = drawer.findChild(QObject, "slideSpring")
+    assert _wait_until(lambda: abs(float(slide.property("value"))) < 1.0, timeout_ms=2000)
+
+    glass = drawer.property("background")
+    expected_x = float(drawer.property("x"))
+    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - expected_x) < 2.0)
+
+
+def test_lambient_backdrop_respects_toggle_and_reduce_transparency(qapp, qml_create, qml_theme_controller):
+    qml_theme_controller.set_reduce_transparency(False)
+    qml_theme_controller.set_ambient_glow(True)
+    root = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+Item {
+    width: 400
+    height: 300
+    LAmbientBackdrop {
+        objectName: "ambient"
+        anchors.fill: parent
+    }
+}
+"""
+    )
+    ambient = root.findChild(QObject, "ambient")
+    loader = ambient.findChild(QObject, "ambientGlowLoader")
+    assert loader is not None
+    assert _wait_until(lambda: loader.property("active") is True)
+
+    qml_theme_controller.set_ambient_glow(False)
+    assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
+
+    qml_theme_controller.set_ambient_glow(True)
+    assert _wait_until(lambda: loader.property("active") is True)
+
+    qml_theme_controller.set_reduce_transparency(True)
+    assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
+
+
+def test_ldialog_keeps_visible_during_exit_animation_then_closes(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 600
+    height: 400
+    visible: true
+    Item {
+        id: host
+        anchors.fill: parent
+        LDialog {
+            objectName: "dlg"
+            parent: host
+            backgroundItem: host
+            title: "Test Exit"
+            Text { text: "Body" }
+        }
+    }
+}
+"""
+    )
+    dlg = win.findChild(QObject, "dlg")
+    assert dlg is not None
+    QMetaObject.invokeMethod(dlg, "open", Qt.ConnectionType.DirectConnection)
+    assert _wait_until(lambda: dlg.property("opened") is True)
+
+    QMetaObject.invokeMethod(dlg, "close", Qt.ConnectionType.DirectConnection)
+    # 触发关闭瞬间应由 exit Transition 保活（不会立刻硬切隐藏），随后在退场动画结束后隐藏
+    assert dlg.property("visible") is True
+    assert _wait_until(lambda: dlg.property("visible") is False, timeout_ms=1500)
+
+
 def test_theme_tracking_and_accent_color(qapp, qml_create, qml_theme_controller):
     probe = qml_create(
         """

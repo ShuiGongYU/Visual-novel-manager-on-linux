@@ -10,9 +10,9 @@ import "dialogs"
 ApplicationWindow {
     id: settingsWin
 
-    width: 860
+    width: 920
     height: 620
-    minimumWidth: 780
+    minimumWidth: 840
     minimumHeight: 480
     visible: true
     title: qsTr("Settings")
@@ -35,6 +35,8 @@ ApplicationWindow {
             item.dialogBackground = settingsCanvas
         if ("overlayParent" in item)
             item.overlayParent = settingsCanvas
+        if ("topContentInset" in item)
+            item.topContentInset = settingsWin._toolbarHeight + Theme.floatInset * 2 + Theme.spaceMd
     }
 
     function _syncPage() {
@@ -66,9 +68,13 @@ ApplicationWindow {
             id: settingsBackdrop
             anchors.fill: parent
 
+            LAmbientBackdrop {
+                objectName: "settingsAmbientBackdrop"
+                anchors.fill: parent
+            }
+
             Item {
                 anchors.fill: parent
-                anchors.topMargin: settingsWin._toolbarHeight + Theme.floatInset * 2 + Theme.contentInset
                 anchors.leftMargin: Theme.contentInset
                 anchors.rightMargin: Theme.contentInset
                 anchors.bottomMargin: Theme.contentInset
@@ -104,16 +110,41 @@ ApplicationWindow {
             anchors.margins: Theme.floatInset
             height: settingsWin._toolbarHeight
 
-            LSegmented {
-                id: settingsSegmented
-                objectName: "settingsSegmented"
-                anchors.centerIn: parent
-                model: SettingsNavigationModel.segmentedItems
-                currentIndex: Math.max(0, SettingsNavigationModel.currentIndex)
-                onActivated: function(idx) {
-                    var item = model[idx]
-                    if (item && item.pageId)
-                        SettingsNavigationModel.activate(item.pageId)
+            LWindowDragArea {
+                anchors.fill: parent
+                targetWindow: settingsWin
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spaceMd
+                anchors.rightMargin: Theme.spaceMd
+                spacing: Theme.spaceSm
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                LSegmented {
+                    id: settingsSegmented
+                    objectName: "settingsSegmented"
+                    compact: settingsToolbar.width < 920
+                    model: SettingsNavigationModel.segmentedItems
+                    currentIndex: Math.max(0, SettingsNavigationModel.currentIndex)
+                    onActivated: function(idx) {
+                        var item = model[idx]
+                        if (item && item.pageId)
+                            SettingsNavigationModel.activate(item.pageId)
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                LWindowControls {
+                    targetWindow: settingsWin
+                    showDivider: false
                 }
             }
         }

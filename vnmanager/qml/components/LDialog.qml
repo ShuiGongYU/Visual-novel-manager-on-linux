@@ -8,6 +8,7 @@ Dialog {
 
     property Item backgroundItem: null
     property Item sourceItem: backgroundItem
+    property bool _active: false
 
     modal: true
     focus: true
@@ -15,28 +16,40 @@ Dialog {
     padding: Theme.spaceXl
     implicitWidth: Math.max(Theme.space3xl * 11, contentItem.implicitWidth + leftPadding + rightPadding)
 
+    // 关闭时通过 PauseAnimation 保活，让 SpringValue 完整播放对称退场曲线
+    exit: Transition {
+        PauseAnimation { duration: Motion.exitDurationFade }
+    }
+
     SpringValue {
         id: enterSpring
         preset: Motion.fade
         value: 0
-        target: root.opened ? 1 : 0
+        target: root._active ? 1 : 0
         onValueChanged: {
-            if (root.backgroundItem)
+            if (root.backgroundItem && !Motion.reduceMotion)
                 root.backgroundItem.scale = 1.0 - 0.02 * value
         }
     }
 
     onAboutToShow: {
-        enterSpring.value = 0
-        enterSpring.velocity = 0
+        if (!visible) {
+            enterSpring.jump(0)
+        }
+        _active = true
+    }
+
+    onAboutToHide: {
+        _active = false
     }
 
     onClosed: {
+        _active = false
         if (root.backgroundItem)
             root.backgroundItem.scale = 1.0
     }
 
-    scale: 1.05 - 0.05 * enterSpring.value
+    scale: Motion.reduceMotion ? 1.0 : (1.05 - 0.05 * enterSpring.value)
     opacity: enterSpring.value
 
     // 遮罩强度走颜色透明度：Popup 显隐时会直接改写 dimmer 的 opacity，绑定会被打断
@@ -48,7 +61,7 @@ Dialog {
         level: "thick"
         radius: Theme.radiusSheet
         sourceItem: root.sourceItem
-        active: root.opened
+        active: root._active
     }
 
     header: Item {

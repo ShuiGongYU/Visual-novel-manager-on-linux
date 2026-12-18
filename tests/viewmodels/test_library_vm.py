@@ -409,3 +409,29 @@ def test_library_vm_fill_developers_counts_dedup_error_and_single_game(qapp, mon
     vm.fillDevelopers()
     assert len(workers) == 3
     assert toasts[-1] == ("Filled 0, skipped 5", "success")
+
+
+def test_extract_cover_accent_color_and_fallbacks(tmp_path):
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QColor, QImage
+    from viewmodels.library_vm import _extract_cover_accent
+
+    # 纯蓝渐变色封面应提取出偏蓝的不透明主色调
+    blue_img = QImage(32, 32, QImage.Format.Format_RGBA8888)
+    blue_img.fill(QColor("#2563EB"))
+    blue_path = tmp_path / "blue.png"
+    assert blue_img.save(str(blue_path))
+    qurl = QUrl.fromLocalFile(str(blue_path))
+    accent_from_qurl = _extract_cover_accent(qurl)
+    assert accent_from_qurl.alpha() == 255
+    assert accent_from_qurl.blue() > accent_from_qurl.red()
+    accent = _extract_cover_accent(qurl.toString())
+    assert accent == accent_from_qurl
+
+    # 纯灰图与缺失文件应回退为透明色
+    gray_img = QImage(16, 16, QImage.Format.Format_RGBA8888)
+    gray_img.fill(QColor("#808080"))
+    gray_path = tmp_path / "gray.png"
+    assert gray_img.save(str(gray_path))
+    assert _extract_cover_accent(str(gray_path)).alpha() == 0
+    assert _extract_cover_accent(str(tmp_path / "missing.png")).alpha() == 0

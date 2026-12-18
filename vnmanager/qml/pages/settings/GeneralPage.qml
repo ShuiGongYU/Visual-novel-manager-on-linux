@@ -128,6 +128,7 @@ SettingsPageBase {
 
         LToolTip {
             visible: swatch.hovered
+            sourceItem: root.backdropSource
             text: swatch.accentKey
         }
     }
@@ -199,6 +200,7 @@ SettingsPageBase {
 
                 LToolTip {
                     visible: parent.hovered
+                    sourceItem: root.backdropSource
                     text: qsTr("Open the linux-rt-upscaler configuration interface")
                 }
             }
@@ -230,6 +232,7 @@ SettingsPageBase {
 
                             LToolTip {
                                 visible: parent.hovered
+                                sourceItem: root.backdropSource
                                 text: modelData.text
                             }
                         }
@@ -284,6 +287,7 @@ SettingsPageBase {
 
                 LToolTip {
                     visible: parent.hovered
+                    sourceItem: root.backdropSource
                     text: qsTr("Open SteamGridDB API settings in browser")
                 }
             }
@@ -391,6 +395,26 @@ SettingsPageBase {
                 objectName: "reduceTransparencySwitch"
                 checked: ThemeController.reduceTransparency
                 onToggled: ThemeController.reduceTransparency = checked
+            }
+        }
+
+        LFormRow {
+            label: qsTr("Ambient background glow")
+            LSwitch {
+                objectName: "ambientGlowSwitch"
+                enabled: !ThemeController.reduceTransparency
+                checked: ThemeController.ambientGlow
+                onToggled: ThemeController.ambientGlow = checked
+            }
+        }
+
+        LFormRow {
+            label: qsTr("Dynamic glass optics")
+            LSwitch {
+                objectName: "liquidOpticsSwitch"
+                enabled: !ThemeController.reduceTransparency && !ThemeController.reduceMotion
+                checked: ThemeController.liquidOptics
+                onToggled: ThemeController.liquidOptics = checked
             }
         }
 

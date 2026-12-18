@@ -157,6 +157,7 @@ ColumnLayout {
                         label: String(modelData.label || "")
 
                         LComboBox {
+                            sourceItem: root.backdropSource
                             Layout.preferredWidth: Theme.space3xl * 5 + Theme.spaceMd
                             model: [qsTr("Core default")].concat(optValues)
                             currentIndex: {
@@ -389,6 +390,7 @@ ColumnLayout {
 
             LComboBox {
                 id: targetPrefixCombo
+                sourceItem: root.backdropSource
                 Layout.fillWidth: true
                 model: root.adv.registryCopyTargets
             }

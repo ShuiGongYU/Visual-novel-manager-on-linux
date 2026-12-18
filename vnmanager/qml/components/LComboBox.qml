@@ -97,37 +97,54 @@ ComboBox {
     }
 
     popup: Popup {
+        id: comboPopup
         y: root.height + Theme.spaceXs
         width: Math.max(root.width, Theme.space3xl * 4)
         implicitHeight: Math.min(Theme.space3xl * 8, contentItem.implicitHeight + topPadding + bottomPadding)
         padding: Theme.spaceXs
 
+        property bool _active: false
+
+        exit: Transition {
+            PauseAnimation { duration: Motion.exitDurationQuick }
+        }
+
         SpringValue {
             id: popupSpring
             preset: Motion.quick
             value: 0
-            target: root.popup.visible ? 1 : 0
+            target: comboPopup._active ? 1 : 0
         }
 
         onAboutToShow: {
-            popupSpring.value = 0
-            popupSpring.velocity = 0
+            if (!visible) {
+                popupSpring.jump(0)
+            }
+            _active = true
         }
 
-        scale: 0.96 + 0.04 * popupSpring.value
+        onAboutToHide: {
+            _active = false
+        }
+
+        onClosed: {
+            _active = false
+        }
+
+        scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * popupSpring.value)
         opacity: popupSpring.value
 
         background: LGlass {
             level: "regular"
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem
-            active: root.popup.visible
+            active: comboPopup._active
         }
 
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight
-            model: root.popup.visible ? root.delegateModel : null
+            model: comboPopup.visible ? root.delegateModel : null
             currentIndex: root.highlightedIndex
             ScrollBar.vertical: LScrollBar {}
         }

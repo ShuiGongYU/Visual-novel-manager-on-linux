@@ -594,6 +594,7 @@ LDrawer {
                         LComboBox {
                             id: prefixCombo
                             objectName: "inspectorPrefixCombo"
+                            sourceItem: scrollArea
                             Layout.preferredWidth: GameEditor.features.prefixes
                                 ? (Theme.space3xl * 5 + Theme.spaceXs)
                                 : (Theme.space3xl * 6 + Theme.spaceMd)
@@ -848,6 +849,7 @@ LDrawer {
 
     ImageManagerPanel {
         anchors.fill: parent
+        backdropSource: root.sourceItem
     }
     }
 

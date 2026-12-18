@@ -101,6 +101,7 @@ jobs:
           test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/metadata.json
           test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/extension.js
           test -f VN-Manager.AppDir/usr/bin/_internal/qml/Main.qml
+          test -f VN-Manager.AppDir/usr/bin/_internal/qml/components/shaders/liquid_glass.frag.qsb
           test -f "VN-Manager.AppDir/usr/bin/_internal/qml/theme/fonts/Inter[opsz,wght].ttf"
           test -f "VN-Manager.AppDir/usr/bin/_internal/qml/theme/fonts/JetBrainsMono[wght].ttf"
           test -f VN-Manager.AppDir/usr/bin/_internal/locale/vnmanager_zh_CN.qm

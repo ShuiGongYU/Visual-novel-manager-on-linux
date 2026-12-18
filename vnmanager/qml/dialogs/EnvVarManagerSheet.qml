@@ -193,6 +193,7 @@ LSheet {
 
                     LComboBox {
                         id: typeCombo
+                        sourceItem: root.sourceItem
                         Layout.preferredWidth: Theme.space3xl * 3 + Theme.spaceMd
                         model: ["both", "proton", "wine"]
                         currentIndex: {
@@ -222,6 +223,7 @@ LSheet {
 
                         LToolTip {
                             visible: globalCheck.hovered
+                            sourceItem: root.sourceItem
                             text: qsTr(
                                 "These environment variables will be automatically selected when adding a new game.\n" +
                                 "They will also be automatically applied from the 'Run in Prefix' dialog."

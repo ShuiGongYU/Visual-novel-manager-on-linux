@@ -50,7 +50,7 @@ Item {
         _menuState = LibraryViewModel.menuStateFor(name)
         _rebuildLabelSubmenu()
         _syncWineSubmenu()
-        gameMenu.popup(anchorItem, mx, my)
+        gameMenu.openAt(anchorItem, mx, my)
     }
 
     function _rebuildLabelSubmenu() {

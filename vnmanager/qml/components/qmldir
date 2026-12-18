@@ -1,5 +1,6 @@
 module components
 CrossFade 1.0 CrossFade.qml
+LAmbientBackdrop 1.0 LAmbientBackdrop.qml
 LAutocompleteField 1.0 LAutocompleteField.qml
 LBadge 1.0 LBadge.qml
 LButton 1.0 LButton.qml
@@ -31,3 +32,5 @@ LTextArea 1.0 LTextArea.qml
 LTextField 1.0 LTextField.qml
 LToast 1.0 LToast.qml
 LToolTip 1.0 LToolTip.qml
+LWindowControls 1.0 LWindowControls.qml
+LWindowDragArea 1.0 LWindowDragArea.qml

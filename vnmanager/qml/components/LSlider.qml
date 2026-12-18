@@ -26,11 +26,19 @@ Slider {
         }
     }
 
+    SpringValue {
+        id: handleScaleSpring
+        preset: Motion.quick
+        value: 1.0
+        target: (root.pressed && Theme.liquidOptics) ? 1.14 : 1.0
+    }
+
     handle: Item {
         x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
         y: root.topPadding + root.availableHeight / 2 - height / 2
         width: Theme.spaceLg
         height: Theme.spaceLg
+        scale: handleScaleSpring.value
 
         Rectangle {
             anchors.fill: parent
@@ -44,8 +52,8 @@ Slider {
             anchors.fill: parent
             radius: Theme.radiusCapsule
             color: Theme.thumbColor
-            border.width: root.visualFocus ? Theme.focusRingWidth : 0
-            border.color: Theme.focusRing
+            border.width: root.visualFocus ? Theme.focusRingWidth : Theme.borderWidth
+            border.color: root.visualFocus ? Theme.focusRing : Qt.rgba(0, 0, 0, 0.08)
         }
     }
 }

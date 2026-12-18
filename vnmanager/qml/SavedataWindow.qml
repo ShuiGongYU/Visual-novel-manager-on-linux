@@ -12,6 +12,7 @@ ApplicationWindow {
     objectName: "savedataWindow"
 
     readonly property int _gdriveColumn: SavedataManagement.hasPrefixColumn ? 3 : 2
+    readonly property int _toolbarHeight: Theme.controlHeightLg + Theme.spaceMd
     property string _copyGame: ""
     property string _configGame: ""
     property string _overwritePrefix: ""
@@ -119,6 +120,7 @@ ApplicationWindow {
 
                         LToolTip {
                             visible: parent.hovered
+                            sourceItem: contentHost
                             text: qsTr("Attempts to find the savedata folder automatically")
                         }
                     }
@@ -181,9 +183,16 @@ ApplicationWindow {
         id: contentHost
         anchors.fill: parent
 
+        LAmbientBackdrop {
+            anchors.fill: parent
+        }
+
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: Theme.contentInset
+            anchors.topMargin: root._toolbarHeight + Theme.floatInset * 2 + Theme.spaceMd
+            anchors.leftMargin: Theme.contentInset
+            anchors.rightMargin: Theme.contentInset
+            anchors.bottomMargin: Theme.contentInset
             spacing: Theme.spaceMd
 
             Text {
@@ -204,15 +213,6 @@ ApplicationWindow {
                 font: Theme.body
                 color: Theme.secondaryLabel
                 wrapMode: Text.WordWrap
-            }
-
-            LTextField {
-                id: searchField
-                objectName: "savedataSearchField"
-                Layout.preferredWidth: Math.max(Theme.space3xl * 7, root.width * 0.25)
-                leadingIcon: "search"
-                placeholderText: qsTr("Search games...")
-                onTextChanged: SavedataManagement.filterText = text
             }
 
             LTable {
@@ -246,6 +246,52 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     indeterminate: true
                 }
+            }
+        }
+    }
+
+    LGlass {
+        level: "regular"
+        radius: Theme.radiusPanel
+        sourceItem: contentHost
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.floatInset
+        height: root._toolbarHeight
+
+        LWindowDragArea {
+            anchors.fill: parent
+            targetWindow: root
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spaceLg
+            anchors.rightMargin: Theme.spaceMd
+            spacing: Theme.spaceSm
+
+            Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 80
+                text: root.title
+                font: Theme.title2
+                color: Theme.label
+                elide: Text.ElideRight
+            }
+
+            LTextField {
+                id: searchField
+                objectName: "savedataSearchField"
+                Layout.minimumWidth: 120
+                Layout.preferredWidth: Math.min(240, Math.max(140, root.width * 0.22))
+                leadingIcon: "search"
+                placeholderText: qsTr("Search games...")
+                onTextChanged: SavedataManagement.filterText = text
+            }
+
+            LWindowControls {
+                targetWindow: root
             }
         }
     }

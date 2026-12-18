@@ -13,6 +13,13 @@ CheckBox {
     spacing: Theme.spaceSm
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
+    SpringValue {
+        id: checkSpring
+        preset: Motion.quick
+        value: root._filled ? 1.0 : 0.0
+        target: root._filled ? 1.0 : 0.0
+    }
+
     indicator: Rectangle {
         implicitWidth: Theme.spaceLg
         implicitHeight: Theme.spaceLg
@@ -21,6 +28,11 @@ CheckBox {
         color: root._filled ? Theme.accent : (root.hovered ? Theme.hoverFill : Theme.secondaryFill)
         border.width: root._filled ? 0 : Theme.borderWidth
         border.color: Theme.separator
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -34,7 +46,9 @@ CheckBox {
 
         LIcon {
             anchors.centerIn: parent
-            visible: root.checkState === Qt.Checked
+            visible: root.checkState === Qt.Checked && checkSpring.value > 0.01
+            scale: Motion.reduceMotion ? 1.0 : (0.65 + 0.35 * checkSpring.value)
+            opacity: checkSpring.value
             name: "check"
             size: Theme.iconSm - Theme.borderWidth * 2
             color: Theme.accentOn
@@ -42,7 +56,9 @@ CheckBox {
 
         Rectangle {
             anchors.centerIn: parent
-            visible: root.checkState === Qt.PartiallyChecked
+            visible: root.checkState === Qt.PartiallyChecked && checkSpring.value > 0.01
+            scale: Motion.reduceMotion ? 1.0 : (0.65 + 0.35 * checkSpring.value)
+            opacity: checkSpring.value
             width: Theme.spaceSm
             height: Theme.borderWidth * 2
             radius: Theme.radiusCapsule

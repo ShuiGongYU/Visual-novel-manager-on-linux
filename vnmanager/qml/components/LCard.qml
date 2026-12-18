@@ -27,6 +27,19 @@ Control {
             anchors.fill: parent
             radius: Theme.radiusCard
             color: Theme.contentBackground
+            border.width: Theme.borderWidth
+            border.color: Theme.separator
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.leftMargin: Theme.radiusCard
+                anchors.rightMargin: Theme.radiusCard
+                height: Theme.borderWidth
+                visible: !Theme.reduceTransparency
+                color: Theme.dark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(1, 1, 1, 0.85)
+            }
         }
     }
 
