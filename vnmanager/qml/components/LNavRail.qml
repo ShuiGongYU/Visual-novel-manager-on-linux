@@ -14,6 +14,7 @@ FocusScope {
     signal groupToggled(string groupId)
     signal itemContextMenuRequested(int index, var modelData, real x, real y)
     signal groupContextMenuRequested(string groupId, var modelData, real x, real y)
+    signal gameDroppedOnFolder(string gameName, string folderId)
 
     function _itemAt(idx) {
         if (!root.model || idx < 0 || idx >= root.model.length)
@@ -223,6 +224,7 @@ FocusScope {
                 readonly property bool headerExpanded: !isHeader || root._isExpanded(modelData)
                 readonly property string headerGroupId: isHeader && modelData && modelData.groupId !== undefined ? String(modelData.groupId) : ""
                 readonly property bool selected: !isHeader && !isHidden && index === root.currentIndex
+                readonly property bool isFolderRow: !isHeader && modelData && modelData.filterKind === "folder"
                 readonly property string itemText: isHeader ? root._headerText(modelData) : (modelData && modelData.text !== undefined ? String(modelData.text) : "")
                 readonly property string itemIcon: !isHeader && modelData && modelData.icon !== undefined ? String(modelData.icon) : ""
                 readonly property bool hasCount: !isHeader && modelData && modelData.count !== undefined && modelData.count !== null && modelData.count !== ""
@@ -336,21 +338,69 @@ FocusScope {
                     }
                 }
 
-                // 导航条目（左图标 + 标题 + 右侧计数）
+                // 导航条目（左图标 + 标题 + 右侧计数 + 文件夹拖放接收区）
                 Item {
                     id: navEntryContainer
                     anchors.fill: parent
                     visible: !rowItem.isHeader && !rowItem.isHidden
                     opacity: revealOpacity.value
+                    scale: dropScaleSpring.value
                     transform: Translate { y: revealShift.value }
+
+                    SpringValue {
+                        id: dropScaleSpring
+                        preset: Motion.quick
+                        value: 1.0
+                        target: (!Motion.reduceMotion && folderDropArea.containsDrag) ? 1.03 : 1.0
+                    }
+
+                    SpringValue {
+                        id: countRollY
+                        preset: Motion.quick
+                        value: 0
+                        target: 0
+                    }
+
+                    SpringValue {
+                        id: countRollOpacity
+                        preset: Motion.quick
+                        value: 1.0
+                        target: 1.0
+                    }
+
+                    Connections {
+                        target: rowItem
+                        function onCountTextChanged() {
+                            if (!rowItem.isFolderRow)
+                                return
+                            if (Motion.reduceMotion) {
+                                countRollY.jump(0)
+                                countRollOpacity.jump(1.0)
+                            } else {
+                                countRollY.jump(Theme.spaceSm)
+                                countRollY.target = 0
+                                countRollOpacity.jump(0.2)
+                                countRollOpacity.target = 1.0
+                            }
+                        }
+                    }
 
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.radiusControl
-                        visible: !rowItem.selected
-                        color: itemMouse.containsPress
-                            ? Theme.pressedFill
-                            : (itemMouse.containsMouse ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))
+                        visible: !rowItem.selected || folderDropArea.containsDrag
+                        border.width: folderDropArea.containsDrag ? Theme.borderWidth : 0
+                        border.color: Theme.accent
+                        color: folderDropArea.containsDrag
+                            ? Theme.accentSubtle
+                            : (itemMouse.containsPress
+                                ? Theme.pressedFill
+                                : (itemMouse.containsMouse ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0)))
+
+                        Behavior on color {
+                            enabled: !Motion.reduceMotion
+                            ColorAnimation { duration: Motion.colorDuration }
+                        }
                     }
 
                     RowLayout {
@@ -377,8 +427,32 @@ FocusScope {
                         Text {
                             visible: rowItem.hasCount
                             text: rowItem.countText
+                            opacity: countRollOpacity.value
+                            transform: Translate { y: countRollY.value }
                             font: Theme._makeFont(Theme.fontSizeCallout, Font.Normal, ({ "tnum": 1 }))
                             color: rowItem.selected ? Theme.accentOn : Theme.secondaryLabel
+                        }
+                    }
+
+                    DropArea {
+                        id: folderDropArea
+                        objectName: rowItem.isFolderRow ? ("folderDropArea_" + String(rowItem.modelData.filterValue || "")) : ""
+                        anchors.fill: parent
+                        enabled: rowItem.isFolderRow
+                        keys: ["vnmanager/game"]
+                        onDropped: function(drop) {
+                            if (!rowItem.isFolderRow || !drop.source)
+                                return
+                            var gameName = String(drop.source.gameName || "")
+                            var folderId = String(rowItem.modelData.filterValue || "")
+                            if (gameName === "" || folderId === "")
+                                return
+                            if (drop.source.parent && typeof drop.source.acceptDropAt === "function") {
+                                var pt = navEntryContainer.mapToItem(drop.source.parent, navEntryContainer.width / 2, navEntryContainer.height / 2)
+                                drop.source.acceptDropAt(pt.x, pt.y)
+                            }
+                            drop.accept(Qt.CopyAction)
+                            root.gameDroppedOnFolder(gameName, folderId)
                         }
                     }
 

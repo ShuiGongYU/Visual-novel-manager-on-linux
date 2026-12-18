@@ -69,9 +69,7 @@ ApplicationWindow {
                     count: entry.count,
                     filterKind: entry.filterKind,
                     filterValue: entry.filterValue,
-                    groupId: grp.id,
-                    canMoveUp: Boolean(entry.canMoveUp),
-                    canMoveDown: Boolean(entry.canMoveDown)
+                    groupId: grp.id
                 })
             }
         }
@@ -97,21 +95,28 @@ ApplicationWindow {
         return result
     }
 
-    property string _contextTagName: ""
-    property bool _contextTagCanMoveUp: false
-    property bool _contextTagCanMoveDown: false
-    property string _renameTagOldName: ""
-    property string _pendingDeleteTag: ""
+    property string _contextFolderId: ""
+    property string _contextFolderName: ""
+    property string _renameFolderId: ""
+    property string _pendingDeleteFolderId: ""
+    property string _pendingDeleteFolderName: ""
 
     function _filterDisplayTitle() {
         var kind = LibraryViewModel.filterKind
         var val = LibraryViewModel.filterValue
-        if (kind === "untagged")
-            return qsTr("Untagged")
-        if (kind === "status") {
+        if (kind === "ungrouped")
+            return qsTr("Ungrouped")
+        var groupId = ""
+        if (kind === "status")
+            groupId = "status"
+        else if (kind === "source")
+            groupId = "sources"
+        else if (kind === "folder")
+            groupId = "folders"
+        if (groupId !== "") {
             var groups = LibraryViewModel.sidebarGroups || []
             for (var g = 0; g < groups.length; ++g) {
-                if (groups[g].id !== "status")
+                if (groups[g].id !== groupId)
                     continue
                 var items = groups[g].items || []
                 for (var i = 0; i < items.length; ++i) {
@@ -616,20 +621,22 @@ ApplicationWindow {
                         onItemContextMenuRequested: function(_idx, itemData, mx, my) {
                             if (!itemData)
                                 return
-                            if (itemData.filterKind === "tag") {
-                                root._contextTagName = String(itemData.filterValue || "")
-                                root._contextTagCanMoveUp = Boolean(itemData.canMoveUp)
-                                root._contextTagCanMoveDown = Boolean(itemData.canMoveDown)
-                                sidebarTagMenu.openAt(navRail, mx, my)
+                            if (itemData.filterKind === "folder") {
+                                root._contextFolderId = String(itemData.filterValue || "")
+                                root._contextFolderName = String(itemData.text || "")
+                                sidebarFolderMenu.openAt(navRail, mx, my)
                             } else if (itemData.filterKind === "all") {
                                 sidebarAllGamesMenu.openAt(navRail, mx, my)
                             }
                         }
                         onGroupContextMenuRequested: function(groupId, _groupData, mx, my) {
-                            if (groupId === "tags")
-                                sidebarTagsGroupMenu.openAt(navRail, mx, my)
+                            if (groupId === "folders")
+                                sidebarFoldersGroupMenu.openAt(navRail, mx, my)
                             else if (groupId === "developers")
                                 sidebarDevelopersGroupMenu.openAt(navRail, mx, my)
+                        }
+                        onGameDroppedOnFolder: function(gameName, folderId) {
+                            LibraryViewModel.addGameToFolder(gameName, folderId)
                         }
                     }
                 }
@@ -990,70 +997,57 @@ ApplicationWindow {
             sourceItem: backdropHost
         }
 
-        // 侧栏标签项右键菜单
+        // 侧栏文件夹项右键菜单
         LMenu {
-            id: sidebarTagMenu
-            objectName: "sidebarTagContextMenu"
+            id: sidebarFolderMenu
+            objectName: "sidebarFolderContextMenu"
             sourceItem: backdropHost
 
             LMenuItem {
-                objectName: "sidebarTagRenameItem"
+                objectName: "sidebarFolderRenameItem"
                 iconName: "pencil"
                 text: qsTr("Rename...")
                 onTriggered: {
-                    root._renameTagOldName = root._contextTagName
-                    renameTagInput.text = root._contextTagName
-                    renameTagSheet.open()
-                    renameTagInput.forceActiveFocus()
-                    renameTagInput.selectAll()
+                    root._renameFolderId = root._contextFolderId
+                    renameFolderInput.text = root._contextFolderName
+                    renameFolderSheet.open()
+                    renameFolderInput.forceActiveFocus()
+                    renameFolderInput.selectAll()
                 }
-            }
-
-            LMenuItem {
-                objectName: "sidebarTagMoveUpItem"
-                enabled: root._contextTagCanMoveUp
-                text: qsTr("Move Up")
-                onTriggered: LibraryViewModel.moveTag(root._contextTagName, -1)
-            }
-
-            LMenuItem {
-                objectName: "sidebarTagMoveDownItem"
-                enabled: root._contextTagCanMoveDown
-                text: qsTr("Move Down")
-                onTriggered: LibraryViewModel.moveTag(root._contextTagName, 1)
             }
 
             LMenuSeparator {}
 
             LMenuItem {
-                objectName: "sidebarTagDeleteItem"
+                objectName: "sidebarFolderDeleteItem"
                 iconName: "trash-2"
                 destructive: true
                 text: qsTr("Delete")
                 onTriggered: {
-                    root._pendingDeleteTag = root._contextTagName
-                    deleteTagDialog.ask(
-                        qsTr("Delete Tag"),
-                        qsTr("Delete tag \"%1\"? Games will not be deleted.").arg(root._contextTagName)
+                    root._pendingDeleteFolderId = root._contextFolderId
+                    root._pendingDeleteFolderName = root._contextFolderName
+                    deleteFolderDialog.ask(
+                        qsTr("Delete Folder"),
+                        qsTr("Delete folder \"%1\"? Games will not be deleted.").arg(root._contextFolderName)
                     )
                 }
             }
         }
 
-        // 侧栏标签分组头右键菜单
+        // 侧栏文件夹分组头右键菜单
         LMenu {
-            id: sidebarTagsGroupMenu
-            objectName: "sidebarTagsGroupContextMenu"
+            id: sidebarFoldersGroupMenu
+            objectName: "sidebarFoldersGroupContextMenu"
             sourceItem: backdropHost
 
             LMenuItem {
-                objectName: "sidebarNewTagItem"
+                objectName: "sidebarNewFolderItem"
                 iconName: "plus"
-                text: qsTr("New Tag...")
+                text: qsTr("New Folder...")
                 onTriggered: {
-                    newSidebarTagInput.text = ""
-                    newSidebarTagSheet.open()
-                    newSidebarTagInput.forceActiveFocus()
+                    newSidebarFolderInput.text = ""
+                    newSidebarFolderSheet.open()
+                    newSidebarFolderInput.forceActiveFocus()
                 }
             }
         }
@@ -1088,24 +1082,24 @@ ApplicationWindow {
             }
         }
 
-        // 重命名标签表单
+        // 重命名文件夹表单
         LSheet {
-            id: renameTagSheet
-            objectName: "renameTagSheet"
+            id: renameFolderSheet
+            objectName: "renameFolderSheet"
             parent: mainCanvas
             sourceItem: backdropHost
-            title: qsTr("Rename Tag")
+            title: qsTr("Rename Folder")
 
             LFormSection {
                 Layout.fillWidth: true
 
                 LFormRow {
-                    label: qsTr("Tag")
+                    label: qsTr("Folder")
                     LTextField {
-                        id: renameTagInput
-                        objectName: "renameTagInput"
-                        placeholderText: qsTr("Enter tag name...")
-                        onAccepted: if (renameTagAcceptBtn.enabled) renameTagAcceptBtn.clicked()
+                        id: renameFolderInput
+                        objectName: "renameFolderInput"
+                        placeholderText: qsTr("Enter folder name...")
+                        onAccepted: if (renameFolderAcceptBtn.enabled) renameFolderAcceptBtn.clicked()
                     }
                 }
             }
@@ -1115,40 +1109,40 @@ ApplicationWindow {
                 LButton {
                     variant: "bordered"
                     text: qsTr("Cancel")
-                    onClicked: renameTagSheet.close()
+                    onClicked: renameFolderSheet.close()
                 },
                 LButton {
-                    id: renameTagAcceptBtn
-                    objectName: "renameTagAcceptButton"
+                    id: renameFolderAcceptBtn
+                    objectName: "renameFolderAcceptButton"
                     variant: "prominent"
                     text: qsTr("Accept")
-                    enabled: renameTagInput.text.trim() !== ""
+                    enabled: renameFolderInput.text.trim() !== ""
                     onClicked: {
-                        if (LibraryViewModel.renameTag(root._renameTagOldName, renameTagInput.text.trim()))
-                            renameTagSheet.close()
+                        if (LibraryViewModel.renameFolder(root._renameFolderId, renameFolderInput.text.trim()))
+                            renameFolderSheet.close()
                     }
                 }
             ]
         }
 
-        // 新建标签表单
+        // 新建文件夹表单
         LSheet {
-            id: newSidebarTagSheet
-            objectName: "newSidebarTagSheet"
+            id: newSidebarFolderSheet
+            objectName: "newSidebarFolderSheet"
             parent: mainCanvas
             sourceItem: backdropHost
-            title: qsTr("New Tag")
+            title: qsTr("New Folder")
 
             LFormSection {
                 Layout.fillWidth: true
 
                 LFormRow {
-                    label: qsTr("Tag")
+                    label: qsTr("Folder")
                     LTextField {
-                        id: newSidebarTagInput
-                        objectName: "newSidebarTagInput"
-                        placeholderText: qsTr("Enter tag name...")
-                        onAccepted: if (newSidebarTagAcceptBtn.enabled) newSidebarTagAcceptBtn.clicked()
+                        id: newSidebarFolderInput
+                        objectName: "newSidebarFolderInput"
+                        placeholderText: qsTr("Enter folder name...")
+                        onAccepted: if (newSidebarFolderAcceptBtn.enabled) newSidebarFolderAcceptBtn.clicked()
                     }
                 }
             }
@@ -1158,17 +1152,17 @@ ApplicationWindow {
                 LButton {
                     variant: "bordered"
                     text: qsTr("Cancel")
-                    onClicked: newSidebarTagSheet.close()
+                    onClicked: newSidebarFolderSheet.close()
                 },
                 LButton {
-                    id: newSidebarTagAcceptBtn
-                    objectName: "newSidebarTagAcceptButton"
+                    id: newSidebarFolderAcceptBtn
+                    objectName: "newSidebarFolderAcceptButton"
                     variant: "prominent"
                     text: qsTr("Accept")
-                    enabled: newSidebarTagInput.text.trim() !== ""
+                    enabled: newSidebarFolderInput.text.trim() !== ""
                     onClicked: {
-                        if (LibraryViewModel.addTag(newSidebarTagInput.text.trim()))
-                            newSidebarTagSheet.close()
+                        if (LibraryViewModel.createFolder(newSidebarFolderInput.text.trim()) !== "")
+                            newSidebarFolderSheet.close()
                     }
                 }
             ]
@@ -1176,14 +1170,14 @@ ApplicationWindow {
     }
 
     ConfirmDialog {
-        id: deleteTagDialog
-        objectName: "deleteTagConfirmDialog"
+        id: deleteFolderDialog
+        objectName: "deleteFolderConfirmDialog"
         parent: mainCanvas
         backgroundItem: mainCanvas
         sourceItem: backdropHost
         destructive: true
         confirmText: qsTr("Delete")
-        onConfirmed: LibraryViewModel.deleteTag(root._pendingDeleteTag)
+        onConfirmed: LibraryViewModel.deleteFolder(root._pendingDeleteFolderId)
     }
 
     LDialog {

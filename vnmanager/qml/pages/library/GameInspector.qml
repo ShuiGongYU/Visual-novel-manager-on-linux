@@ -45,16 +45,6 @@ LDrawer {
         var clean = (rawText || "").trim()
         if (clean === "" || GameEditor.originalName === "")
             return
-        var exists = false
-        var all = LibraryViewModel.allTags || []
-        for (var i = 0; i < all.length; ++i) {
-            if (String(all[i]) === clean) {
-                exists = true
-                break
-            }
-        }
-        if (!exists)
-            LibraryViewModel.addTag(clean)
         if (root._selectedTags.indexOf(clean) < 0)
             LibraryViewModel.toggleGameTag(GameEditor.originalName, clean)
         tagAddField.text = ""
