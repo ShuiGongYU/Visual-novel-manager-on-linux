@@ -21,6 +21,7 @@ from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_center_vm import ImportCenterViewModel
 from viewmodels.library_sources_vm import LibrarySourcesViewModel
 from viewmodels.library_vm import LibraryViewModel
+from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
@@ -72,6 +73,13 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
             icon="settings",
             section="settings",
             qml="pages/settings/GeneralPage.qml",
+        ),
+        PageSpec(
+            page_id="settings.metadata",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Metadata"),
+            icon="search",
+            section="settings",
+            qml="pages/settings/MetadataPage.qml",
         ),
         PageSpec(
             page_id="settings.sources",
@@ -144,6 +152,7 @@ def create_main_window(
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(platform=platform, env_var_manager=env_var_manager)
+    metadata_settings = MetadataSettingsViewModel(settings=settings)
     gdrive_auth = GdriveAuthModel()
     system_info = SystemInfoModel(platform=platform)
     about = AboutModel(platform=platform)
@@ -230,6 +239,7 @@ def create_main_window(
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
         "AppSettings": app_settings,
+        "MetadataSettings": metadata_settings,
         "GdriveAuth": gdrive_auth,
         "SystemInfo": system_info,
         "About": about,

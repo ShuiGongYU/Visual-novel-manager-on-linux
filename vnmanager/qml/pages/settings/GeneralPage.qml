@@ -13,7 +13,7 @@ SettingsPageBase {
     objectName: "generalSettingsPage"
 
     readonly property var _features: AppSettings.features
-    readonly property var _nameSources: ["vndb", "sgdb", "none"]
+    readonly property var _nameSources: ["vndb", "bangumi", "ymgal", "sgdb", "none"]
     readonly property var _logLevels: ["DEBUG", "INFO", "ERROR"]
     readonly property var _themeModes: ["system", "light", "dark"]
     readonly property var _accentKeys: ["blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"]
@@ -293,7 +293,7 @@ SettingsPageBase {
             label: qsTr("Name autocomplete")
             LSegmented {
                 objectName: "nameAutocompleteSegmented"
-                model: [qsTr("VNDB"), qsTr("SteamGridDB"), qsTr("None")]
+                model: [qsTr("VNDB"), qsTr("Bangumi"), qsTr("Ymgal"), qsTr("SteamGridDB"), qsTr("None")]
                 currentIndex: Math.max(0, root._nameSources.indexOf(String(root.v("name_autocomplete"))))
                 onActivated: function(idx) { AppSettings.setValue("name_autocomplete", root._nameSources[idx]) }
             }

@@ -7,6 +7,7 @@ from PySide6.QtCore import QCoreApplication
 
 from core import config
 from core.logging_manager import setup_logging
+from core.metadata.merger import default_field_priorities, normalize_field_priorities
 from core.pc98_manager import Pc98Manager
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
@@ -16,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 ZOOM_STEPS = (0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.35, 1.5, 1.75)
 LOG_LEVELS = ("DEBUG", "INFO", "ERROR")
-NAME_AUTOCOMPLETE_SOURCES = ("vndb", "sgdb", "none")
+NAME_AUTOCOMPLETE_SOURCES = ("vndb", "bangumi", "ymgal", "sgdb", "none")
 COVER_EXTENSIONS = ["*.jpg", "*.png", "*.JPG", "*.PNG"]
 DIRECTORY_KEYS = (
     config.USER_CONF_PREFIXES_PATH,
@@ -127,6 +128,14 @@ _SCHEMA: dict[str, SettingRule] = {
     _nested(config.USER_CONF_EMULATION, config.USER_CONF_EMULATION_PC98_SYSTEM_PATH): _str(
         Pc98Manager.get_managed_system_path_default
     ),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_VNDB_ENABLED): _bool(True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_ENABLED): _bool(True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_YMGAL_ENABLED): _bool(True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_TIMEOUT): _int(10, 1, 120),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_TOKEN): _str(strip=True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_FIELD_PRIORITIES): SettingRule(
+        "priority_map", default_field_priorities
+    ),
 }
 for _key in _EMULATOR_KEYS:
     _SCHEMA[_nested(config.USER_CONF_EMULATION, _key)] = _str()
@@ -194,6 +203,10 @@ class SettingsService:
                 if math.isclose(float(value), step, abs_tol=1e-9):
                     return step
             raise invalid
+        if rule.kind == "priority_map":
+            if not isinstance(value, dict):
+                raise invalid
+            return normalize_field_priorities(value)
         raise invalid
 
     @staticmethod

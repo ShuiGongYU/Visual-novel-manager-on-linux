@@ -11,6 +11,7 @@ from core.importing.repositories import ScanResultRepository
 from core.timetracker.log_manager import LogManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
@@ -154,6 +155,7 @@ def _qml_session(qapp, tmp_path_factory):
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(env_var_manager=env_var_manager)
+    metadata_settings = MetadataSettingsViewModel()
     gdrive_auth = GdriveAuthModel(worker_factory=FakeAuthWorker)
     system_info = SystemInfoModel(worker_factory=FakeInfoWorker)
     about = AboutModel(worker_factory=FakeInfoWorker)
@@ -241,6 +243,7 @@ def _qml_session(qapp, tmp_path_factory):
             "PrefixEditor": prefix_editor,
             "Runners": runners_vm,
             "AppSettings": app_settings,
+            "MetadataSettings": metadata_settings,
             "GdriveAuth": gdrive_auth,
             "SystemInfo": system_info,
             "About": about,

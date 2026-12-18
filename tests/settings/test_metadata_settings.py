@@ -1,0 +1,35 @@
+from core import config
+from core.settings_manager import SettingsManager
+from services.settings_service import SettingsService
+from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
+
+
+def test_metadata_settings_read_write_and_vm(qapp, tmp_path):
+    settings = SettingsManager()
+
+    assert SettingsService.read(settings, "metadata.vndb_enabled") is True
+    assert SettingsService.read(settings, "metadata.bangumi_enabled") is True
+    assert SettingsService.read(settings, "metadata.ymgal_enabled") is True
+    assert SettingsService.read(settings, "metadata.timeout_seconds") == 10
+    assert SettingsService.read(settings, "metadata.bangumi_token") == ""
+
+    SettingsService.write(settings, config.USER_CONF_NAME_AUTOCOMPLETE, "bangumi")
+    assert SettingsService.read(settings, config.USER_CONF_NAME_AUTOCOMPLETE) == "bangumi"
+
+    vm = MetadataSettingsViewModel(settings=settings)
+    vm.set_bangumi_enabled(False)
+    vm.set_timeout_seconds(25)
+    vm.set_bangumi_token("  tok-123  ")
+
+    assert vm.bangumiEnabled is False
+    assert vm.timeoutSeconds == 25
+    assert vm.bangumiToken == "tok-123"
+
+    # 移动字段优先级：将 bangumi 左移到第一位
+    vm.moveSourcePriority("description", "bangumi", -1)
+    desc_entry = next(item for item in vm.fieldPriorities if item["field"] == "description")
+    assert desc_entry["order"][0] == "bangumi"
+
+    vm.resetPriorities()
+    desc_entry_reset = next(item for item in vm.fieldPriorities if item["field"] == "description")
+    assert desc_entry_reset["order"] == ["vndb", "bangumi", "ymgal"]

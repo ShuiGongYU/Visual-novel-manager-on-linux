@@ -1,0 +1,63 @@
+import time
+
+from core.metadata.models import MetadataHit, MetadataRecord
+from services.metadata.workers import MetadataAggregateWorker
+
+
+class _FastProvider:
+    def __init__(self, source: str, title: str, description: str):
+        self.source = source
+        self._title = title
+        self._description = description
+
+    def search(self, name: str):
+        return [MetadataHit(source=self.source, id="1", title=self._title)]
+
+    def fetch(self, item_id: str):
+        return MetadataRecord(
+            source=self.source,
+            id=item_id,
+            title=self._title,
+            description=self._description,
+        )
+
+
+class _SlowProvider:
+    source = "ymgal"
+
+    def search(self, name: str):
+        time.sleep(2.5)
+        return [MetadataHit(source="ymgal", id="9", title=name)]
+
+    def fetch(self, item_id: str):
+        return MetadataRecord(source="ymgal", id=item_id, title="Slow")
+
+
+def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "services.metadata.workers._download_cover_image",
+        lambda url, prefix, timeout=10.0: "",
+    )
+
+    worker = MetadataAggregateWorker(
+        "CLANNAD",
+        enabled_sources=["vndb", "bangumi", "ymgal"],
+        field_priorities={"description": ["ymgal", "bangumi", "vndb"]},
+        timeout_seconds=1,
+        providers={
+            "vndb": _FastProvider("vndb", "CLANNAD", "VNDB desc"),
+            "bangumi": _FastProvider("bangumi", "CLANNAD", "BGM desc"),
+            "ymgal": _SlowProvider(),
+        },
+    )
+
+    results = []
+    worker.finished.connect(lambda name, payload: results.append((name, payload)))
+    worker.run()
+
+    assert len(results) == 1
+    name, payload = results[0]
+    assert name == "CLANNAD"
+    record = payload["record"]
+    assert record.description == "BGM desc"
+    assert "ymgal" not in record.source_ids

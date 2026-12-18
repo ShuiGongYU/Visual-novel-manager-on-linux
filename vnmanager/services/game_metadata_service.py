@@ -3,18 +3,21 @@ from typing import Any, Optional
 
 from PySide6.QtCore import QObject, Signal
 
+from core import config
 from core.game_manager import GameManager
+from core.metadata.merger import SUPPORTED_SOURCES
+from core.metadata.models import MetadataRecord
+from core.settings_manager import SettingsManager
 from core.steamgrid_manager import SteamGridDbManager
-from core.system_utils import SystemUtils
-from core.vndb_manager import VndbManager
+from services.metadata.workers import MetadataAggregateWorker
+from services.settings_service import SettingsService
 from services.workers.steamgrid_workers import SteamGridDbCoverWorker
-from services.workers.vndb_workers import VndbWorker
 
 logger = logging.getLogger(__name__)
 
 
 class GameMetadataService(QObject):
-    """封装 VNDB 与 SteamGridDB 元数据及封面后台拉取的单例服务。"""
+    """封装多数据源聚合与 SteamGridDB 封面后台拉取的单例服务。"""
 
     _instance: Optional["GameMetadataService"] = None
 
@@ -28,7 +31,7 @@ class GameMetadataService(QObject):
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self._vndb_workers: dict[str, Any] = {}
+        self._meta_workers: dict[str, Any] = {}
         self._sgdb_workers: dict[str, Any] = {}
         self._retired_workers: set[Any] = set()
 
@@ -42,17 +45,94 @@ class GameMetadataService(QObject):
     def _release_worker(self, worker: Any) -> None:
         self._retired_workers.discard(worker)
 
-    def fetch_vndb(self, name: str, vndb_id: str, current_cover_path: str = "") -> None:
-        """异步拉取 VNDB 元数据与封面并写回游戏记录。"""
-        if not name or not vndb_id:
+    @staticmethod
+    def _read_metadata_options() -> tuple[list[str], dict[str, list[str]], int, str]:
+        settings = SettingsManager()
+        enabled: list[str] = []
+        source_keys = {
+            "vndb": f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_VNDB_ENABLED}",
+            "bangumi": f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_ENABLED}",
+            "ymgal": f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_YMGAL_ENABLED}",
+        }
+        for src in SUPPORTED_SOURCES:
+            if SettingsService.read(settings, source_keys[src]):
+                enabled.append(src)
+
+        priorities = SettingsService.read(
+            settings,
+            f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}",
+        )
+        timeout_sec = int(
+            SettingsService.read(
+                settings,
+                f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TIMEOUT}",
+            )
+        )
+        bgm_token = str(
+            SettingsService.read(
+                settings,
+                f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TOKEN}",
+            )
+            or ""
+        )
+        return enabled, priorities, timeout_sec, bgm_token
+
+    def fetch_metadata(
+        self,
+        name: str,
+        source_ids: Optional[dict[str, str]] = None,
+        current_cover_path: str = "",
+    ) -> None:
+        """异步并发拉取所有启用源的元数据并按字段优先级写回游戏记录。"""
+        if not name and not any((source_ids or {}).values()):
             return
-        prev = self._vndb_workers.pop(name, None)
+
+        enabled, priorities, timeout_sec, bgm_token = self._read_metadata_options()
+        merged_ids = dict(source_ids or {})
+        card = GameManager.get_game(name) if name else None
+        if card is not None:
+            if not merged_ids.get("vndb") and card.vndb:
+                merged_ids["vndb"] = card.vndb
+            if not merged_ids.get("bangumi") and card.bangumi:
+                merged_ids["bangumi"] = card.bangumi
+            if not merged_ids.get("ymgal") and card.ymgal:
+                merged_ids["ymgal"] = card.ymgal
+
+        # 若显式指定了某个源 ID 而该源当前未开启，仍允许本次按 ID 拉取
+        for src, sid in merged_ids.items():
+            if sid and src in SUPPORTED_SOURCES and src not in enabled:
+                enabled.append(src)
+
+        if not enabled:
+            return
+
+        prev = self._meta_workers.pop(name, None)
         self._retire_worker(prev)
 
-        worker = VndbWorker(name, vndb_id, current_cover_path)
-        self._vndb_workers[name] = worker
-        worker.finished.connect(lambda gname, results, w=worker: self._on_vndb_finished(w, gname, results))
+        worker = MetadataAggregateWorker(
+            name,
+            source_ids=merged_ids,
+            enabled_sources=enabled,
+            field_priorities=priorities,
+            timeout_seconds=timeout_sec,
+            current_cover_path=current_cover_path,
+            bangumi_token=bgm_token,
+        )
+        self._meta_workers[name] = worker
+        worker.finished.connect(
+            lambda gname, payload, w=worker: self._on_metadata_finished(w, gname, payload)
+        )
         worker.start()
+
+    def fetch_vndb(self, name: str, vndb_id: str, current_cover_path: str = "") -> None:
+        """兼容旧接口：以指定 VNDB ID 触发聚合元数据拉取。"""
+        if not name or not vndb_id:
+            return
+        self.fetch_metadata(
+            name,
+            source_ids={"vndb": vndb_id},
+            current_cover_path=current_cover_path,
+        )
 
     def fetch_sgdb_cover(self, name: str, sgdb_id: int) -> bool:
         """异步拉取 SteamGridDB 主竖版封面；未配置 API key 时直接返回 False。"""
@@ -74,32 +154,38 @@ class GameMetadataService(QObject):
         worker.start()
         return True
 
-    def _on_vndb_finished(self, worker: Any, game_name: str, results: list) -> None:
+    def _on_metadata_finished(self, worker: Any, game_name: str, payload: Any) -> None:
         self._release_worker(worker)
-        if self._vndb_workers.get(game_name) is not worker:
-            # 已有同名游戏的新任务在途，丢弃旧任务结果
+        if self._meta_workers.get(game_name) is not worker:
             return
-        self._vndb_workers.pop(game_name, None)
+        self._meta_workers.pop(game_name, None)
 
-        if not results:
+        if not isinstance(payload, dict):
+            return
+        record = payload.get("record")
+        if not isinstance(record, MetadataRecord):
             return
 
-        vn_id = results[0].get("id")
-        og_title = VndbManager.get_original_title(results[0])
-        developers = VndbManager.get_developers(results[0])
-        target_path = results[0].get("target_path")
-
+        cover_path = str(payload.get("cover_path") or "")
         game_card = GameManager.get_game(game_name)
         if game_card:
-            cover_path = SystemUtils.get_cover_path(cover_path=target_path, vndb_id=vn_id)
-            logger.debug(
-                "[on_vndb_finished] overwriting cover_path '%s' -> '%s'",
-                game_card.cover_path,
-                cover_path,
-            )
-            game_card.ogtitle = og_title
-            game_card.cover_path = cover_path
-            game_card.developers = developers
+            og_title = record.original_title or record.title
+            if og_title:
+                game_card.ogtitle = og_title
+            if cover_path:
+                game_card.cover_path = cover_path
+            if record.cover_url:
+                game_card.cover_source_url = record.cover_url
+            if record.developers:
+                game_card.developers = list(record.developers)
+            if record.tags and not game_card.tags:
+                game_card.tags = list(record.tags)
+            if not game_card.vndb and record.source_ids.get("vndb"):
+                game_card.vndb = record.source_ids["vndb"]
+            if not game_card.bangumi and record.source_ids.get("bangumi"):
+                game_card.bangumi = record.source_ids["bangumi"]
+            if not game_card.ymgal and record.source_ids.get("ymgal"):
+                game_card.ymgal = record.source_ids["ymgal"]
             GameManager.update_game(game_name, game_card.to_dict())
 
         self.metadata_updated.emit(game_name)
