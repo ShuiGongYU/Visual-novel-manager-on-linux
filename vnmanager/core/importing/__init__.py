@@ -12,7 +12,7 @@ from core.importing.models import (
     SourceType,
 )
 from core.importing.name_extractor import NameExtractor
-from core.importing.repositories import ScanResultRepository, SourceRepository
+from core.importing.repositories import ScanResultRepository, SourceRepository, resolve_source_id
 from core.importing.scanners import ConfigBundleScanner, LocalFolderScanner, SinglePathScanner
 
 __all__ = [
@@ -33,4 +33,5 @@ __all__ = [
     "SinglePathScanner",
     "SourceRepository",
     "SourceType",
+    "resolve_source_id",
 ]

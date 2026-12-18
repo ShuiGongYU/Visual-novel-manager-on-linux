@@ -164,3 +164,29 @@ class ScanResultRepository:
         del raw[source_id]
         _write_json_dict(ScanResultRepository._file_path(), raw)
         return True
+
+
+def resolve_source_id(card_path: str, sources: list[GameSource]) -> str:
+    """规范化路径后对常驻目录做最长前缀匹配，匹配不到返回空串。"""
+    card_norm = _normalize_path(card_path)
+    if not card_norm or not sources:
+        return ""
+
+    best_id = ""
+    best_len = -1
+    for source in sources:
+        if not source or not source.id or not source.path:
+            continue
+        src_norm = _normalize_path(source.path)
+        if not src_norm:
+            continue
+        try:
+            if os.path.commonpath([card_norm, src_norm]) != src_norm:
+                continue
+        except ValueError:
+            continue
+        if len(src_norm) > best_len:
+            best_len = len(src_norm)
+            best_id = source.id
+    return best_id
+
