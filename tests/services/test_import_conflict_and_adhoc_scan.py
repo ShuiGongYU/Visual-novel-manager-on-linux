@@ -7,6 +7,7 @@ from core.game_manager import GameManager
 from core.importing.models import ImportCandidate, SourceType
 from services.importing.adhoc_scan_service import AdHocScanService
 from services.importing.import_pipeline import GameImportPipeline, ImportConflictKind
+from services.managed_thread import ManagedThread
 
 
 def _wait_until(predicate, timeout_ms: int = 3000) -> bool:
@@ -113,6 +114,7 @@ def test_adhoc_scan_service_batches_candidates_with_conflicts_and_supports_cance
 
     svc.scan_folder(str(lib), default_prefix=config.NATIVE_PREFIX_NAME)
     assert _wait_until(lambda: len(completed) == 1 and not svc.running)
+    assert _wait_until(lambda: not svc._live_workers)
 
     assert len(batches) == 3
     by_name = {cand.clean_name: (prefix, conflict, game) for cand, prefix, conflict, game in batches}
@@ -126,3 +128,6 @@ def test_adhoc_scan_service_batches_candidates_with_conflicts_and_supports_cance
     svc2.scan_folder(str(lib))
     svc2.cancel()
     assert _wait_until(lambda: not svc2.running)
+    assert _wait_until(lambda: not svc2._live_workers)
+    for thread in list(ManagedThread._registry):
+        assert thread.wait(3000)

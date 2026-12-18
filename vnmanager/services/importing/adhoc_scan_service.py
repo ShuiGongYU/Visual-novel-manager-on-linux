@@ -213,7 +213,7 @@ class AdHocScanService(QObject):
         super().__init__(parent)
         self._running = False
         self._worker: Optional[_AdHocScanWorker] = None
-        self._retired_workers: set[_AdHocScanWorker] = set()
+        self._live_workers: set[_AdHocScanWorker] = set()
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -234,10 +234,9 @@ class AdHocScanService(QObject):
         if worker is None:
             return
         worker.cancel()
-        self._retired_workers.add(worker)
 
     def _release_worker(self, worker: _AdHocScanWorker) -> None:
-        self._retired_workers.discard(worker)
+        self._live_workers.discard(worker)
 
     def _start_worker(self, worker: _AdHocScanWorker) -> None:
         if self._worker is not None:
@@ -245,6 +244,8 @@ class AdHocScanService(QObject):
             self._worker = None
 
         self._worker = worker
+        # 线程真正结束（finished）前必须持有引用，否则运行中的 QThread 会被回收而崩溃
+        self._live_workers.add(worker)
         worker.progress_changed.connect(
             lambda path, visited, found, w=worker: self._on_worker_progress(w, path, visited, found)
         )
@@ -322,7 +323,6 @@ class AdHocScanService(QObject):
         self.candidatesBatch.emit(batch)
 
     def _on_worker_completed(self, worker: _AdHocScanWorker, summary: dict[str, Any]) -> None:
-        self._release_worker(worker)
         if worker is not self._worker:
             return
         self._worker = None
@@ -330,7 +330,6 @@ class AdHocScanService(QObject):
         self.scanCompleted.emit(summary)
 
     def _on_worker_cancelled(self, worker: _AdHocScanWorker, summary: dict[str, Any]) -> None:
-        self._release_worker(worker)
         if worker is not self._worker:
             return
         self._worker = None
@@ -338,7 +337,6 @@ class AdHocScanService(QObject):
         self.scanCancelled.emit(summary)
 
     def _on_worker_failed(self, worker: _AdHocScanWorker, error_message: str) -> None:
-        self._release_worker(worker)
         if worker is not self._worker:
             return
         self._worker = None

@@ -1,4 +1,4 @@
-import time
+import threading
 
 from core.metadata.models import MetadataHit, MetadataRecord
 from services.metadata.workers import MetadataAggregateWorker
@@ -25,8 +25,13 @@ class _FastProvider:
 class _SlowProvider:
     source = "ymgal"
 
+    def __init__(self):
+        self.release = threading.Event()
+        self.finished = threading.Event()
+
     def search(self, name: str):
-        time.sleep(2.5)
+        self.release.wait(timeout=10)
+        self.finished.set()
         return [MetadataHit(source="ymgal", id="9", title=name)]
 
     def fetch(self, item_id: str):
@@ -39,6 +44,7 @@ def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeyp
         lambda url, prefix, timeout=10.0: "",
     )
 
+    slow = _SlowProvider()
     worker = MetadataAggregateWorker(
         "CLANNAD",
         enabled_sources=["vndb", "bangumi", "ymgal"],
@@ -47,13 +53,17 @@ def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeyp
         providers={
             "vndb": _FastProvider("vndb", "CLANNAD", "VNDB desc"),
             "bangumi": _FastProvider("bangumi", "CLANNAD", "BGM desc"),
-            "ymgal": _SlowProvider(),
+            "ymgal": slow,
         },
     )
 
     results = []
     worker.finished.connect(lambda name, payload: results.append((name, payload)))
-    worker.run()
+    try:
+        worker.run()
+    finally:
+        slow.release.set()
+        assert slow.finished.wait(timeout=5)
 
     assert len(results) == 1
     name, payload = results[0]

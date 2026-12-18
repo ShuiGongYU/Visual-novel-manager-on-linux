@@ -42,6 +42,24 @@ def qapp():
     return app
 
 
+@pytest.fixture(autouse=True)
+def stop_process_manager_timers(monkeypatch):
+    """停止测试中创建的 GameProcessManager 轮询定时器，避免其在后续测试的事件循环里触发并被 GC 误回收。"""
+    from services.game_process_manager import GameProcessManager
+
+    created: list[GameProcessManager] = []
+    original_init = GameProcessManager.__init__
+
+    def tracked_init(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        created.append(self)
+
+    monkeypatch.setattr(GameProcessManager, "__init__", tracked_init)
+    yield
+    for manager in created:
+        manager.monitor_timer.stop()
+
+
 def _reset_singletons():
     SettingsManager._instance = None
     SettingsManager._settings = {}
