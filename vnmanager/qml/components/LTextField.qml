@@ -30,9 +30,29 @@ TextField {
 
     background: Rectangle {
         radius: root._radius
-        color: Theme.secondaryFill
+        color: root.activeFocus ? Theme.fill : Theme.secondaryFill
         border.width: root.activeFocus ? Theme.focusRingWidth : Theme.borderWidth
         border.color: root.activeFocus ? Theme.focusRing : Theme.separator
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+        Behavior on border.color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.borderWidth
+            radius: root._radius
+            visible: !Theme.reduceTransparency
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.45) }
+                GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
+        }
     }
 
     LIcon {

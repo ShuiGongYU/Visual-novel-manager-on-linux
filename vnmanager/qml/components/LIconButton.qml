@@ -28,6 +28,13 @@ Button {
     background: Rectangle {
         radius: Theme.radiusCapsule
         color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))
+        border.width: (root.hovered || root.down) ? Theme.borderWidth : 0
+        border.color: Theme.separator
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
 
         Rectangle {
             anchors.fill: parent

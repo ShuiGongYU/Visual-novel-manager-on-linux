@@ -26,6 +26,10 @@ ApplicationWindow {
     property int _normalHeight: 800
     property int _activeSlot: 0
     property bool _initialized: false
+    readonly property color _ambientTintColor: (
+        NavigationModel.currentPageId === "library"
+        && LibraryViewModel.selectedCoverAccent.a > 0
+    ) ? LibraryViewModel.selectedCoverAccent : Theme.accent
     // 侧栏导航模型：直接消费 LibraryViewModel.sidebarGroups 与 NavigationModel
     readonly property var _sidebarModel: {
         var result = []
@@ -489,6 +493,13 @@ ApplicationWindow {
             id: backdropHost
             anchors.fill: parent
 
+            LAmbientBackdrop {
+                id: ambientBackdrop
+                objectName: "mainAmbientBackdrop"
+                anchors.fill: parent
+                tintColor: root._ambientTintColor
+            }
+
             Item {
                 anchors.fill: parent
                 anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2
@@ -530,30 +541,41 @@ ApplicationWindow {
                 anchors.margins: Theme.spaceMd
                 spacing: Theme.spaceMd
 
-                RowLayout {
+                Item {
                     Layout.fillWidth: true
                     Layout.leftMargin: Theme.spaceMd
                     Layout.rightMargin: Theme.spaceMd
                     Layout.topMargin: Theme.spaceXs
-                    spacing: Theme.spaceSm
+                    implicitHeight: brandRow.implicitHeight
 
-                    Image {
-                        objectName: "sidebarBrandIcon"
-                        source: Qt.resolvedUrl("theme/app_icon.png")
-                        Layout.preferredWidth: Theme.iconLg
-                        Layout.preferredHeight: Theme.iconLg
-                        sourceSize: Qt.size(Theme.iconLg * 2, Theme.iconLg * 2)
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true
+                    LWindowDragArea {
+                        anchors.fill: parent
+                        targetWindow: root
                     }
 
-                    Text {
-                        objectName: "sidebarBrandText"
-                        Layout.fillWidth: true
-                        text: "VN Manager"
-                        font: Theme.title2
-                        color: Theme.label
-                        elide: Text.ElideRight
+                    RowLayout {
+                        id: brandRow
+                        anchors.fill: parent
+                        spacing: Theme.spaceSm
+
+                        Image {
+                            objectName: "sidebarBrandIcon"
+                            source: Qt.resolvedUrl("theme/app_icon.png")
+                            Layout.preferredWidth: Theme.iconLg
+                            Layout.preferredHeight: Theme.iconLg
+                            sourceSize: Qt.size(Theme.iconLg * 2, Theme.iconLg * 2)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+
+                        Text {
+                            objectName: "sidebarBrandText"
+                            Layout.fillWidth: true
+                            text: "VN Manager"
+                            font: Theme.title2
+                            color: Theme.label
+                            elide: Text.ElideRight
+                        }
                     }
                 }
 
@@ -598,23 +620,23 @@ ApplicationWindow {
                                 root._contextTagName = String(itemData.filterValue || "")
                                 root._contextTagCanMoveUp = Boolean(itemData.canMoveUp)
                                 root._contextTagCanMoveDown = Boolean(itemData.canMoveDown)
-                                sidebarTagMenu.popup(navRail, mx, my)
+                                sidebarTagMenu.openAt(navRail, mx, my)
                             } else if (itemData.filterKind === "all") {
-                                sidebarAllGamesMenu.popup(navRail, mx, my)
+                                sidebarAllGamesMenu.openAt(navRail, mx, my)
                             }
                         }
                         onGroupContextMenuRequested: function(groupId, _groupData, mx, my) {
                             if (groupId === "tags")
-                                sidebarTagsGroupMenu.popup(navRail, mx, my)
+                                sidebarTagsGroupMenu.openAt(navRail, mx, my)
                             else if (groupId === "developers")
-                                sidebarDevelopersGroupMenu.popup(navRail, mx, my)
+                                sidebarDevelopersGroupMenu.openAt(navRail, mx, my)
                         }
                     }
                 }
             }
         }
 
-        // 顶部浮动玻璃工具栏
+        // 顶部浮动玻璃工具栏（支持窄窗响应式折叠按钮文字，保证右侧窗口控制永不溢出）
         LGlass {
             id: floatingToolbar
             level: "regular"
@@ -626,14 +648,24 @@ ApplicationWindow {
             anchors.margins: Theme.floatInset
             height: root._toolbarHeight
 
+            readonly property bool _compact: width < 860
+            readonly property bool _tight: width < 680
+
+            LWindowDragArea {
+                anchors.fill: parent
+                targetWindow: root
+            }
+
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: Theme.spaceLg
                 anchors.rightMargin: Theme.spaceMd
-                spacing: Theme.spaceSm
+                spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
 
                 Text {
                     objectName: "pageTitleText"
+                    Layout.minimumWidth: 48
+                    Layout.maximumWidth: floatingToolbar._tight ? 120 : 220
                     text: {
                         if (NavigationModel.currentPageId === "library" && LibraryViewModel.filterKind !== "all")
                             return root._filterDisplayTitle()
@@ -646,18 +678,20 @@ ApplicationWindow {
 
                 Item {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: Theme.spaceXs
                 }
 
                 RowLayout {
                     visible: NavigationModel.currentPageId === "library"
-                    spacing: Theme.spaceSm
+                    spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
 
                     LButton {
                         objectName: "runInPrefixButton"
                         visible: LibraryViewModel.hasPrefixes
                         variant: "bordered"
                         iconName: "terminal"
-                        text: qsTr("Run in prefix")
+                        text: floatingToolbar._compact ? "" : qsTr("Run in prefix")
+                        tooltipText: floatingToolbar._compact ? qsTr("Run in prefix") : ""
                         onClicked: root.openRunInPrefix()
                     }
                 }
@@ -670,15 +704,16 @@ ApplicationWindow {
                         || NavigationModel.currentPageId === "runners"
                     variant: "bordered"
                     iconName: "sliders-horizontal"
-                    text: qsTr("Sort by")
+                    text: floatingToolbar._compact ? "" : qsTr("Sort by")
+                    tooltipText: floatingToolbar._compact ? qsTr("Sort by") : ""
                     onClicked: {
                         var page = NavigationModel.currentPageId
                         if (page === "prefixes")
-                            prefixSortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                            prefixSortMenu.openAt(sortBtn, 0, sortBtn.height + Theme.spaceXs)
                         else if (page === "runners")
-                            runnerSortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                            runnerSortMenu.openAt(sortBtn, 0, sortBtn.height + Theme.spaceXs)
                         else
-                            sortMenu.popup(sortBtn, 0, sortBtn.height + Theme.spaceXs)
+                            sortMenu.openAt(sortBtn, 0, sortBtn.height + Theme.spaceXs)
                     }
                 }
 
@@ -688,8 +723,10 @@ ApplicationWindow {
                     visible: NavigationModel.currentPageId === "library"
                         || NavigationModel.currentPageId === "prefixes"
                         || NavigationModel.currentPageId === "runners"
-                    Layout.preferredWidth: Theme.space3xl * 6
-                    Layout.maximumWidth: Theme.space3xl * 8
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 96
+                    Layout.preferredWidth: floatingToolbar._compact ? 140 : Theme.space3xl * 6
+                    Layout.maximumWidth: floatingToolbar._compact ? 180 : Theme.space3xl * 8
                     leadingIcon: "search"
                     placeholderText: {
                         var page = NavigationModel.currentPageId
@@ -716,13 +753,14 @@ ApplicationWindow {
 
                 RowLayout {
                     visible: NavigationModel.currentPageId === "library"
-                    spacing: Theme.spaceSm
+                    spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
 
                     LButton {
                         objectName: "importButton"
                         variant: "bordered"
                         iconName: "download"
-                        text: qsTr("Import")
+                        text: floatingToolbar._compact ? "" : qsTr("Import")
+                        tooltipText: floatingToolbar._compact ? qsTr("Import") : ""
                         onClicked: ImportCenter.openCenter("folder")
                     }
 
@@ -730,7 +768,8 @@ ApplicationWindow {
                         objectName: "addGameButton"
                         variant: "prominent"
                         iconName: "plus"
-                        text: qsTr("Add Game")
+                        text: floatingToolbar._tight ? "" : qsTr("Add Game")
+                        tooltipText: floatingToolbar._tight ? qsTr("Add Game") : ""
                         onClicked: GameEditor.startCreate()
                     }
                 }
@@ -740,7 +779,8 @@ ApplicationWindow {
                     visible: NavigationModel.currentPageId === "prefixes"
                     variant: "prominent"
                     iconName: "plus"
-                    text: qsTr("Create Prefix")
+                    text: floatingToolbar._tight ? "" : qsTr("Create Prefix")
+                    tooltipText: floatingToolbar._tight ? qsTr("Create Prefix") : ""
                     onClicked: PrefixEditor.openCreate()
                 }
 
@@ -749,7 +789,8 @@ ApplicationWindow {
                     visible: NavigationModel.currentPageId === "runners"
                     variant: "prominent"
                     iconName: "download"
-                    text: qsTr("Download")
+                    text: floatingToolbar._tight ? "" : qsTr("Download")
+                    tooltipText: floatingToolbar._tight ? qsTr("Download") : ""
                     onClicked: Runners.openDownload()
                 }
 
@@ -759,6 +800,10 @@ ApplicationWindow {
                     iconName: "settings"
                     tooltipText: qsTr("Settings")
                     onClicked: root.openSettings()
+                }
+
+                LWindowControls {
+                    targetWindow: root
                 }
             }
         }

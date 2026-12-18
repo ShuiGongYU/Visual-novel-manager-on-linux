@@ -13,6 +13,7 @@ Item {
     property Item backdropSource: null
     property Item dialogBackground: null
     property Item overlayParent: null
+    property int topContentInset: 0
     default property alias pageContent: contentColumn.data
 
     readonly property Item dialogParent: overlayParent ? overlayParent : root
@@ -45,6 +46,7 @@ Item {
             id: contentColumn
             width: scroll.availableWidth
             spacing: Theme.space2xl
+            topPadding: root.topContentInset
             bottomPadding: Theme.contentInset
         }
     }

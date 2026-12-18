@@ -286,6 +286,7 @@ modules:
       - test -f /app/share/vnmanager/assets/gnome_extension/vnmanager-window-tracker@vnmanager/metadata.json
       - test -f /app/share/vnmanager/assets/gnome_extension/vnmanager-window-tracker@vnmanager/extension.js
       - test -f /app/share/vnmanager/qml/Main.qml
+      - test -f /app/share/vnmanager/qml/components/shaders/liquid_glass.frag.qsb
       - test -f '/app/share/vnmanager/qml/theme/fonts/Inter[opsz,wght].ttf'
       - test -f '/app/share/vnmanager/qml/theme/fonts/JetBrainsMono[wght].ttf'
       - test -f /app/share/vnmanager/locale/vnmanager_zh_CN.qm

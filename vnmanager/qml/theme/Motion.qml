@@ -6,6 +6,11 @@ import vnmanager.app 1.0
 QtObject {
     readonly property bool reduceMotion: ThemeController.reduceMotion
     readonly property int fadeDuration: 120
+    readonly property int colorDuration: 140
+    // Popup.exit 保活时长：与对应 SpringValue 退场曲线对齐，确保关闭动画完整播放
+    readonly property int exitDurationQuick: reduceMotion ? fadeDuration : 180
+    readonly property int exitDurationFade: reduceMotion ? fadeDuration : 220
+    readonly property int exitDurationSheet: reduceMotion ? fadeDuration : 280
 
     // 弹簧预设：{ dampingRatio, response }
     readonly property var standard: ({ dampingRatio: 1.0, response: 0.4 })

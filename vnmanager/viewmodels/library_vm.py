@@ -17,6 +17,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
+from PySide6.QtGui import QColor, QImage
 
 from core import config
 from core.config import QT_TRANSLATE_NOOP
@@ -151,6 +152,71 @@ class GameProxyModel(QSortFilterProxyModel):
         if left_date != right_date:
             return left_date > right_date
         return left.name.lower() < right.name.lower()
+
+
+_COVER_ACCENT_CACHE: dict[str, QColor] = {}
+
+
+def _extract_cover_accent(cover_url: Any) -> QColor:
+    """从封面缩略图提取柔和氛围主色并缓存，无有效封面或纯灰图返回透明色。"""
+    if not cover_url:
+        return QColor(0, 0, 0, 0)
+    if isinstance(cover_url, QUrl):
+        cache_key = cover_url.toString()
+        local_path = cover_url.toLocalFile() if cover_url.isLocalFile() else ""
+    else:
+        raw = str(cover_url)
+        cache_key = raw
+        local_path = QUrl(raw).toLocalFile() if raw.startswith("file:") else raw
+
+    if not cache_key:
+        return QColor(0, 0, 0, 0)
+    cached = _COVER_ACCENT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    if not local_path or not Path(local_path).is_file():
+        return QColor(0, 0, 0, 0)
+
+    img = QImage(local_path)
+    if img.isNull():
+        return QColor(0, 0, 0, 0)
+
+    thumb = img.scaled(16, 16, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
+    r_sum = 0.0
+    g_sum = 0.0
+    b_sum = 0.0
+    w_sum = 0.0
+    for y in range(thumb.height()):
+        for x in range(thumb.width()):
+            c = thumb.pixelColor(x, y)
+            if c.alpha() < 128:
+                continue
+            sat = c.hslSaturationF()
+            lig = c.lightnessF()
+            # 过滤近黑、近白与极低饱和灰区，优先提取有氛围感的色彩
+            if sat < 0.12 or lig < 0.10 or lig > 0.92:
+                continue
+            weight = sat * (1.0 - abs(lig - 0.5) * 1.4)
+            if weight <= 0.0:
+                continue
+            r_sum += c.redF() * weight
+            g_sum += c.greenF() * weight
+            b_sum += c.blueF() * weight
+            w_sum += weight
+
+    result = QColor(0, 0, 0, 0)
+    if w_sum > 0.0:
+        result = QColor.fromRgbF(
+            min(1.0, max(0.0, r_sum / w_sum)),
+            min(1.0, max(0.0, g_sum / w_sum)),
+            min(1.0, max(0.0, b_sum / w_sum)),
+            1.0,
+        )
+    if len(_COVER_ACCENT_CACHE) >= 128:
+        _COVER_ACCENT_CACHE.clear()
+    _COVER_ACCENT_CACHE[cache_key] = result
+    return result
 
 
 class LibraryViewModel(QObject):
@@ -445,6 +511,16 @@ class LibraryViewModel(QObject):
         }
 
     selectedGame = Property("QVariantMap", get_selected_game, notify=selectedGameChanged)
+
+    def get_selected_cover_accent(self) -> QColor:
+        if not self._selected_name:
+            return QColor(0, 0, 0, 0)
+        entry = self._list_model.entry_by_name(self._selected_name)
+        if entry is None or not entry.cover_url:
+            return QColor(0, 0, 0, 0)
+        return _extract_cover_accent(entry.cover_url)
+
+    selectedCoverAccent = Property(QColor, get_selected_cover_accent, notify=selectedGameChanged)
 
     def _group_expanded(self, group_id: str) -> bool:
         default = _GROUP_EXPANDED_DEFAULTS.get(group_id, True)

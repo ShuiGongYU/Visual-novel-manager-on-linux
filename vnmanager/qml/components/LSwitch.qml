@@ -24,6 +24,19 @@ Switch {
         target: root.checked ? (root._trackWidth - root._thumbSize - root._thumbPad) : root._thumbPad
     }
 
+    // 实时光学交互开启时，按下滑块产生液态胶囊横向弹性拉伸
+    SpringValue {
+        id: stretchSpring
+        preset: Motion.quick
+        value: 0
+        target: (root.down && root.enabled && Theme.liquidOptics) ? Theme.spaceXs : 0
+    }
+
+    readonly property real _thumbWidth: root._thumbSize + stretchSpring.value
+    readonly property real _thumbX: root.checked
+        ? Math.max(root._thumbPad, thumbSpring.value - stretchSpring.value)
+        : thumbSpring.value
+
     Component.onCompleted: {
         thumbSpring.value = thumbSpring.target
         thumbSpring.velocity = 0
@@ -36,6 +49,17 @@ Switch {
         y: (root.height - height) / 2
         radius: Theme.radiusCapsule
         color: root.checked ? Theme.accent : Theme.fill
+        border.width: Theme.borderWidth
+        border.color: root.checked ? Qt.rgba(1, 1, 1, 0.18) : Theme.separator
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+        Behavior on border.color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -48,9 +72,9 @@ Switch {
         }
 
         Rectangle {
-            x: thumbSpring.value
+            x: root._thumbX
             y: root._thumbPad + Theme.borderWidth
-            width: root._thumbSize
+            width: root._thumbWidth
             height: root._thumbSize
             radius: Theme.radiusCapsule
             color: Theme.thumbShadow
@@ -58,12 +82,14 @@ Switch {
 
         Rectangle {
             id: thumb
-            x: thumbSpring.value
+            x: root._thumbX
             y: root._thumbPad
-            width: root._thumbSize
+            width: root._thumbWidth
             height: root._thumbSize
             radius: Theme.radiusCapsule
             color: Theme.thumbColor
+            border.width: Theme.borderWidth
+            border.color: Qt.rgba(0, 0, 0, 0.06)
         }
     }
 

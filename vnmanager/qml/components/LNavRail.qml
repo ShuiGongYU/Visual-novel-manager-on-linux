@@ -171,7 +171,7 @@ FocusScope {
         target: 0
     }
 
-    // 选中指示块（accent 实底圆角胶囊）
+    // 选中指示块（accent 实底圆角胶囊 + 液态顶边光泽）
     Rectangle {
         id: selectionPill
         x: 0
@@ -181,6 +181,16 @@ FocusScope {
         radius: Theme.radiusControl
         color: Theme.accent
         visible: itemRepeater.count > 0 && pillH.value > 0 && root._isSelectable(root.currentIndex)
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusControl
+            visible: !Theme.reduceTransparency
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.24) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
+        }
 
         Rectangle {
             anchors.fill: parent

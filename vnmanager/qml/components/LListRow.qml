@@ -29,6 +29,11 @@ Control {
             return Qt.rgba(0, 0, 0, 0)
         }
 
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+
         Rectangle {
             anchors.fill: parent
             anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)

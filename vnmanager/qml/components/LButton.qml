@@ -10,6 +10,7 @@ Button {
     property string iconName: ""
     property int iconSize: Theme.iconSm
     property bool destructive: false
+    property string tooltipText: ""
 
     readonly property color _fgColor: {
         if (destructive && variant !== "prominent")
@@ -37,8 +38,8 @@ Button {
 
     implicitHeight: Theme.controlHeightMd
     implicitWidth: Math.max(Theme.controlHeightMd, contentItem.implicitWidth + leftPadding + rightPadding)
-    leftPadding: Theme.spaceLg
-    rightPadding: Theme.spaceLg
+    leftPadding: text !== "" ? Theme.spaceLg : Theme.spaceSm
+    rightPadding: text !== "" ? Theme.spaceLg : Theme.spaceSm
     topPadding: 0
     bottomPadding: 0
     opacity: root.enabled ? 1 : Theme.disabledOpacity
@@ -50,11 +51,43 @@ Button {
         target: (root.down && root.enabled) ? 0.97 : 1.0
     }
 
+    SpringValue {
+        id: hoverSheenSpring
+        preset: Motion.quick
+        value: 0
+        target: (root.hovered && root.enabled && Theme.liquidOptics) ? 1.0 : 0.0
+    }
+
     scale: scaleSpring.value
 
     background: Rectangle {
         radius: Theme.radiusCapsule
         color: root._bgColor
+        border.width: root.variant === "bordered" ? Theme.borderWidth : 0
+        border.color: root.variant === "bordered" ? Theme.separator : Qt.rgba(0, 0, 0, 0)
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+        Behavior on border.color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+
+        // 胶囊顶边微光泽，模拟液态玻璃表面反光
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.borderWidth
+            radius: Theme.radiusCapsule
+            visible: root.variant !== "plain" && !Theme.reduceTransparency
+            opacity: (root.variant === "prominent" ? 0.28 : 0.45) + 0.25 * hoverSheenSpring.value
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.72) }
+                GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.0) }
+                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -86,5 +119,10 @@ Button {
             font: Theme.headline
             color: root._fgColor
         }
+    }
+
+    LToolTip {
+        visible: root.tooltipText !== "" && root.hovered && root.enabled
+        text: root.tooltipText
     }
 }

@@ -102,16 +102,18 @@ vnmanager/
 - 语义色直接用系统色：成功 green、警告 orange、危险 red
 - 强调色用于选中态、焦点环、主操作按钮、开关开启、进度；其余控件用中性填充
 
-### 5.2 材质
+### 5.2 材质（Liquid Glass 标准规范）
 
-- 侧栏、工具栏、检查器、弹出层是浮在内容上的玻璃层：半透明底色 + 对下层内容做模糊（`MultiEffect`），顶边一道高光描边，内容可以从下方滚过
-- 层级越高、面积越大的玻璃，模糊越强、阴影越深；不要把浅色玻璃叠在另一层浅色玻璃上
-- 结构区域（侧栏）材质偏厚偏暗，交互元素材质偏轻
-- 模态任务用暗色遮罩并把背景略微后推；非模态面板只用半透明和位移，不加遮罩
-- 固定头部与内容交界处用渐隐模糊遮罩，不画 1px 分隔线
-- 玻璃层出现 / 消失时模糊半径与缩放一起变化（materialize），不要只做透明度淡入
-- 「减少透明度」开启时所有玻璃层改为实色、去掉模糊
-- 只模糊窗口内部内容；窗口背后桌面的模糊交给合成器，不支持时为实色
+- **双阶段渲染管线**：所有玻璃层统一通过 `LGlass` 实现，采用 `ShaderEffectSource -> MultiEffect（高斯模糊） -> ShaderEffect（qml/components/shaders/liquid_glass.frag.qsb）` 双阶段管线：像素空间圆角矩形 SDF 定义形状与外法线、边缘平滑折射位移与微弱 RGB 色散、背景提饱和/微提亮、环绕镜面高光（Specular Rim）与细描边，外围用反向遮罩 `MultiEffect` 绘制柔和投影，禁止用无模糊纯色矩形冒充阴影
+- **着色器烘焙与 Qt6 预乘色值约束**：修改 `qml/components/shaders/*.frag` 后必须运行 `tools/bake_shaders.sh` 重新烘焙 `.frag.qsb` 并随仓库提交（打包校验需检查 `.frag.qsb` 存在）；Qt6 传入 `ShaderEffect` 的 `color` uniform 与离屏纹理均为 premultiplied alpha，着色器内必须将透明背景区按预乘合成到 `fallbackBgColor`（`Theme.windowBackground`）并对 `tintColor` / `highlightColor` / `borderColor` 做 source-over 合成，禁止直接 `mix(bg, tintColor.rgb, tintColor.a)` 导致亮色模式发灰
+- **三档玻璃令牌与空间穿透**：`thick`（侧栏、抽屉、弹窗）、`regular`（工具栏、常规面板）、`thin`（菜单、Tooltip、Toast）的所有模糊、折射宽度/强度、色散、高光与阴影参数一律定义在 `Theme.qml` 中；内容区滚动视图通过 `topContentInset` 从顶部浮动玻璃栏下方滚穿，不要把浅色玻璃叠在另一层浅色玻璃上
+- **强制 `sourceItem` 与动态坐标同步**：所有玻璃浮层组件（`LComboBox`、`LAutocompleteField`、`LMenu`、`LToolTip`、`LToast`、`LDrawer`、`LSheet`、`LDialog`、`LPanel`）实例化时必须传入下层 `sourceItem`；宿主若用 `Translate` 等 `transform` 驱动位移动画，必须将驱动值绑定到 `LGlass.captureSyncValue`，确保动画期间截屏区域实时同步
+- **动态氛围背景光与实时光学交互（可开关）**：
+  - 窗口底层统一放置 `LAmbientBackdrop`（极低分辨率虚化光斑），游戏库页面选中带封面游戏时由 `LibraryViewModel.selectedCoverAccent`（16×16 缩略图取色缓存）驱动氛围色平滑过渡，其余页面回落到 `Theme.accent`
+  - 「动态氛围背景光（`ambient_glow`）」与「实时光学交互（`liquid_optics`，含玻璃指针局部镜面高光追踪及 `LSwitch`/`LSegmented`/`LSlider` 的液态弹性反馈）」均通过 `ThemeController` 持久化并在「设置 → 通用 → 外观」暴露开关
+- **控件液态视觉基线**：胶囊按钮（`LButton`）、导航选中块（`LNavRail`）、分段滑块（`LSegmented`）、输入框（`LTextField`）与卡片（`LCard`）统一保留顶边微光泽与细描边，所有液态形变必须受 `Theme.liquidOptics` 控制且不破坏 Basic 控件焦点与键盘行为
+- **一体化窗口控制与原生拖动**：所有顶层窗口（主窗口、设置、存档管理、日志、CLI 同步）统一在顶部浮动玻璃栏内嵌 `LWindowDragArea`（空白处拖动调用 `Window.startSystemMove()`、双击最大化/还原）与最右侧中性极简 `LWindowControls`（最小化/最大化还原/关闭），适配 Hyprland 等无服务端标题栏的 Wayland 合成器
+- **模态与无障碍降级**：模态弹窗（`LDialog` / `LSheet`）使用暗色 `scrim` 遮罩并轻微后推背景（`reduceMotion` 时关闭）；玻璃层出现/消失通过 `materializeSpring` 联动模糊、折射与缩放；「减少透明度」开启时所有 `LGlass` 卸载模糊与着色器降级为实色、`LAmbientBackdrop` 卸载零开销；只模糊窗口内部内容，窗口背后桌面模糊交给合成器
 
 ### 5.3 圆角与间距
 
@@ -145,10 +147,17 @@ vnmanager/
 - 甩动按速度投影落点再吸附：`current + (v / 1000) × 0.998 / (1 - 0.998)`，由 `Motion.project(v)` 提供
 - 拖过边界用橡皮筋阻尼：`Motion.rubberband(overshoot, dimension)`，常数 0.55
 - 按下即反馈（scale 0.97），松开才执行；进入和退出走同一路径；弹出层从触发它的控件处展开
+- **弹窗对称进出场与 `Popup.exit` 保活铁律**：所有 `Popup` / `Dialog` / `Menu` / `ToolTip` / `Drawer` / `Sheet` / 下拉弹窗（`LDialog`、`LSheet`、`LDrawer`、`LMenu`、`LToolTip`、`LComboBox`、`LAutocompleteField`）必须同时具备进场与对称退场动画：
+  - 统一通过内部 `_active` 标志（`onAboutToShow` 置 `true`、`onAboutToHide` 与 `onClosed` 置 `false`）驱动 `SpringValue` 目标值与 `LGlass.active`；
+  - 必须配置 `exit: Transition { PauseAnimation { duration: Motion.exitDuration* } }` 为退场弹簧保活，严禁省略 `exit` 导致关闭瞬间硬切消失，也严禁在 `exit` 中使用 `NumberAnimation` 覆盖 `SpringValue` 属性绑定；
+  - `onAboutToShow` 仅在 `!visible` 时调用 `jump()` 归零，若退场中途被重新打开则保留当前值与速度反向平滑接管，确保全过程可打断；
+  - 弹窗列表内容在退场保活期间应绑定 `visible`（而非 `opened`）避免淡出前内容先清空。
+- **交互状态变换平滑过渡**：按钮（`LButton`/`LIconButton`）、输入框（`LTextField`）、开关（`LSwitch`）、复选框（`LCheckBox`）与列表行（`LListRow`）的悬停、按下、聚焦、勾选背景色与边框色必须使用 `Behavior on color { enabled: !Motion.reduceMotion; ColorAnimation { duration: Motion.colorDuration } }` 平滑过渡，勾选图标等离散态变化使用 `SpringValue` 缩放淡入淡出，禁止生硬跳变
+- **时长与预设令牌**：所有退场保活与色彩过渡时长统一定义在 `Motion.qml`（`colorDuration`、`fadeDuration`、`exitDurationQuick`、`exitDurationFade`、`exitDurationSheet`），组件内禁止硬编码毫秒魔数
 - 状态切换用 `CrossFade` 叠层交叉淡化，禁止硬切
-- 只对 `x`、`y`、`scale`、`opacity` 以及材质的模糊半径做动画，不要用动画驱动布局尺寸
+- 只对 `x`、`y`、`scale`、`opacity`、颜色以及材质的模糊/折射参数做动画，不要用动画驱动布局尺寸
 - 列表只给可见项挂动画
-- 「减少动效」开启时：位移、缩放、弹簧改为短时交叉淡化，去掉所有回弹
+- 「减少动效」开启时：位移、缩放、弹簧改为短时交叉淡化，去掉所有回弹与色彩缓动，`exitDuration*` 自动回落到 `Motion.fadeDuration`
 
 ### 5.6 已定交互
 

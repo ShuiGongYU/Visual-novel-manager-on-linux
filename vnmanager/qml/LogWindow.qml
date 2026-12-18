@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Layouts
 import theme 1.0
 import components 1.0
 import vnmanager.app 1.0
@@ -19,7 +20,7 @@ Window {
     minimumHeight: 360
     visible: true
     title: qsTr("Execution Logs: %1").arg(gameName)
-    color: Theme.contentBackground
+    color: Theme.windowBackground
 
     function _refreshText() {
         if (gameName === "")
@@ -66,13 +67,61 @@ Window {
         }
     }
 
-    LTextArea {
-        id: logArea
-        objectName: "logTextArea"
+    Item {
+        id: logBackdrop
         anchors.fill: parent
-        anchors.margins: Theme.spaceMd
-        mono: true
-        readOnly: true
-        wrapMode: TextEdit.NoWrap
+
+        LAmbientBackdrop {
+            anchors.fill: parent
+        }
+
+        LTextArea {
+            id: logArea
+            objectName: "logTextArea"
+            anchors.fill: parent
+            anchors.topMargin: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
+            anchors.leftMargin: Theme.spaceMd
+            anchors.rightMargin: Theme.spaceMd
+            anchors.bottomMargin: Theme.spaceMd
+            mono: true
+            readOnly: true
+            wrapMode: TextEdit.NoWrap
+        }
+    }
+
+    LGlass {
+        level: "regular"
+        radius: Theme.radiusPanel
+        sourceItem: logBackdrop
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.floatInset
+        height: Theme.controlHeightLg + Theme.spaceMd
+
+        LWindowDragArea {
+            anchors.fill: parent
+            targetWindow: root
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spaceLg
+            anchors.rightMargin: Theme.spaceMd
+            spacing: Theme.spaceSm
+
+            Text {
+                Layout.fillWidth: true
+                text: root.title
+                font: Theme.title2
+                color: Theme.label
+                elide: Text.ElideRight
+            }
+
+            LWindowControls {
+                targetWindow: root
+                showDivider: false
+            }
+        }
     }
 }

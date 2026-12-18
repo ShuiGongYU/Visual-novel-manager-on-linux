@@ -26,6 +26,7 @@ LSheet {
             LComboBox {
                 id: windowCombo
                 objectName: "trackingWindowCombo"
+                sourceItem: root.sourceItem
                 Layout.preferredWidth: Theme.space3xl * 6
                 model: GameEditor.trackingWindows
             }

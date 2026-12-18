@@ -14,7 +14,7 @@ LSheet {
     title: qsTr("Sign in to Google Drive")
     sheetWidth: Theme.space3xl * 13
 
-    onClosed: {
+    onAboutToHide: {
         if (GdriveAuth.visible)
             GdriveAuth.cancel()
     }

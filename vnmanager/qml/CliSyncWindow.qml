@@ -12,14 +12,15 @@ ApplicationWindow {
     objectName: "cliSyncWindow"
 
     readonly property bool _dialogOpen: failureDialog.opened || conflictDialog.opened
+    readonly property int _toolbarHeight: Theme.controlHeightMd + Theme.spaceSm
     property string _pendingFailureId: ""
 
     width: _dialogOpen ? Theme.space3xl * 20 : Theme.space3xl * 14
     height: conflictDialog.opened
         ? Theme.space3xl * 13
-        : (failureDialog.opened ? Theme.space3xl * 10 : Theme.space3xl * 4 + Theme.spaceMd)
+        : (failureDialog.opened ? Theme.space3xl * 10 : Theme.space3xl * 5 + Theme.spaceLg)
     minimumWidth: Theme.space3xl * 14
-    minimumHeight: Theme.space3xl * 4
+    minimumHeight: Theme.space3xl * 5
     visible: false
     title: qsTr("Cloud Sync")
     color: Theme.windowBackground
@@ -38,9 +39,16 @@ ApplicationWindow {
         id: contentHost
         anchors.fill: parent
 
+        LAmbientBackdrop {
+            anchors.fill: parent
+        }
+
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: Theme.contentInset
+            anchors.topMargin: root._toolbarHeight + Theme.floatInset * 2 + Theme.spaceSm
+            anchors.leftMargin: Theme.contentInset
+            anchors.rightMargin: Theme.contentInset
+            anchors.bottomMargin: Theme.contentInset
             spacing: Theme.spaceMd
             visible: !root._dialogOpen
 
@@ -59,6 +67,45 @@ ApplicationWindow {
                 objectName: "cliSyncProgressBar"
                 Layout.fillWidth: true
                 indeterminate: true
+            }
+        }
+    }
+
+    LGlass {
+        level: "regular"
+        radius: Theme.radiusPanel
+        sourceItem: contentHost
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: Theme.floatInset
+        height: root._toolbarHeight
+
+        LWindowDragArea {
+            anchors.fill: parent
+            targetWindow: root
+            allowMaximize: false
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spaceMd
+            anchors.rightMargin: Theme.spaceSm
+            spacing: Theme.spaceSm
+
+            Text {
+                Layout.fillWidth: true
+                text: root.title
+                font: Theme.headline
+                color: Theme.label
+                elide: Text.ElideRight
+            }
+
+            LWindowControls {
+                targetWindow: root
+                showDivider: false
+                showMaximize: false
+                closeEnabled: !CliSync.active
             }
         }
     }
