@@ -1,10 +1,11 @@
 from typing import Optional
 
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QCoreApplication, QTimer, QUrl
 from PySide6.QtQuick import QQuickWindow
 
 from app import QML_DIR, create_qml_engine
 from core.config import QT_TRANSLATE_NOOP
+from core.importing.repositories import ScanResultRepository
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
@@ -17,13 +18,15 @@ from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
-from viewmodels.import_vm import ImportViewModel
+from viewmodels.import_center_vm import ImportCenterViewModel
+from viewmodels.library_sources_vm import LibrarySourcesViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
 from viewmodels.savedata_management_vm import SavedataManagementModel
+from viewmodels.scan_result_vm import ScanResultViewModel
 from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
@@ -69,6 +72,13 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
             icon="settings",
             section="settings",
             qml="pages/settings/GeneralPage.qml",
+        ),
+        PageSpec(
+            page_id="settings.sources",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Library Sources"),
+            icon="folder",
+            section="settings",
+            qml="pages/settings/LibrarySourcesPage.qml",
         ),
         PageSpec(
             page_id="settings.timetracker",
@@ -148,7 +158,9 @@ def create_main_window(
         log_manager=log_manager,
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
-    game_import = ImportViewModel(console=console)
+    import_center = ImportCenterViewModel(console=console)
+    library_sources = LibrarySourcesViewModel()
+    scan_result = ScanResultViewModel()
     game_logs = GameLogs()
     library_vm = LibraryViewModel(events=events, platform=platform)
     game_editor = GameEditorViewModel(
@@ -170,18 +182,40 @@ def create_main_window(
     library_vm.gameDeleted.connect(
         lambda name: game_editor.close() if game_editor.originalName == name else None
     )
-    game_import.importFinished.connect(library_vm.refresh)
-    game_import.importFinished.connect(prefixes_vm.refresh)
-    game_import.importFinished.connect(runners_vm.refresh)
+    def _on_import_finished(game_name: str) -> None:
+        library_vm.refresh()
+        prefixes_vm.refresh()
+        runners_vm.refresh()
+        if game_name:
+            library_vm.set_selected_name(game_name)
+
+    def _on_source_scan_completed(source_id: str) -> None:
+        library_vm.refresh()
+        if not library_sources.last_scan_auto_import:
+            return
+        if not library_sources.last_scan_is_startup:
+            scan_result.openForSource(source_id)
+            return
+        result = ScanResultRepository.get_result(source_id)
+        if result is not None and (result.success_count > 0 or result.conflict_count > 0):
+            scan_result.openForSource(source_id)
+
+    import_center.importFinished.connect(_on_import_finished)
+    library_sources.previewReady.connect(import_center.loadPreviewFromSource)
+    library_sources.scanCompleted.connect(_on_source_scan_completed)
+    scan_result.itemResolved.connect(library_vm.refresh)
+    scan_result.itemResolved.connect(library_sources.refresh)
     GameProcessManager.get_instance().gamesChanged.connect(events.gamesChanged)
     events.gamesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(runners_vm.refresh)
+    prefix_editor.prefixesChanged.connect(library_sources.refresh)
     prefix_editor.prefixRenamed.connect(prefixes_vm.select)
     prefix_editor.prefixCreated.connect(
         lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
+    prefixes_vm.prefixesMutated.connect(library_sources.refresh)
     tracking_entries_vm.changed.connect(stats_vm.refresh)
     main_nav.currentPageIdChanged.connect(
         lambda: stats_vm.refresh() if main_nav.currentPageId == "statistics" else None
@@ -202,7 +236,9 @@ def create_main_window(
         "SavedataManagement": savedata_management,
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
-        "GameImport": game_import,
+        "ImportCenter": import_center,
+        "LibrarySources": library_sources,
+        "ScanResult": scan_result,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,
         "GameEditor": game_editor,
@@ -216,4 +252,5 @@ def create_main_window(
     roots = engine.rootObjects()
     if not roots or not isinstance(roots[0], QQuickWindow):
         raise RuntimeError("加载 Main.qml 失败，未创建主窗口实例")
+    QTimer.singleShot(0, library_sources.scanStartupSources)
     return roots[0]

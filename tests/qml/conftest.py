@@ -7,6 +7,7 @@ from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
 from core import config
+from core.importing.repositories import ScanResultRepository
 from core.timetracker.log_manager import LogManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
@@ -17,14 +18,16 @@ from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
-from viewmodels.import_vm import ImportViewModel
+from viewmodels.import_center_vm import ImportCenterViewModel
 from viewmodels.language_manager import LanguageManager
+from viewmodels.library_sources_vm import LibrarySourcesViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
 from viewmodels.savedata_management_vm import SavedataManagementModel
+from viewmodels.scan_result_vm import ScanResultViewModel
 from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
@@ -128,6 +131,7 @@ def _qml_session(qapp, tmp_path_factory):
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
+        PageSpec("settings.sources", "Library Sources", "folder", "settings", qml="pages/settings/LibrarySourcesPage.qml"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
         PageSpec("settings.savedata", "Savedata", "cloud", "settings", qml="pages/settings/SavedataPage.qml"),
         PageSpec("settings.emulation", "Emulation", "gamepad", "settings", qml="pages/settings/EmulationPage.qml"),
@@ -164,7 +168,9 @@ def _qml_session(qapp, tmp_path_factory):
         log_manager=log_manager,
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
-    game_import = ImportViewModel(console=console)
+    import_center = ImportCenterViewModel(console=console)
+    library_sources = LibrarySourcesViewModel()
+    scan_result = ScanResultViewModel()
     game_logs = GameLogs()
     library_vm = LibraryViewModel(events=events)
     game_editor = GameEditorViewModel(
@@ -185,17 +191,39 @@ def _qml_session(qapp, tmp_path_factory):
     library_vm.gameDeleted.connect(
         lambda name: game_editor.close() if game_editor.originalName == name else None
     )
-    game_import.importFinished.connect(library_vm.refresh)
-    game_import.importFinished.connect(prefixes_vm.refresh)
-    game_import.importFinished.connect(runners_vm.refresh)
+    def _on_import_finished(game_name: str) -> None:
+        library_vm.refresh()
+        prefixes_vm.refresh()
+        runners_vm.refresh()
+        if game_name:
+            library_vm.set_selected_name(game_name)
+
+    def _on_source_scan_completed(source_id: str) -> None:
+        library_vm.refresh()
+        if not library_sources.last_scan_auto_import:
+            return
+        if not library_sources.last_scan_is_startup:
+            scan_result.openForSource(source_id)
+            return
+        result = ScanResultRepository.get_result(source_id)
+        if result is not None and (result.success_count > 0 or result.conflict_count > 0):
+            scan_result.openForSource(source_id)
+
+    import_center.importFinished.connect(_on_import_finished)
+    library_sources.previewReady.connect(import_center.loadPreviewFromSource)
+    library_sources.scanCompleted.connect(_on_source_scan_completed)
+    scan_result.itemResolved.connect(library_vm.refresh)
+    scan_result.itemResolved.connect(library_sources.refresh)
     events.gamesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(prefixes_vm.refresh)
     prefix_editor.prefixesChanged.connect(runners_vm.refresh)
+    prefix_editor.prefixesChanged.connect(library_sources.refresh)
     prefix_editor.prefixRenamed.connect(prefixes_vm.select)
     prefix_editor.prefixCreated.connect(
         lambda name: (prefixes_vm.refresh(), prefixes_vm.select(name))
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
+    prefixes_vm.prefixesMutated.connect(library_sources.refresh)
     tracking_entries_vm.changed.connect(stats_vm.refresh)
     nav.currentPageIdChanged.connect(
         lambda: stats_vm.refresh() if nav.currentPageId == "statistics" else None
@@ -219,7 +247,9 @@ def _qml_session(qapp, tmp_path_factory):
             "SavedataManagement": savedata_management,
             "Stats": stats_vm,
             "TrackingEntries": tracking_entries_vm,
-            "GameImport": game_import,
+            "ImportCenter": import_center,
+            "LibrarySources": library_sources,
+            "ScanResult": scan_result,
             "GameLogs": game_logs,
             "LibraryViewModel": library_vm,
             "GameEditor": game_editor,
@@ -245,7 +275,9 @@ def _qml_session(qapp, tmp_path_factory):
         "savedata_management": savedata_management,
         "stats": stats_vm,
         "tracking_entries": tracking_entries_vm,
-        "game_import": game_import,
+        "import_center": import_center,
+        "library_sources": library_sources,
+        "scan_result": scan_result,
         "game_logs": game_logs,
         "library_vm": library_vm,
         "game_editor": game_editor,
@@ -310,7 +342,10 @@ def shell_fakes(_qml_session):
     fakes["tracking_entries"].select(-1)
     fakes["stats"].setTimeframe("last7")
     fakes["stats"].refresh()
-    fakes["game_import"].close()
+    fakes["import_center"].close()
+    fakes["library_sources"].cancelScan()
+    fakes["library_sources"].refresh()
+    fakes["scan_result"].close()
     if not fakes["console"].running:
         fakes["console"].cancelAndHide()
     fakes["win_ctrl"].reset(has_critical=False)

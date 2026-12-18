@@ -23,6 +23,7 @@ class ConsoleSession(QObject):
         self._running = False
         self._succeeded = False
         self._visible = False
+        self._finished_emitted = False
         self._queue: Optional[TaskQueue] = None
 
     def get_title(self) -> str:
@@ -85,12 +86,14 @@ class ConsoleSession(QObject):
             self.textChanged.emit()
         self._set_running(False)
         self._set_succeeded(False)
+        self._finished_emitted = False
 
         queue = TaskQueue(self)
         queue.output.connect(self._on_output)
         queue.running_changed.connect(self._set_running)
         queue.finished_all.connect(self._on_finished_all)
         queue.failed.connect(self._on_failed)
+        queue.cancelled.connect(self._on_cancelled)
         self._queue = queue
 
         if show:
@@ -102,12 +105,20 @@ class ConsoleSession(QObject):
         """启动当前会话的任务队列。"""
         if self._queue is None:
             return
+        self._finished_emitted = False
         self._set_visible(True)
         self._queue.start_queue()
-        if not self._queue.running and self._queue.completed_successfully:
+        if not self._queue.running and self._queue.completed_successfully and not self._finished_emitted:
             # 空队列不会触发 finished_all，需同步补全会话结束状态
+            self._finished_emitted = True
             self._set_succeeded(True)
             self.finished.emit(True)
+
+    @Slot()
+    def cancel(self) -> None:
+        """取消当前运行中的任务队列。"""
+        if self._running and self._queue is not None:
+            self._queue.cancel()
 
     @Slot()
     def cancelAndHide(self) -> None:
@@ -131,9 +142,20 @@ class ConsoleSession(QObject):
     def _on_finished_all(self) -> None:
         self._set_running(False)
         self._set_succeeded(True)
-        self.finished.emit(True)
+        if not self._finished_emitted:
+            self._finished_emitted = True
+            self.finished.emit(True)
 
     def _on_failed(self, _error: str) -> None:
         self._set_running(False)
         self._set_succeeded(False)
-        self.finished.emit(False)
+        if not self._finished_emitted:
+            self._finished_emitted = True
+            self.finished.emit(False)
+
+    def _on_cancelled(self) -> None:
+        self._set_running(False)
+        self._set_succeeded(False)
+        if not self._finished_emitted:
+            self._finished_emitted = True
+            self.finished.emit(False)

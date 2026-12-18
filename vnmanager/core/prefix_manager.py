@@ -90,14 +90,20 @@ class PrefixManager:
             if self.threetwop:
                 self.env["WINEARCH"] = "win32"
 
-    def create_prefix(self, runner_path: str, codecs: str = "", winetricks: str = "", dpi: bool = False, wayland: bool = False, threetwop: bool = False, executor=None):
+    def create_prefix(self, runner_path: str, codecs: str = "", winetricks: str = "", dpi: bool = False, wayland: bool = False, threetwop: bool = False, executor=None, runner_type: str | None = None):
         """Physical creation and initialization of the prefix."""
         if self.is_virtual_prefix_name(self.name):
             raise RuntimeError(f"Prefix name '{self.name}' is reserved for a virtual prefix.")
 
         logger.info(f"--- Creating Prefix: {self.name} ---")
         self.runner_path = Path(runner_path)
-        self.type = "proton" if (self.runner_path / "proton").exists() else "wine"
+        if runner_type is not None:
+            normalized_type = str(runner_type).strip().lower()
+            if normalized_type not in ("proton", "wine"):
+                raise ValueError(f"Unsupported runner_type: {runner_type}")
+            self.type = normalized_type
+        else:
+            self.type = "proton" if (self.runner_path / "proton").exists() else "wine"
         self.codecs = codecs
         self.winetricks = ""
         self.dpi = dpi

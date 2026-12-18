@@ -296,10 +296,11 @@ Item {
                 spacing: Theme.spaceMd
 
                 LButton {
+                    objectName: "emptyLibraryImportButton"
                     variant: "bordered"
                     iconName: "download"
                     text: qsTr("Import")
-                    onClicked: importJsonDialog.open()
+                    onClicked: ImportCenter.openCenter("folder")
                 }
 
                 LButton {
@@ -958,14 +959,6 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("All Files (*)")]
         onAccepted: runExePathField.text = selectedFile.toString()
-    }
-
-    FileDialog {
-        id: importJsonDialog
-        title: qsTr("Import Game")
-        fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("JSON Files (*.json)")]
-        onAccepted: GameImport.openFile(selectedFile.toString())
     }
 
     Connections {

@@ -82,6 +82,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     user_settings = data_dir / ".userconf.json"
     last_played = log_dir / ".last_played.json"
     gsync_metadata = data_dir / ".gsync_metadata.json"
+    sources_data = data_dir / ".sources.json"
+    scan_results_data = data_dir / ".scan_results.json"
 
     monkeypatch.setattr(config, "DATA_DIR", data_dir)
     monkeypatch.setattr(config, "WINE_RUNNERS_DIR", wine_runners_dir)
@@ -98,6 +100,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "USER_SETTINGS", user_settings)
     monkeypatch.setattr(config, "LAST_PLAYED_METADATA", last_played)
     monkeypatch.setattr(config, "GSYNC_METADATA", gsync_metadata)
+    monkeypatch.setattr(config, "SOURCES_DATA", sources_data)
+    monkeypatch.setattr(config, "SCAN_RESULTS_DATA", scan_results_data)
 
     # 同步重定向 Manager 类上在 import 时缓存的类属性
     monkeypatch.setattr(GameManager, "GAME_FILE", games_data)

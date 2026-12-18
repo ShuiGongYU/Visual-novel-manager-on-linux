@@ -10,9 +10,9 @@ import "dialogs"
 ApplicationWindow {
     id: settingsWin
 
-    width: 820
-    height: 600
-    minimumWidth: 720
+    width: 860
+    height: 620
+    minimumWidth: 780
     minimumHeight: 480
     visible: true
     title: qsTr("Settings")
@@ -163,6 +163,22 @@ ApplicationWindow {
         }
         function onLoggedIn() {
             settingsWin.notify(qsTr("Connected"), qsTr("Successfully signed in to Google Drive."))
+        }
+    }
+
+    Connections {
+        target: LibrarySources
+        function onErrorOccurred(title, text) {
+            if (settingsWin.active)
+                settingsWin.notify(title, text)
+        }
+    }
+
+    Connections {
+        target: ScanResult
+        function onErrorOccurred(title, text) {
+            if (settingsWin.active)
+                settingsWin.notify(title, text)
         }
     }
 

@@ -51,6 +51,15 @@ LSheet {
     footerData: [
         Item { Layout.fillWidth: true },
         LButton {
+            objectName: "consoleCancelButton"
+            variant: "bordered"
+            destructive: true
+            visible: Console.running
+            enabled: Console.running
+            text: qsTr("Cancel")
+            onClicked: Console.cancel()
+        },
+        LButton {
             objectName: "consoleCloseButton"
             variant: Console.succeeded ? "prominent" : "bordered"
             enabled: !Console.running

@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Dialogs
 import QtQuick.Layouts
 import theme 1.0
 import components 1.0
@@ -430,11 +429,45 @@ ApplicationWindow {
     }
 
     Connections {
-        target: GameImport
+        target: ImportCenter
         function onErrorOccurred(title, message) {
             root._shellErrorTitle = title
             root._shellErrorMessage = message
             shellErrorDialog.open()
+        }
+        function onOpenedChanged() {
+            if (ImportCenter.opened && settingsLoader.active && settingsLoader.item && settingsLoader.item.visible) {
+                root.raise()
+                root.requestActivate()
+            }
+        }
+    }
+
+    Connections {
+        target: LibrarySources
+        function onErrorOccurred(title, message) {
+            if (settingsLoader.active && settingsLoader.item && settingsLoader.item.active)
+                return
+            root._shellErrorTitle = title
+            root._shellErrorMessage = message
+            shellErrorDialog.open()
+        }
+    }
+
+    Connections {
+        target: ScanResult
+        function onErrorOccurred(title, message) {
+            if (settingsLoader.active && settingsLoader.item && settingsLoader.item.active)
+                return
+            root._shellErrorTitle = title
+            root._shellErrorMessage = message
+            shellErrorDialog.open()
+        }
+        function onOpenedChanged() {
+            if (ScanResult.opened && settingsLoader.active && settingsLoader.item && settingsLoader.item.visible) {
+                root.raise()
+                root.requestActivate()
+            }
         }
     }
 
@@ -690,7 +723,7 @@ ApplicationWindow {
                         variant: "bordered"
                         iconName: "download"
                         text: qsTr("Import")
-                        onClicked: mainImportDialog.open()
+                        onClicked: ImportCenter.openCenter("folder")
                     }
 
                     LButton {
@@ -799,6 +832,78 @@ ApplicationWindow {
             }
         }
 
+        // 主内容区拖放导入接入
+        DropArea {
+            id: mainDropArea
+            objectName: "mainDropArea"
+            anchors.fill: parent
+            anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2
+            anchors.topMargin: root._toolbarHeight + Theme.floatInset * 2
+            z: 5
+
+            onEntered: function(drag) {
+                if (!drag.hasUrls)
+                    drag.accepted = false
+            }
+
+            onDropped: function(drop) {
+                if (drop.hasUrls && drop.urls && drop.urls.length > 0) {
+                    var urls = []
+                    for (var i = 0; i < drop.urls.length; i++)
+                        urls.push(String(drop.urls[i]))
+                    ImportCenter.handleDroppedUrls(urls)
+                    drop.acceptProposedAction()
+                }
+            }
+
+            LGlass {
+                id: dropOverlayGlass
+                objectName: "dropOverlayGlass"
+                anchors.fill: parent
+                anchors.margins: Theme.contentInset
+                level: "regular"
+                radius: Theme.radiusPanel
+                sourceItem: backdropHost
+                active: mainDropArea.containsDrag
+                visible: active || opacity > 0.01
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceSm
+                    radius: Theme.inner(Theme.radiusPanel, Theme.spaceSm)
+                    color: Theme.accentSubtle
+                    border.width: Theme.focusRingWidth
+                    border.color: Theme.accent
+
+                    ColumnLayout {
+                        anchors.centerIn: parent
+                        spacing: Theme.spaceMd
+
+                        LIcon {
+                            Layout.alignment: Qt.AlignHCenter
+                            name: "download"
+                            size: Theme.iconLg + Theme.spaceMd
+                            color: Theme.accent
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Drop to Import")
+                            font: Theme.title2
+                            color: Theme.label
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Drop a .json config, game executable, or game folder(s)")
+                            font: Theme.body
+                            color: Theme.secondaryLabel
+                        }
+                    }
+                }
+            }
+        }
+
         LToast {
             id: globalToast
             objectName: "globalToast"
@@ -816,8 +921,14 @@ ApplicationWindow {
             sourceItem: backdropHost
         }
 
-        ImportSheet {
-            id: importSheet
+        ImportCenterSheet {
+            id: importCenterSheet
+            parent: mainCanvas
+            sourceItem: backdropHost
+        }
+
+        ScanResultSheet {
+            id: scanResultSheet
             parent: mainCanvas
             sourceItem: backdropHost
         }
@@ -1017,14 +1128,6 @@ ApplicationWindow {
                 }
             ]
         }
-    }
-
-    FileDialog {
-        id: mainImportDialog
-        title: qsTr("Import Game")
-        fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("JSON Files (*.json)")]
-        onAccepted: GameImport.openFile(selectedFile.toString())
     }
 
     ConfirmDialog {

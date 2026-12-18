@@ -1,3 +1,4 @@
+import inspect
 import logging
 import shlex
 import threading
@@ -10,14 +11,62 @@ from core.execution_manager import ExecutionManager
 logger = logging.getLogger(__name__)
 
 
+class _SubTaskQueue:
+    """延迟任务展开时收集子任务的轻量队列代理。"""
+
+    def __init__(self, parent_queue: "TaskQueue") -> None:
+        self._parent = parent_queue
+        self._tasks: list[dict[str, Any]] = []
+
+    @property
+    def output(self) -> Any:
+        return self._parent.output
+
+    def set_header_info(self, prefix_path: Any, runner_path: Any) -> None:
+        self._parent.set_header_info(prefix_path, runner_path)
+
+    def add_task(
+        self,
+        cmd: Any,
+        env: dict[str, Any],
+        description: str,
+        on_finished_callback: Optional[Callable[[], None]] = None,
+    ) -> None:
+        self._tasks.append(
+            {
+                "kind": "task",
+                "cmd": cmd,
+                "env": dict(env or {}),
+                "desc": description,
+                "callback": on_finished_callback,
+            }
+        )
+
+    def add_lazy_task(
+        self,
+        builder: Callable[[Any], None],
+        description: str = "",
+        on_finished_callback: Optional[Callable[[], None]] = None,
+    ) -> None:
+        self._tasks.append(
+            {
+                "kind": "lazy",
+                "builder": builder,
+                "desc": description,
+                "callback": on_finished_callback,
+            }
+        )
+
+
 class TaskQueue(QObject):
     """串行执行外部命令与可调用任务的无界面队列服务。"""
 
     output = Signal(str)
     finished_all = Signal()
     failed = Signal(str)
+    cancelled = Signal()
     running_changed = Signal(bool)
-    _task_finished = Signal(bool, str)
+    _task_finished = Signal(int, bool, str)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -26,6 +75,9 @@ class TaskQueue(QObject):
         self._completed_successfully = False
         self._running = False
         self._had_error = False
+        self._cancelled = False
+        self._current_task_id = 0
+        self._current_cancel_event: Optional[threading.Event] = None
 
         self._process = QProcess(self)
         self._process.readyReadStandardOutput.connect(self._handle_stdout)
@@ -50,6 +102,10 @@ class TaskQueue(QObject):
     def running(self) -> bool:
         return self._running
 
+    @property
+    def is_cancelled(self) -> bool:
+        return self._cancelled
+
     def _set_running(self, running: bool) -> None:
         val = bool(running)
         if val == self._running:
@@ -73,8 +129,44 @@ class TaskQueue(QObject):
         """向队列尾部追加命令列表或可调用任务。"""
         self._queue.append(
             {
+                "kind": "task",
                 "cmd": cmd,
                 "env": dict(env or {}),
+                "desc": description,
+                "callback": on_finished_callback,
+            }
+        )
+
+    def insert_front(
+        self,
+        cmd: Any,
+        env: dict[str, Any],
+        description: str,
+        on_finished_callback: Optional[Callable[[], None]] = None,
+    ) -> None:
+        """向队列最前端插入命令列表或可调用任务。"""
+        self._queue.insert(
+            0,
+            {
+                "kind": "task",
+                "cmd": cmd,
+                "env": dict(env or {}),
+                "desc": description,
+                "callback": on_finished_callback,
+            },
+        )
+
+    def add_lazy_task(
+        self,
+        builder: Callable[[Any], None],
+        description: str = "",
+        on_finished_callback: Optional[Callable[[], None]] = None,
+    ) -> None:
+        """向队列尾部追加延迟展开节点，执行时在主线程动态构建子任务并插至队首。"""
+        self._queue.append(
+            {
+                "kind": "lazy",
+                "builder": builder,
                 "desc": description,
                 "callback": on_finished_callback,
             }
@@ -83,6 +175,8 @@ class TaskQueue(QObject):
     def start_queue(self) -> None:
         """开始执行队列中的任务。"""
         self._completed_successfully = False
+        self._cancelled = False
+        self._current_cancel_event = None
         if not self._queue:
             self.output.emit(self._tr("\n[Done] No tasks to execute."))
             self._completed_successfully = True
@@ -91,15 +185,102 @@ class TaskQueue(QObject):
         self._set_running(True)
         self._run_next()
 
-    def _run_next(self) -> None:
-        if not self._queue:
-            self.output.emit(self._tr("\n--- All tasks completed successfully ---"))
-            self._completed_successfully = True
-            self._set_running(False)
-            self.finished_all.emit()
+    @Slot()
+    def cancel(self) -> None:
+        """取消当前执行与剩余队列任务。"""
+        if self._cancelled:
+            return
+        if not self._running:
+            self._queue.clear()
             return
 
-        task = self._queue.pop(0)
+        self._cancelled = True
+        self._current_task_id += 1
+        self._queue.clear()
+        self._current_callback = None
+
+        if self._current_cancel_event is not None:
+            self._current_cancel_event.set()
+            self._current_cancel_event = None
+
+        if self._process.state() != QProcess.ProcessState.NotRunning:
+            self._process.terminate()
+            if not self._process.waitForFinished(300):
+                self._process.kill()
+                self._process.waitForFinished(200)
+
+        self._completed_successfully = False
+        self._set_running(False)
+        self.output.emit(self._tr("\n[CANCELLED] Task queue cancelled."))
+        self.cancelled.emit()
+        self.failed.emit(self._tr("Task queue cancelled."))
+
+    def _invoke_callable(self, cmd: Callable[..., Any], cancel_event: threading.Event) -> Any:
+        try:
+            sig = inspect.signature(cmd)
+        except (TypeError, ValueError):
+            return cmd(logger=self.output.emit)
+
+        params = sig.parameters
+        has_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        kwargs: dict[str, Any] = {}
+        if has_var_kw or "logger" in params:
+            kwargs["logger"] = self.output.emit
+        if has_var_kw or "cancel_event" in params:
+            kwargs["cancel_event"] = cancel_event
+
+        if kwargs:
+            # 处理仅剩单个位置参数但未命名为 logger 的罕见签名
+            if "logger" not in kwargs and not has_var_kw:
+                positional = [
+                    p
+                    for p in params.values()
+                    if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+                    and p.name != "cancel_event"
+                ]
+                if positional:
+                    return cmd(self.output.emit, **kwargs)
+            return cmd(**kwargs)
+
+        positional = [
+            p
+            for p in params.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        if len(positional) >= 2:
+            return cmd(self.output.emit, cancel_event)
+        if len(positional) == 1:
+            return cmd(self.output.emit)
+        return cmd()
+
+    def _run_next(self) -> None:
+        while True:
+            if self._cancelled:
+                return
+            if not self._queue:
+                self.output.emit(self._tr("\n--- All tasks completed successfully ---"))
+                self._completed_successfully = True
+                self._set_running(False)
+                self.finished_all.emit()
+                return
+
+            task = self._queue.pop(0)
+            if task.get("kind") == "lazy":
+                if task["desc"]:
+                    self.output.emit(self._tr("\n>>> {}...").format(task["desc"]))
+                sub_queue = _SubTaskQueue(self)
+                try:
+                    task["builder"](sub_queue)
+                    if task.get("callback"):
+                        task["callback"]()
+                except Exception as exc:
+                    self._abort_queue(str(exc))
+                    return
+                if sub_queue._tasks:
+                    self._queue = sub_queue._tasks + self._queue
+                continue
+            break
+
         self._current_callback = task["callback"]
         self.output.emit(self._tr("\n>>> {}...").format(task["desc"]))
         cmd = task["cmd"]
@@ -114,16 +295,24 @@ class TaskQueue(QObject):
                 for k, v in final_env.items():
                     qenv.insert(str(k), str(v))
                 self._had_error = False
+                self._current_cancel_event = None
                 self._process.setProcessEnvironment(qenv)
                 self._process.start(str(cmd[0]), [str(part) for part in cmd[1:]])
             elif callable(cmd):
+                self._current_task_id += 1
+                task_id = self._current_task_id
+                cancel_event = threading.Event()
+                self._current_cancel_event = cancel_event
+
                 def _worker() -> None:
                     try:
-                        cmd(logger=self.output.emit)
+                        self._invoke_callable(cmd, cancel_event)
                     except Exception as exc:
-                        self._task_finished.emit(False, str(exc))
+                        if not cancel_event.is_set():
+                            self._task_finished.emit(task_id, False, str(exc))
                         return
-                    self._task_finished.emit(True, "")
+                    if not cancel_event.is_set():
+                        self._task_finished.emit(task_id, True, "")
 
                 threading.Thread(target=_worker, daemon=True).start()
             else:
@@ -138,6 +327,10 @@ class TaskQueue(QObject):
     ) -> None:
         self._handle_stdout()
         self._handle_stderr()
+
+        if self._cancelled:
+            self._had_error = False
+            return
 
         if self._had_error:
             self._had_error = False
@@ -155,8 +348,11 @@ class TaskQueue(QObject):
                 return
         self._run_next()
 
-    @Slot(bool, str)
-    def _on_callable_finished(self, success: bool, error_message: str) -> None:
+    @Slot(int, bool, str)
+    def _on_callable_finished(self, task_id: int, success: bool, error_message: str) -> None:
+        if self._cancelled or task_id != self._current_task_id:
+            return
+        self._current_cancel_event = None
         if not success:
             self._abort_queue(error_message)
             return
@@ -171,6 +367,7 @@ class TaskQueue(QObject):
     def _abort_queue(self, error_message: str) -> None:
         self._queue.clear()
         self._current_callback = None
+        self._current_cancel_event = None
         self._completed_successfully = False
         self._set_running(False)
         self.output.emit(self._tr("\n[ERROR] {}").format(error_message))
@@ -179,6 +376,8 @@ class TaskQueue(QObject):
         logger.error("Console task queue aborted: %s", error_message)
 
     def _on_process_error(self, error: QProcess.ProcessError) -> None:
+        if self._cancelled:
+            return
         self._had_error = True
         error_msg = self._process.errorString()
         exit_code = self._process.exitCode()

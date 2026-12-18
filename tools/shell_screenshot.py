@@ -41,14 +41,16 @@ from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
-from viewmodels.import_vm import ImportViewModel
+from viewmodels.import_center_vm import ImportCenterViewModel
 from viewmodels.language_manager import LanguageManager
+from viewmodels.library_sources_vm import LibrarySourcesViewModel
 from viewmodels.library_vm import LibraryViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
 from viewmodels.runners_vm import RunnersViewModel
 from viewmodels.savedata_management_vm import SavedataManagementModel
+from viewmodels.scan_result_vm import ScanResultViewModel
 from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
@@ -177,6 +179,7 @@ def _fake_specs() -> list[PageSpec]:
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
+        PageSpec("settings.sources", "Library Sources", "folder", "settings", qml="pages/settings/LibrarySourcesPage.qml"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
         PageSpec("settings.savedata", "Savedata", "cloud", "settings", qml="pages/settings/SavedataPage.qml"),
         PageSpec("settings.emulation", "Emulation", "gamepad", "settings", qml="pages/settings/EmulationPage.qml"),
@@ -376,7 +379,9 @@ def _create_singletons():
         log_manager=log_manager,
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
-    game_import = ImportViewModel(console=console)
+    import_center = ImportCenterViewModel(console=console)
+    library_sources = LibrarySourcesViewModel()
+    scan_result = ScanResultViewModel()
     game_logs = GameLogs()
     library_vm = LibraryViewModel(events=events)
     game_editor = GameEditorViewModel(
@@ -391,7 +396,7 @@ def _create_singletons():
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
-    game_import.importFinished.connect(library_vm.refresh)
+    import_center.importFinished.connect(library_vm.refresh)
     tracking_entries_vm.changed.connect(stats_vm.refresh)
     nav_main = NavigationModel(specs, section_filter={"library", "manage"})
     nav_main.currentPageIdChanged.connect(
@@ -413,7 +418,9 @@ def _create_singletons():
         "SavedataManagement": savedata_management,
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
-        "GameImport": game_import,
+        "ImportCenter": import_center,
+        "LibrarySources": library_sources,
+        "ScanResult": scan_result,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,
         "GameEditor": game_editor,
@@ -1002,7 +1009,7 @@ def _capture(
     game_editor: GameEditorViewModel = singletons["GameEditor"]
     console: ConsoleSession = singletons["Console"]
     env_mgr: EnvVarManagerModel = singletons["EnvVarManager"]
-    game_import: ImportViewModel = singletons["GameImport"]
+    import_center: ImportCenterViewModel = singletons["ImportCenter"]
     win_ctrl: _MockWindowController = singletons["WindowController"]
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1126,12 +1133,12 @@ def _capture(
         ),
         encoding="utf-8",
     )
-    game_import.openFile(sample_import.as_uri())
+    import_center.openBundleFile(sample_import.as_uri())
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
         _wait_ms(220)
         main_win.grabWindow().save(str(out_dir / f"{mode}-import.png"))
-    game_import.close()
+    import_center.close()
     _wait_ms(120)
 
     # 通用控制台面板（深色 + 浅色）

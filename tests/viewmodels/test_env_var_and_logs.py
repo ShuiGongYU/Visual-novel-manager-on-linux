@@ -8,7 +8,6 @@ from services.game_process_manager import GameProcessManager
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_logs_vm import GameLogs
-from viewmodels.import_vm import ImportViewModel
 
 
 def test_env_var_manager_filter_move_add_remove_and_save(qapp):
@@ -72,70 +71,6 @@ def test_env_var_manager_filter_move_add_remove_and_save(qapp):
     vm.accept()
     assert vm.opened is False
     assert len(SettingsManager().get(config.USER_CONF_ENV_VARIABLE_LIST, [])) == 2
-
-
-def test_import_view_model_load_error_suggestions_and_start(qapp, tmp_path, monkeypatch):
-    bad = tmp_path / "bad.json"
-    bad.write_text("not json", encoding="utf-8")
-
-    console = ConsoleSession()
-    vm = ImportViewModel(console=console)
-    errors = []
-    vm.errorOccurred.connect(lambda t, m: errors.append((t, m)))
-
-    assert vm.openFile(bad.as_uri()) is False
-    assert errors == [("Import Game", "Failed to read import file.")]
-    assert vm.opened is False
-
-    good = tmp_path / "export.json"
-    good.write_text(
-        json.dumps(
-            {
-                "game": {
-                    "name": "CLANNAD",
-                    "path": "/games/c.exe",
-                    "vndb": "v4",
-                    "envvar": {"WINEFSYNC": "1"},
-                    "gamescope": {"enabled": "true", "parameters": "-W 1920"},
-                },
-                "prefix": {
-                    "name": "wine-a",
-                    "type": "wine",
-                    "runner": "wine-10",
-                    "fonts": True,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert vm.openFile(good.as_uri()) is True
-    assert vm.name == "CLANNAD"
-    assert any(r["label"] == "Gamescope" and r["value"] == "-W 1920" for r in vm.gameRows)
-    assert any(r["label"] == "Fonts" and r["value"] == "Yes" for r in vm.prefixRows)
-
-    # 选中补全回填 name 与 vndb
-    vm.nameSuggestions._set_results(
-        [{"title": "CLANNAD HD", "id": "v4", "thumbUrl": "", "data": {"id": "v4", "title": "CLANNAD HD"}}]
-    )
-    vm.applySuggestion(0)
-    assert vm.name == "CLANNAD HD"
-
-    # 校验失败写入 errorText
-    GameManager.add_game("/games/other.exe", "CLANNAD HD", config.NATIVE_PREFIX_NAME, "")
-    vm.startImport()
-    assert "already exists" in vm.errorText
-
-    # 改名后启动导入并完成后关闭面板且触发 importFinished
-    finished = []
-    vm.importFinished.connect(lambda: finished.append(True))
-    vm.set_name("CLANNAD Imported")
-    monkeypatch.setattr(
-        "services.game_import_service.GameImportService.build_tasks",
-        classmethod(lambda cls, q, gd, pd: ""),
-    )
-    vm.startImport()
-    assert finished == [True]
-    assert vm.opened is False
 
 
 def test_game_logs_polling_and_new_instance_separator(qapp, monkeypatch):

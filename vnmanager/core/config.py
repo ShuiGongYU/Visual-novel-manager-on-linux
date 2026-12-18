@@ -37,6 +37,9 @@ LAST_PLAYED_METADATA = LOG_DIR / ".last_played.json"
 AFK_FILE = Path(tempfile.gettempdir()) / "vn-manager" / "afk_detection_file"
 TEMP_COVERS = Path(tempfile.gettempdir()) / "vn-manager" / "search"
 GSYNC_METADATA = DATA_DIR / ".gsync_metadata.json"
+SOURCES_DATA = DATA_DIR / ".sources.json"
+SCAN_RESULTS_DATA = DATA_DIR / ".scan_results.json"
+IMPORT_TEMPLATES_DIR = BASE_DIR.parent / "game_import_jsons"
 
 # Desktop scripts
 GNOME_EXTENSION_UUID = "vnmanager-window-tracker@vnmanager"

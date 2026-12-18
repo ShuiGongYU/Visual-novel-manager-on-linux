@@ -16,7 +16,7 @@ from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_logs_vm import GameLogs
-from viewmodels.import_vm import ImportViewModel
+from viewmodels.import_center_vm import ImportCenterViewModel
 
 
 def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
@@ -185,7 +185,7 @@ def test_import_env_var_and_manual_tracking_sheets_smoke(
     GameManager.add_game("/games/track.exe", "TrackGame", config.NATIVE_PREFIX_NAME, "")
     editor: GameEditorViewModel = shell_fakes["game_editor"]
     env_vm: EnvVarManagerModel = shell_fakes["env_var_manager"]
-    import_vm: ImportViewModel = shell_fakes["game_import"]
+    import_vm: ImportCenterViewModel = shell_fakes["import_center"]
 
     # 替身 tracker 与窗口列表
     pm = GameProcessManager.get_instance()
@@ -218,7 +218,7 @@ ApplicationWindow {{
     }}
     Loader {{
         anchors.fill: parent
-        source: "{(QML_DIR / "dialogs" / "ImportSheet.qml").as_uri()}"
+        source: "{(QML_DIR / "dialogs" / "ImportCenterSheet.qml").as_uri()}"
     }}
     Loader {{
         id: trackLoader
@@ -244,10 +244,10 @@ ApplicationWindow {{
         assert _wait_until(lambda: env_sheet.property("opened") is False)
         assert len(SettingsManager().get(config.USER_CONF_ENV_VARIABLE_LIST, [])) == 2
 
-        # ImportSheet 冒烟
-        imp_sheet = win.findChild(QObject, "importSheet")
-        cancel_imp = win.findChild(QObject, "cancelImportButton")
-        assert import_vm.openFile(import_json.as_uri()) is True
+        # ImportCenterSheet 冒烟
+        imp_sheet = win.findChild(QObject, "importCenterSheet")
+        cancel_imp = win.findChild(QObject, "cancelImportCenterButton")
+        assert import_vm.openBundleFile(import_json.as_uri()) is True
         assert _wait_until(lambda: imp_sheet.property("opened") is True)
         QMetaObject.invokeMethod(cancel_imp, "click")
         assert _wait_until(lambda: imp_sheet.property("opened") is False)
