@@ -207,6 +207,7 @@ def test_import_center_single_path_local_meta_and_drop_routing(qapp, tmp_path):
 
     # 2. 拖入带 .vnmanager/meta.json 的单游戏目录 -> single tab 并自动回填
     assert vm.handleDroppedUrls([str(meta_dir)]) is True
+    assert _wait_until(lambda: not vm.scanning)
     assert vm.activeTab == "single"
     assert vm.name == "Portable Title"
     assert vm.path == str(meta_exe)
@@ -215,12 +216,14 @@ def test_import_center_single_path_local_meta_and_drop_routing(qapp, tmp_path):
 
     # 3. 拖入含多个子游戏的目录 -> folder tab 填充批量列表
     assert vm.handleDroppedUrls([str(multi_root)]) is True
+    assert _wait_until(lambda: not vm.scanning)
     assert vm.activeTab == "folder"
     assert vm.batchCount == 2
     assert vm.batchSelectedCount == 2
 
     # 4. 拖入多个独立文件路径 -> folder tab
     assert vm.handleDroppedUrls([str(meta_exe), str(bundle_exe)]) is True
+    assert _wait_until(lambda: not vm.scanning)
     assert vm.activeTab == "folder"
     assert vm.batchCount == 2
 
@@ -237,6 +240,7 @@ def test_import_center_batch_selection_and_atomic_import(qapp, tmp_path):
     assert vm.scanAdHocFolder(str(folder)) is True
     assert vm.opened is True
     assert vm.activeTab == "folder"
+    assert _wait_until(lambda: not vm.scanning)
     assert vm.batchCount == 2
     assert vm.batchSelectedCount == 2
 
@@ -267,3 +271,55 @@ def test_import_center_batch_selection_and_atomic_import(qapp, tmp_path):
     assert report is not None
     assert report.success_count == 1
     assert report.skipped_count == 1
+
+
+def test_import_center_incremental_append_preserves_existing_edits_and_close_cancels(
+    qapp, tmp_path, monkeypatch
+):
+    from core.importing.models import ImportCandidate, SourceType
+    from services.importing.import_pipeline import ImportConflictKind
+
+    vm = ImportCenterViewModel()
+    model = vm.batchCandidates
+
+    c1 = ImportCandidate(
+        source_id="adhoc",
+        source_type=SourceType.LOCAL_FOLDER,
+        root_dir=str(tmp_path / "ZGame"),
+        executable_path=str(tmp_path / "ZGame" / "z.exe"),
+        raw_name="ZGame",
+        clean_name="ZGame",
+    )
+    c2 = ImportCandidate(
+        source_id="adhoc",
+        source_type=SourceType.LOCAL_FOLDER,
+        root_dir=str(tmp_path / "AGame"),
+        executable_path=str(tmp_path / "AGame" / "a.exe"),
+        raw_name="AGame",
+        clean_name="AGame",
+    )
+
+    inserted = model.append_candidates([(c1, "", ImportConflictKind.NONE, "")])
+    assert inserted == 1
+    assert model.set_selected(0, False) is True
+    assert model.set_name(0, "Custom ZGame") is True
+    assert model.set_prefix(0, config.NATIVE_PREFIX_NAME) is True
+
+    # 第二批追加不重排已有行，已有勾选/改名/Prefix 保持不变
+    inserted2 = model.append_candidates([(c2, "", ImportConflictKind.NONE, "")])
+    assert inserted2 == 1
+    assert model.rowCount() == 2
+    assert model.data(model.index(0, 0), ImportCandidateListModel.CleanNameRole) == "Custom ZGame"
+    assert model.data(model.index(0, 0), ImportCandidateListModel.SelectedRole) is False
+    assert model.data(model.index(0, 0), ImportCandidateListModel.PrefixNameRole) == config.NATIVE_PREFIX_NAME
+    assert model.data(model.index(1, 0), ImportCandidateListModel.CleanNameRole) == "AGame"
+
+    # 关闭导入中心应触发取消扫描
+    cancel_calls = []
+    monkeypatch.setattr(vm._adhoc_scan_service, "cancel", lambda: cancel_calls.append(True))
+    vm._set_scanning(True)
+    vm._set_opened(True)
+    vm.close()
+    assert cancel_calls == [True]
+    assert vm.opened is False
+    vm._set_scanning(False)

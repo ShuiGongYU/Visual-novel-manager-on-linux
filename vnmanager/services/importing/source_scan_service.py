@@ -75,11 +75,13 @@ class _SourceScanWorker(ManagedThread):
             candidates, issues = LocalFolderScanner.scan_with_issues(
                 self.source,
                 sub_source_paths=sub_paths,
+                cancel_check=self._is_cancelled,
             )
             if self._is_cancelled():
                 self.cancelled.emit()
                 return
 
+            conflict_index = GameImportPipeline.build_conflict_index()
             items: list[ScanResultItem] = list(issues)
             imported_for_metadata: list[tuple[Any, str]] = []
             total = len(candidates)
@@ -92,7 +94,10 @@ class _SourceScanWorker(ManagedThread):
                 item_path = candidate.executable_path or candidate.root_dir
                 self.progress_changed.emit(candidate.root_dir or item_path, idx, total)
 
-                conflict_kind, existing_name = GameImportPipeline.check_conflict(candidate)
+                conflict_kind, existing_name = GameImportPipeline.check_conflict(
+                    candidate,
+                    index=conflict_index,
+                )
                 if conflict_kind == ImportConflictKind.PATH_EXISTS:
                     items.append(
                         ScanResultItem(

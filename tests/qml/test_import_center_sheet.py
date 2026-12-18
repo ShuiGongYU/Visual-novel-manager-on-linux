@@ -218,6 +218,7 @@ def test_main_import_center_modes_risk_conflicts_and_scan_report(
 
         # 2. 扫描临时目录并套用 Native Prefix 后批量入库
         assert import_center.scanAdHocFolder(str(batch_root)) is True
+        assert _wait_until(lambda: not import_center.scanning)
         assert import_center.batchCount == 2
         import_center.applyBatchDefaultPrefix(config.NATIVE_PREFIX_NAME)
         batch_btn = imp_sheet.findChild(QObject, "startBatchImportButton")

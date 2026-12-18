@@ -81,7 +81,7 @@ LSheet {
         id: modeSegmented
         objectName: "importModeSegmented"
         Layout.alignment: Qt.AlignHCenter
-        enabled: !ImportCenter.busy
+        enabled: !ImportCenter.busy && !ImportCenter.scanning
         model: [qsTr("Folder Scan"), qsTr("Single Game"), qsTr("Template / JSON")]
         currentIndex: Math.max(0, root._tabs.indexOf(ImportCenter.activeTab))
         onActivated: function(idx) {
@@ -148,7 +148,7 @@ LSheet {
                                 objectName: "scanAdHocFolderButton"
                                 variant: "bordered"
                                 iconName: "folder"
-                                enabled: !ImportCenter.busy
+                                enabled: !ImportCenter.busy && !ImportCenter.scanning
                                 text: qsTr("Scan Folder...")
                                 onClicked: adHocFolderDialog.open()
                             }
@@ -158,7 +158,7 @@ LSheet {
                                 objectName: "savedSourceCombo"
                                 Layout.fillWidth: true
                                 sourceItem: root.sourceItem
-                                enabled: LibrarySources.count > 0 && !LibrarySources.scanning && !ImportCenter.busy
+                                enabled: LibrarySources.count > 0 && !LibrarySources.scanning && !ImportCenter.busy && !ImportCenter.scanning
                                 model: LibrarySources.sources
                                 textRole: "name"
                                 valueRole: "sourceId"
@@ -171,7 +171,7 @@ LSheet {
                                 objectName: "scanSavedSourceButton"
                                 variant: "bordered"
                                 iconName: "refresh-cw"
-                                enabled: LibrarySources.count > 0 && savedSourceCombo.currentIndex >= 0 && !LibrarySources.scanning && !ImportCenter.busy
+                                enabled: LibrarySources.count > 0 && savedSourceCombo.currentIndex >= 0 && !LibrarySources.scanning && !ImportCenter.busy && !ImportCenter.scanning
                                 text: qsTr("Scan Source")
                                 onClicked: LibrarySources.scanSource(String(savedSourceCombo.currentValue), false)
                             }
@@ -219,6 +219,66 @@ LSheet {
                                 destructive: true
                                 text: qsTr("Cancel")
                                 onClicked: LibrarySources.cancelScan()
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: adhocScanProgressPanel
+                            objectName: "adhocScanProgressPanel"
+                            Layout.fillWidth: true
+                            visible: ImportCenter.scanning || adhocScanOpacity.value > 0.01
+                            opacity: adhocScanOpacity.value
+                            spacing: Theme.spaceXs
+
+                            SpringValue {
+                                id: adhocScanOpacity
+                                preset: Motion.fade
+                                target: ImportCenter.scanning ? 1 : 0
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                LProgressBar {
+                                    Layout.fillWidth: true
+                                    indeterminate: true
+                                }
+
+                                Text {
+                                    text: qsTr("Dirs: %1").arg(ImportCenter.scanVisitedDirs)
+                                    font: Theme.numeric
+                                    color: Theme.secondaryLabel
+                                }
+
+                                Text {
+                                    text: qsTr("Found: %1").arg(ImportCenter.scanFoundCount)
+                                    font: Theme.numeric
+                                    color: Theme.secondaryLabel
+                                }
+
+                                Text {
+                                    text: qsTr("%1s").arg(ImportCenter.scanElapsedSeconds)
+                                    font: Theme.numeric
+                                    color: Theme.secondaryLabel
+                                }
+
+                                LButton {
+                                    objectName: "cancelAdHocScanButton"
+                                    variant: "plain"
+                                    destructive: true
+                                    text: qsTr("Cancel")
+                                    onClicked: ImportCenter.cancelAdHocScan()
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                visible: ImportCenter.scanCurrentDir !== ""
+                                text: ImportCenter.scanCurrentDir
+                                font: Theme.footnote
+                                color: Theme.tertiaryLabel
+                                elide: Text.ElideMiddle
                             }
                         }
                     }
@@ -279,7 +339,7 @@ LSheet {
                 // 空态提示
                 Rectangle {
                     Layout.fillWidth: true
-                    visible: ImportCenter.batchCount === 0
+                    visible: ImportCenter.batchCount === 0 && !ImportCenter.scanning
                     implicitHeight: emptyBatchCol.implicitHeight + Theme.space2xl * 2
                     radius: Theme.radiusCard
                     color: Theme.secondaryFill
@@ -1009,7 +1069,7 @@ LSheet {
             objectName: "startBatchImportButton"
             variant: "prominent"
             visible: ImportCenter.activeTab === "folder"
-            enabled: !ImportCenter.busy && ImportCenter.batchSelectedCount > 0
+            enabled: !ImportCenter.busy && !ImportCenter.scanning && ImportCenter.batchSelectedCount > 0
             text: qsTr("Import Selected (%1)").arg(ImportCenter.batchSelectedCount)
             onClicked: ImportCenter.startBatchImport()
         },

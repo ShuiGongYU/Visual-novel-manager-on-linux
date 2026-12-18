@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -12,6 +13,7 @@ from PySide6.QtCore import (
     QModelIndex,
     QObject,
     QPersistentModelIndex,
+    QTimer,
     Qt,
     QUrl,
     Property,
@@ -33,9 +35,9 @@ from core.importing.models import (
 from core.importing.repositories import ScanResultRepository, SourceRepository
 from core.importing.scanners.base import build_reuse_environment_plan, normalize_path
 from core.importing.scanners.bundle_scanner import ConfigBundleScanner
-from core.importing.scanners.folder_scanner import LocalFolderScanner
 from core.importing.scanners.single_scanner import SinglePathScanner
 from core.prefix_manager import PrefixManager
+from services.importing.adhoc_scan_service import AdHocScanService
 from services.importing.import_pipeline import (
     GameImportPipeline,
     ImportConflictKind,
@@ -180,9 +182,13 @@ class ImportCandidateListModel(QAbstractListModel):
         )
 
     def set_candidates(self, entries: list[tuple[ImportCandidate, str]]) -> None:
+        conflict_index = GameImportPipeline.build_conflict_index()
         new_items: list[_BatchItem] = []
         for candidate, prefix_name in entries:
-            conflict_kind, conflict_game = GameImportPipeline.check_conflict(candidate)
+            conflict_kind, conflict_game = GameImportPipeline.check_conflict(
+                candidate,
+                index=conflict_index,
+            )
             clean_prefix = str(prefix_name or "").strip()
             status_text = self._build_status_text(
                 str(conflict_kind), conflict_game, clean_prefix
@@ -199,6 +205,67 @@ class ImportCandidateListModel(QAbstractListModel):
             )
         self.beginResetModel()
         self._items = new_items
+        self.endResetModel()
+
+    def clear(self) -> None:
+        if not self._items:
+            return
+        self.beginResetModel()
+        self._items.clear()
+        self.endResetModel()
+
+    def append_candidates(
+        self,
+        entries: list[tuple[ImportCandidate, str, str, str]],
+    ) -> int:
+        """增量追加已算好冲突状态的候选条目，不重置或重排已有行。"""
+        if not entries:
+            return 0
+        existing_keys = {
+            normalize_path(item.candidate.executable_path or item.candidate.root_dir)
+            for item in self._items
+        }
+        to_insert: list[_BatchItem] = []
+        for candidate, prefix_name, conflict_kind, conflict_game in entries:
+            key = normalize_path(candidate.executable_path or candidate.root_dir)
+            if key and key in existing_keys:
+                continue
+            if key:
+                existing_keys.add(key)
+            clean_prefix = str(prefix_name or "").strip()
+            status_text = self._build_status_text(
+                str(conflict_kind), conflict_game, clean_prefix
+            )
+            to_insert.append(
+                _BatchItem(
+                    candidate=candidate,
+                    selected=(conflict_kind == ImportConflictKind.NONE),
+                    prefix_name=clean_prefix,
+                    conflict_kind=str(conflict_kind),
+                    conflict_game=conflict_game,
+                    status_text=status_text,
+                )
+            )
+        if not to_insert:
+            return 0
+        start = len(self._items)
+        end = start + len(to_insert) - 1
+        self.beginInsertRows(QModelIndex(), start, end)
+        self._items.extend(to_insert)
+        self.endInsertRows()
+        return len(to_insert)
+
+    def sort_after_scan(self) -> None:
+        """扫描结束后统一按名称排序，保留扫描期间用户的编辑状态。"""
+        if len(self._items) <= 1:
+            return
+        self.beginResetModel()
+        self._items.sort(
+            key=lambda item: (
+                (item.candidate.clean_name or "").lower(),
+                normalize_path(item.candidate.executable_path or item.candidate.root_dir),
+            )
+        )
         self.endResetModel()
 
     def items(self) -> list[_BatchItem]:
@@ -291,8 +358,17 @@ class ImportCandidateListModel(QAbstractListModel):
         return True
 
     def refresh_all_statuses(self) -> None:
+        conflict_index = GameImportPipeline.build_conflict_index()
         for row, item in enumerate(self._items):
-            self._evaluate_item(item)
+            conflict_kind, conflict_game = GameImportPipeline.check_conflict(
+                item.candidate,
+                index=conflict_index,
+            )
+            item.conflict_kind = str(conflict_kind)
+            item.conflict_game = conflict_game
+            item.status_text = self._build_status_text(
+                item.conflict_kind, conflict_game, item.prefix_name
+            )
             idx = self.index(row, 0)
             self.dataChanged.emit(
                 idx,
@@ -310,6 +386,8 @@ class ImportCenterViewModel(QObject):
     busyChanged = Signal()
     formChanged = Signal()
     batchChanged = Signal()
+    scanStateChanged = Signal()
+    scanProgressChanged = Signal()
     errorOccurred = Signal(str, str)
     importFinished = Signal(str)
 
@@ -325,6 +403,24 @@ class ImportCenterViewModel(QObject):
         self._active_tab = "folder"
         self._error_text = ""
         self._busy = False
+        self._scanning = False
+        self._scan_current_dir = ""
+        self._scan_visited_dirs = 0
+        self._scan_found_count = 0
+        self._scan_elapsed_seconds = 0
+        self._scan_started_at = 0.0
+        self._scan_empty_error_on_zero = False
+
+        self._scan_timer = QTimer(self)
+        self._scan_timer.setInterval(500)
+        self._scan_timer.timeout.connect(self._on_scan_timer_tick)
+
+        self._adhoc_scan_service = AdHocScanService(self)
+        self._adhoc_scan_service.progressChanged.connect(self._on_adhoc_progress)
+        self._adhoc_scan_service.candidatesBatch.connect(self._on_adhoc_batch)
+        self._adhoc_scan_service.scanCompleted.connect(self._on_adhoc_completed)
+        self._adhoc_scan_service.scanCancelled.connect(self._on_adhoc_cancelled)
+        self._adhoc_scan_service.scanFailed.connect(self._on_adhoc_failed)
 
         self._name = ""
         self._path = ""
@@ -420,6 +516,44 @@ class ImportCenterViewModel(QObject):
         self.busyChanged.emit()
 
     busy = Property(bool, get_busy, notify=busyChanged)
+
+    def get_scanning(self) -> bool:
+        return self._scanning
+
+    def _set_scanning(self, value: bool) -> None:
+        val = bool(value)
+        if val == self._scanning:
+            return
+        self._scanning = val
+        if val:
+            self._scan_started_at = time.monotonic()
+            self._scan_elapsed_seconds = 0
+            self._scan_timer.start()
+        else:
+            self._scan_timer.stop()
+        self.scanStateChanged.emit()
+
+    scanning = Property(bool, get_scanning, notify=scanStateChanged)
+
+    def get_scan_current_dir(self) -> str:
+        return self._scan_current_dir
+
+    scanCurrentDir = Property(str, get_scan_current_dir, notify=scanProgressChanged)
+
+    def get_scan_visited_dirs(self) -> int:
+        return self._scan_visited_dirs
+
+    scanVisitedDirs = Property(int, get_scan_visited_dirs, notify=scanProgressChanged)
+
+    def get_scan_found_count(self) -> int:
+        return self._scan_found_count
+
+    scanFoundCount = Property(int, get_scan_found_count, notify=scanProgressChanged)
+
+    def get_scan_elapsed_seconds(self) -> int:
+        return self._scan_elapsed_seconds
+
+    scanElapsedSeconds = Property(int, get_scan_elapsed_seconds, notify=scanProgressChanged)
 
     # ── 单游戏 / 配置包表单属性 ──────────────────────────────────
 
@@ -856,10 +990,17 @@ class ImportCenterViewModel(QObject):
 
     @Slot()
     def close(self) -> None:
-        """关闭导入中心并清理补全与错误状态。"""
+        """关闭导入中心，若正在后台扫描则取消扫描并清理状态。"""
+        if self._scanning:
+            self.cancelAdHocScan()
         self._name_suggestions.clear()
         self._set_error_text("")
         self._set_opened(False)
+
+    @Slot()
+    def cancelAdHocScan(self) -> None:
+        """取消正在进行的临时目录后台扫描。"""
+        self._adhoc_scan_service.cancel()
 
     @Slot(str, result=bool)
     def openBundleFile(self, file_url: str) -> bool:
@@ -1009,9 +1150,86 @@ class ImportCenterViewModel(QObject):
         self.batchChanged.emit()
         self._set_opened(True)
 
+    def _prepare_async_scan(self, folder_path: str, *, empty_error_on_zero: bool = False) -> None:
+        self._reload_catalogs()
+        self._set_error_text("")
+        self._batch_folder_path = folder_path
+        self._batch_source_id = ""
+        self._batch_model.clear()
+        self._scan_current_dir = folder_path
+        self._scan_visited_dirs = 0
+        self._scan_found_count = 0
+        self._scan_elapsed_seconds = 0
+        self._scan_empty_error_on_zero = empty_error_on_zero
+        self.set_active_tab("folder")
+        self.formChanged.emit()
+        self.batchChanged.emit()
+        self.scanProgressChanged.emit()
+        self._set_scanning(True)
+        self._set_opened(True)
+
+    def _on_scan_timer_tick(self) -> None:
+        if not self._scanning:
+            return
+        elapsed = max(0, int(time.monotonic() - self._scan_started_at))
+        if elapsed != self._scan_elapsed_seconds:
+            self._scan_elapsed_seconds = elapsed
+            self.scanProgressChanged.emit()
+
+    def _on_adhoc_progress(self, current_dir: str, visited_dirs: int, found_count: int) -> None:
+        self._scan_current_dir = current_dir
+        self._scan_visited_dirs = visited_dirs
+        self._scan_found_count = max(self._scan_found_count, found_count)
+        self._scan_elapsed_seconds = max(0, int(time.monotonic() - self._scan_started_at))
+        self.scanProgressChanged.emit()
+
+    def _on_adhoc_batch(self, batch: list) -> None:
+        if not batch:
+            return
+        inserted = self._batch_model.append_candidates(batch)
+        if inserted > 0:
+            self._scan_found_count = self._batch_model.rowCount()
+            self.batchChanged.emit()
+            self.scanProgressChanged.emit()
+
+    def _on_adhoc_completed(self, summary: dict[str, Any]) -> None:
+        self._scan_visited_dirs = int(summary.get("visited_dirs", self._scan_visited_dirs))
+        self._scan_found_count = self._batch_model.rowCount()
+        self._scan_elapsed_seconds = max(0, int(summary.get("elapsed_ms", 0) // 1000))
+        self._set_scanning(False)
+        self.scanProgressChanged.emit()
+
+        single_dir_mode = bool(summary.get("single_dir_mode", False))
+        single_fallback = str(summary.get("single_dir_fallback", "") or "")
+        if single_dir_mode and self._scan_found_count <= 1 and single_fallback:
+            self.openSinglePath(single_fallback)
+            return
+
+        if self._scan_empty_error_on_zero and self._scan_found_count == 0:
+            self.errorOccurred.emit(
+                self._tr("Import Game"),
+                self._tr("No importable games were found in the dropped items."),
+            )
+            return
+
+        self._batch_model.sort_after_scan()
+        self.batchChanged.emit()
+
+    def _on_adhoc_cancelled(self, summary: dict[str, Any]) -> None:
+        self._scan_visited_dirs = int(summary.get("visited_dirs", self._scan_visited_dirs))
+        self._scan_found_count = self._batch_model.rowCount()
+        self._scan_elapsed_seconds = max(0, int(summary.get("elapsed_ms", 0) // 1000))
+        self._set_scanning(False)
+        self.scanProgressChanged.emit()
+        self.batchChanged.emit()
+
+    def _on_adhoc_failed(self, error_message: str) -> None:
+        self._set_scanning(False)
+        self.errorOccurred.emit(self._tr("Scan Folder"), error_message)
+
     @Slot("QVariantList", result=bool)
     def handleDroppedUrls(self, urls: list[str]) -> bool:
-        """根据拖入文件/目录数量与内容智能分流至配置包、单游戏或批量文件夹标签页。"""
+        """根据拖入文件/目录数量与内容分流，目录扫描走后台 Worker 不阻塞 GUI。"""
         paths = [self._to_local_path(item) for item in (urls or [])]
         paths = [p for p in paths if p]
         if not paths:
@@ -1032,71 +1250,28 @@ class ImportCenterViewModel(QObject):
                 return self.openSinglePath(str(target))
 
             if target.is_dir():
-                adhoc_source = GameSource(
-                    id="adhoc-drop",
-                    name=target.name,
-                    path=normalize_path(target),
-                    scan_subfolders=True,
+                norm_dir = normalize_path(target)
+                self._prepare_async_scan(norm_dir, empty_error_on_zero=False)
+                self._adhoc_scan_service.scan_dropped_paths(
+                    [norm_dir],
+                    default_prefix=self._batch_default_prefix,
+                    single_dir_mode=True,
                 )
-                found = LocalFolderScanner.scan(adhoc_source)
-                if len(found) > 1:
-                    self._populate_batch_candidates(
-                        found,
-                        folder_path=normalize_path(target),
-                    )
-                    return True
-                if len(found) == 1:
-                    return self.openSinglePath(found[0].root_dir)
-                return self.openSinglePath(str(target))
+                return True
 
             return False
 
-        collected: list[ImportCandidate] = []
-        seen_keys: set[str] = set()
-        for raw_path in paths:
-            target = Path(raw_path)
-            if not target.exists():
-                continue
-            batch: list[ImportCandidate] = []
-            if target.is_file():
-                if target.suffix.lower() == ".json":
-                    cand, _ = ConfigBundleScanner.scan(target)
-                else:
-                    cand, _ = SinglePathScanner.scan(target)
-                if cand is not None:
-                    batch.append(cand)
-            elif target.is_dir():
-                adhoc_source = GameSource(
-                    id="adhoc-drop",
-                    name=target.name,
-                    path=normalize_path(target),
-                    scan_subfolders=True,
-                )
-                batch = LocalFolderScanner.scan(adhoc_source)
-                if not batch:
-                    cand, _ = SinglePathScanner.scan(target)
-                    if cand is not None:
-                        batch.append(cand)
-
-            for cand in batch:
-                key = normalize_path(cand.executable_path or cand.root_dir)
-                if key and key not in seen_keys:
-                    seen_keys.add(key)
-                    collected.append(cand)
-
-        if not collected:
-            self.errorOccurred.emit(
-                self._tr("Import Game"),
-                self._tr("No importable games were found in the dropped items."),
-            )
-            return False
-
-        self._populate_batch_candidates(collected, folder_path="")
+        self._prepare_async_scan("", empty_error_on_zero=True)
+        self._adhoc_scan_service.scan_dropped_paths(
+            paths,
+            default_prefix=self._batch_default_prefix,
+            single_dir_mode=False,
+        )
         return True
 
     @Slot(str, result=bool)
     def scanAdHocFolder(self, folder_url: str) -> bool:
-        """扫描一次性选中的目录并填充批量候选项（不自动探测引擎）。"""
+        """在后台线程扫描一次性选中的目录并增量填充批量候选项。"""
         local = self._to_local_path(folder_url)
         if not local or not Path(local).is_dir():
             self.errorOccurred.emit(
@@ -1106,18 +1281,10 @@ class ImportCenterViewModel(QObject):
             return False
 
         norm_folder = normalize_path(local)
-        source = GameSource(
-            id="adhoc",
-            name=Path(norm_folder).name or norm_folder,
-            path=norm_folder,
-            scan_subfolders=True,
+        self._prepare_async_scan(norm_folder, empty_error_on_zero=False)
+        self._adhoc_scan_service.scan_folder(
+            norm_folder,
             default_prefix=self._batch_default_prefix,
-        )
-        candidates = LocalFolderScanner.scan(source)
-        self._populate_batch_candidates(
-            candidates,
-            folder_path=norm_folder,
-            source_id="",
         )
         return True
 

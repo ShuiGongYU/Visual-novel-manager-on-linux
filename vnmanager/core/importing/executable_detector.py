@@ -5,6 +5,7 @@ import os
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from core.fs_utils import has_real_permissions
 from core.importing.name_extractor import NameExtractor
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ class ExecutableDetector:
         return stem.startswith(BLACKLIST_PREFIXES)
 
     @staticmethod
-    def _is_executable_candidate(path: Path) -> bool:
+    def _is_executable_candidate(path: Path, allow_header_probe: bool = True) -> bool:
         try:
             if not path.is_file():
                 return False
@@ -49,6 +50,9 @@ class ExecutableDetector:
 
         if path.suffix.lower() in EXECUTABLE_EXTENSIONS:
             return True
+
+        if not allow_header_probe:
+            return False
 
         # 仅在具有执行权限且文件头为 ELF 或 shebang 脚本时纳入，避免 FAT32/NTFS 下全文件误判
         try:
@@ -97,6 +101,7 @@ class ExecutableDetector:
             logger.warning(f"无法读取目录 {root}: {e}")
             return ("", [])
 
+        allow_top_header_probe = has_real_permissions(root)
         subdirs: list[Path] = []
         for entry in entries:
             if entry.name in {".vnmanager", ".lvnm"}:
@@ -104,7 +109,10 @@ class ExecutableDetector:
             try:
                 if entry.is_dir():
                     subdirs.append(entry)
-                elif ExecutableDetector._is_executable_candidate(entry):
+                elif ExecutableDetector._is_executable_candidate(
+                    entry,
+                    allow_header_probe=allow_top_header_probe,
+                ):
                     candidates.append((entry, True))
             except OSError:
                 continue
@@ -118,7 +126,10 @@ class ExecutableDetector:
             for sub_entry in sub_entries:
                 if sub_entry.name in {".vnmanager", ".lvnm"}:
                     continue
-                if ExecutableDetector._is_executable_candidate(sub_entry):
+                if ExecutableDetector._is_executable_candidate(
+                    sub_entry,
+                    allow_header_probe=False,
+                ):
                     candidates.append((sub_entry, False))
 
         if not candidates:
