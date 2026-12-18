@@ -2,6 +2,12 @@
 
 Notable changes for each release are listed below, newest first.
 
+## [Unreleased]
+- Renamed application to **VN Manager** (`vn-manager` binary/package `vn-manager-git`, Flatpak/desktop ID `io.github.shuigongyu.vnmanager`, updated icon set, and repository links moved to `ShuiGongYU/Visual-novel-manager-on-linux`).
+- Reworked the library sidebar with collapsible **Play Status**, **Tags** (multi-tag support), and **Developers** categories, flat All Games grid, and inspector status/tags/developer editing with batch VNDB developer fill.
+- Automatic data and config migration on startup: moves `~/.local/share/lvnm` to `~/.local/share/vn-manager` (falling back to `~/.local/share/lvnm` if moving fails), renames the Google Drive `LVNM` root folder to `VN Manager`, migrates `.lvnm_savedata_location.json` and `.lvnm_sources` to `.vnmanager_*`, and uninstalls the legacy `lvnm-window-tracker@linux-vn-manager-lvnm` GNOME extension when installing the updated one.
+- **Flatpak note**: because the Flatpak application ID changed from `io.github.uunniiblog.lvnm` to `io.github.shuigongyu.vnmanager`, upgrading will install the new Flatpak alongside the old one—please uninstall `io.github.uunniiblog.lvnm` manually.
+
 ## [v1.0.0-beta.1]
 First beta of the 1.0 rewrite. This release replaces the whole Qt Widgets interface and may still contain rough edges; please report issues.
 
@@ -19,7 +25,7 @@ First beta of the 1.0 rewrite. This release replaces the whole Qt Widgets interf
 - Update libraries and dependencies used.
 - Update linux-rt-upscaler (flatpak version) and improve integration.
 - Add an option to list prefixes from cli.
-- Add an option to launch games from cli that are not saved in the launcher through a game path and a prefix name. Works in the same way as "Run in Prefix" where global settings like variables, dpi and additionally gamescope and linux-rt-upscaler will apply if enabled from main settings tab. https://github.com/uunniiblog/linux-vn-manager-lvnm/issues/14 
+- Add an option to launch games from cli that are not saved in the launcher through a game path and a prefix name. Works in the same way as "Run in Prefix" where global settings like variables, dpi and additionally gamescope and linux-rt-upscaler will apply if enabled from main settings tab. https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/issues/14 
 - Simplify linux-rt-upscaler fields in settings and sidebar so it behaves same as gamescope: It will be enabled if found installed, disabled automatically if not installed.
 - Remove FLATPAK_ID variable when running appimages emulators from LVNM's flatpak since the emulator is running them using normal XDG_CONFIG_HOME real native home paths.
 - Update PC-98 timetracking to correctly autostart with .cmd multi disk games.
@@ -86,7 +92,7 @@ First beta of the 1.0 rewrite. This release replaces the whole Qt Widgets interf
 
 - Timetracking:
     - Updated kde_utils: Now it will load a kwin script that reports to the launcher windows and focus changes. Before this the launcher constantly executed scripts to poll the current focus. Not really noticeable in modern PCs but it's way more clean and performant implementation. The script is unloaded when you close the launcher or exit session.
-    - Added gnome_utils: Allows to track native waylands windows for the timetracker. Requires to install an [extension](https://github.com/uunniiblog/linux-vn-manager-lvnm/blob/main/lvnm/assets/gnome_extension/lvnm-window-tracker%40linux-vn-manager-lvnm/extension.js), in settings tab the option to install it should appear if you are using a gnome desktop. The extension can be managed with gnome-extensions commands. Without installing the extension it will still use the Xwayland fallback.
+    - Added gnome_utils: Allows to track native waylands windows for the timetracker. Requires to install an [extension](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/blob/main/lvnm/assets/gnome_extension/lvnm-window-tracker%40linux-vn-manager-lvnm/extension.js), in settings tab the option to install it should appear if you are using a gnome desktop. The extension can be managed with gnome-extensions commands. Without installing the extension it will still use the Xwayland fallback.
     - Added hyprland_utils: Allows the timetracker to work in hyprland desktops.
     - Added existence check every minute: If the window ID being tracked dissappears but the game is still running it looks for it again. Useful in some rare cases where minimizing or changing to fullscreen gives results in the compositor giving the game window a new ID.  
     * Note: Both gnome and hyprland implementations are done fully by GPT-5.6-Sol, tested in an old laptop and it was working fine, but I don't use this two desktops so there may be issues I haven't found in my light testing. If you have issues feel free to open an issue with debug logs enabled.
@@ -112,25 +118,25 @@ First beta of the 1.0 rewrite. This release replaces the whole Qt Widgets interf
 - Improved launch times.
 
 
-## [v0.5.4](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.5.4)
+## [v0.5.4](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.5.4)
 
 - Fix gamescope session timetracking (Bug from v0.5.3).
 - Fix gamescope checkbox (Bug from v0.5.3).
 - Improve Steam shortcut logic, hopefully it stops deleting other non steam games.
 
-## [v0.5.3](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.5.3)
+## [v0.5.3](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.5.3)
 
 Adds emulation support:
  - In settings -> emulation -> Add the appimage or cli command for each emulator, it will create a fake prefix for the platform that you can select in the game sidebar.
  - in the game entry add the iso, rom, etc in the game path, and in prefix choose the platform of the emulator.
  - RPCS3 requires the eboot bin file, example: `/home/deck/games/BLJM61043/PS3_GAME/USRDIR/EBOOT.BIN` or game ID `%RPCS3_GAMEID%:BLJM61043` or directly `BLJM61043` should also work.
- - All other features should still work, for more info: https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki/Emulation
+ - All other features should still work, for more info: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/wiki/Emulation
  
 The core GameRunner has been refactored into game launchers: launcher_base and sub launchers: wine launcher, emulation launcher, etc. This should make easier to implement new stuff or even port the launcher to other OS in the future.
 Fix proton-ge 11.4+ new name runner downloads.
 Fix linux-rt-upscale and scripts reap procceses
 
-## [v0.5.2](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.5.2)
+## [v0.5.2](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.5.2)
 
 Added support for [linux-rt-upscaler](https://github.com/baronsmv/linux-rt-upscaler):
  - Main option is in settings tab. Requires it to be installed to be enabled.
@@ -144,25 +150,25 @@ Added software version to some programs in debug prints/reports.
 
 The goal forward is that new releases automatically read the description from this file's version
 
-## [v0.5.1](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.5.1)
+## [v0.5.1](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.5.1)
 
 - Adds German support and the foundation for supporting more languages. #11 Thanks to Drackrath
 
-## [v0.5.0](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.5.0)
+## [v0.5.0](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.5.0)
 
 - Savedata management: Can be enabled in Settings, Allows options like savedata detection, copying between prefixes, Gdrive sync, etc.
-- Google Drive cloud Sync: Can seamlessly sync Savedata and playtime tracking files between devices using LVNM, setup: https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki/Google-Drive-Cloud-Project-Setup
+- Google Drive cloud Sync: Can seamlessly sync Savedata and playtime tracking files between devices using LVNM, setup: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/wiki/Google-Drive-Cloud-Project-Setup
 - Improve logging: Add extra options in Settings to log to file and optionally add wine logs from the game instead of always forcing it.
 - UI fixes: Lots of UI fixes through the entire application.
 - Destkop shortcut: ask where to save if Desktop folder can't be found. #10
 
-## [v0.4.3](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.4.3)
+## [v0.4.3](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.4.3)
 
 - Fix AppImage x11 KDE errors in SteamOS. Bug report
 - Fix opening external links in AppImage (vndb, egs, etc).
 - Fix pre launch arguments splitting.
 
-## [v0.4.2](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.4.2)
+## [v0.4.2](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.4.2)
 
 - Improved error handling across all the tabs to show error messages in the UI.
 - Added a new cli option to launch the timetracker with games launched externally, useful in case you want to timetrack games launched through Steam easily. Check the readme for usage details.
@@ -170,47 +176,47 @@ The goal forward is that new releases automatically read the description from th
 - Added a button remove current images in game advanced settings.
 - Fixed SteamgridDB images combo not getting preselected with vertical/horizontal when loading them after saving them previously.
 
-## [v0.4.1](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.4.1)
+## [v0.4.1](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.4.1)
 
 - Fixes to import and export.
 - Add list of json files to import for popular engines.
 
-## [v0.4.0](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.4.0)
+## [v0.4.0](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.4.0)
 
 - Improved Wine process detection and added debug logging for process checks.
 - Added SteamGridDB autocomplete support.
 - Couple of minors fixes.
 
-## [v0.3.7](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.7)
+## [v0.3.7](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.7)
 
 - Fixes for vndb image naming.
 - Added a button to delete all current images in settings.
 - Added update check to show latest version available at the bottom of settings if there is a new version in git.
 
-## [v0.3.6](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.6)
+## [v0.3.6](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.6)
 
 - Added image handling in advanced settings. Now you can search for vndb releases and steamgriddb (https://www.steamgriddb.com/) pictures. Select one vertical cover that will be used in the application, and one horizontal layout that will be used when creating steam shortcuts.
 - Added a field in settings for steamgriddb apikey.
 - Remade a bunch of the logic to handle images, now the path to both images will be stored in the game json configuration data. It shouldn't break already existing covers, but if it does you may have to reselect the vndb id in the sidebar or in advanced settings.
 
-## [v0.3.5](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.5)
+## [v0.3.5](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.5)
 
 - Added a vndb search autocomplete when writing the name of the game in the sidebar or import. Not the fastest since it needs to fetch pictures one by one but can be improved.
 - Allow arguments in pre launch and post exit script: /path/to/script.sh argument1 argument2 etc. Useful in case the script needs a dynamic variable to avoid the need of making multiple scripts per each game.
 - Added checkbox to wait for the game to be launched before executing the pre launch script. Useful in case your script needs the game to be running to do something with it. The logic uses DesktopUtils so only KDE properly supports native wayland games, as a fallback also added a logic in case the game is detected to be running native wayland in other desktops but it will not fully wait until the window has finished loading, only until is loaded in memory.
 
-## [v0.3.4](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.4)
+## [v0.3.4](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.4)
 
 - Fix run in prefix not working after latest release.
 - Trigger autosave in sidebar after saving in advanced settings to avoid having to double save.
 - Refresh data automatically when opening statistics tab.
 
-## [v0.3.3](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.3)
+## [v0.3.3](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.3)
 
 - Run post exit script in headless mode from steam/desktop shortcut.
 - Disable font symlink checkbox if font folder is not configured.
 
-## [v0.3.2](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.2)
+## [v0.3.2](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.2)
 
 Fixes:
  - Sidebar not reloading prefixes or hiding timetracking section when adding new game.
@@ -232,13 +238,13 @@ New:
  - Added arguments to advanced options.
  - Added pre launch command to advanced options.
 
-## [v0.3.1](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.1)
+## [v0.3.1](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.1)
 
 - Added custom winetricks when creating or editing prefixes.
 - Some fixes to exporting games config.
 - Update timetracking in settings tab.
 
-## [v0.3.0](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.3.0)
+## [v0.3.0](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.3.0)
 
 Changes:
 
@@ -251,11 +257,11 @@ Changes:
 - Create new class GameProcessManager to track running games and timetracking, instead of doing it in sidebar ui class.
 - Some ui fixes
 
-## [v0.2.3](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.2.3)
+## [v0.2.3](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.2.3)
 
 - Timetracker: Added X11 utils to use as a fallback in other desktops besides KDE. Should work in any x11 desktop or through xwayland.
 
-## [v0.2.2](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.2.2)
+## [v0.2.2](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.2.2)
 
 Timetracking improvements:
 
@@ -264,7 +270,7 @@ Timetracking improvements:
 - Show live tracking progress in sidebar
 - Attach byte file size to log file name to avoid duplicates from same game engines like SiglusEngine. This will break current progress in any game you are playing right now since it will be created with a new file name from scratch. You can manually move your old data csv to the new one in ~/.local/share/lvnm/tracking/
 
-## [v0.2.1](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.2.1)
+## [v0.2.1](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.2.1)
 
 Added texthooking options:
 - Enable it in settings and link to the .exe of your texthooker of choice (make sure the architecture x86 or x64 coincides with the game's).
@@ -279,28 +285,28 @@ Note: As a workaround umu's vessel container restrictions I am running the texth
 
 Note2: If you are running the game with gamescope the texthooker will also open with gamescope, it is the only way to open two applications in the same prefix with gamescope. This is scuffed, not intended, and will spit a lot of errors through the terminal, but for now is the only way to make it work.
 
-## [v0.2.0](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.2.0)
+## [v0.2.0](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.2.0)
 
 - Added playtime statistics, total playtime in the game list, and sorting options.
 - Added initial timetracking support, including command-line tracking and Steam Deck testing.
 - Improved logging, reduced memory use, and fixed assorted sidebar and application exit issues.
 
-## [v0.1.0](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.1.0)
+## [v0.1.0](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.1.0)
 
 - Improved Proton runner discovery and codec setup.
 - Began Steam artwork integration.
 
-## [v0.0.3](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.0.3)
+## [v0.0.3](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.0.3)
 
 - Added global environment variables and tooltips in Settings.
 - Improved the interface, sidebar resizing, game list refreshing, and Wine prefix browsing.
 - Added a VNDB ID placeholder to game setup.
 
-## [v0.0.2](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.0.2)
+## [v0.0.2](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.0.2)
 
 - Improved AppImage packaging, certificates, and compatibility with codec installation when no system Wine is present.
 - Updated bundled AppImage dependencies and build workflows.
 
-## [v0.0.1](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases/tag/v0.0.1)
+## [v0.0.1](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases/tag/v0.0.1)
 
 - Initial tagged release.

@@ -1,33 +1,32 @@
 # AGENTS.md
 
-LVNM（linux-vn-manager）是面向 Linux 的视觉小说启动器，封装 Wine / Proton，提供 prefix 与 runner 管理、游玩时长统计、VNDB / SteamGridDB 元数据、Google Drive 存档同步等功能。
+VN Manager 是面向 Linux 的视觉小说启动器，封装 Wine / Proton，提供 prefix 与 runner 管理、游玩时长统计、VNDB / SteamGridDB 元数据、Google Drive 存档同步等功能。
 
 本仓库是长期独立维护的 fork，不再同步上游。当前正在把 Qt Widgets 界面整体重构为 Qt Quick / QML，本文件同时约束现状代码和重构工作。
 
 ## 1. 运行与环境
 
 - Python 3.13，依赖见 `requirements.txt`（PySide6 6.11）
-- 源码以 `lvnm/` 为根，模块之间按包导入（`from core import config`、`from core.game_manager import GameManager`、`from services.desktop_service import DesktopService`），必须在 `lvnm/` 目录内或把它加入 `sys.path` 后运行
+- 源码以 `vnmanager/` 为根，模块之间按包导入（`from core import config`、`from core.game_manager import GameManager`、`from services.desktop_service import DesktopService`），必须在 `vnmanager/` 目录内或把它加入 `sys.path` 后运行
 
 ```bash
 python -m venv venv && venv/bin/pip install -r requirements.txt
-cd lvnm && ../venv/bin/python launcher.py        # GUI
-cd lvnm && ../venv/bin/python launcher.py -h     # CLI 选项
+cd vnmanager && ../venv/bin/python launcher.py        # GUI
+cd vnmanager && ../venv/bin/python launcher.py -h     # CLI 选项
 ```
 
-- 用户数据在 `~/.local/share/lvnm/`（`.games.json`、`.prefixes.json`、`.userconf.json`、`tracking/` 等），调试时不要改动真实数据，必要时先备份或另设 `HOME`
+- 用户数据在 `~/.local/share/vn-manager/`（`.games.json`、`.prefixes.json`、`.userconf.json`、`tracking/` 等），调试时不要改动真实数据，必要时先备份或另设 `HOME`
 - 打包：AppImage 与 Flatpak 由 `.github/workflows/` 构建，本地 Flatpak 见 `flatpak/build-local.sh`
 
 ## 2. 目录结构（现状）
 
 | 路径 | 内容 |
 |---|---|
-| `lvnm/launcher.py` | 入口：日志、翻译、GUI / CLI 分流，启动时向 core 注入 Qt 探测 |
-| `lvnm/core/` | 纯 Python：`config`、各 `*_manager`、`model/`、`launchers/`、`timetracker/` 的平台适配、`events.Event` |
-| `lvnm/services/` | Qt 边界：`workers/`、`ManagedThread`、同步服务、`DesktopService`、`timetracker/` 的 Qt / DBus 部分、启动前同步管线 |
-| `lvnm/ui/` | 旧 Qt Widgets 界面，迁移期间逐页删除 |
-| `lvnm/locale/` | Qt 翻译文件 `.ts` / `.qm` |
-| `lvnm/vn_winestuff/` | 解码器安装脚本等 Wine 辅助资源 |
+| `vnmanager/launcher.py` | 入口：日志、翻译、GUI / CLI 分流，启动时向 core 注入 Qt 探测 |
+| `vnmanager/core/` | 纯 Python：`config`、各 `*_manager`、`model/`、`launchers/`、`timetracker/` 的平台适配、`events.Event` |
+| `vnmanager/services/` | Qt 边界：`workers/`、`ManagedThread`、同步服务、`DesktopService`、`timetracker/` 的 Qt / DBus 部分、启动前同步管线 |
+| `vnmanager/locale/` | Qt 翻译文件 `.ts` / `.qm` |
+| `vnmanager/vn_winestuff/` | 解码器安装脚本等 Wine 辅助资源 |
 | `game_import_jsons/` | 引擎 / 厂商的游戏导入模板 |
 | `tools/` | 开发工具（QML 组件画廊等），不随程序打包 |
 | `flatpak/`、`.github/workflows/` | 打包与 CI |
@@ -44,7 +43,7 @@ cd lvnm && ../venv/bin/python launcher.py -h     # CLI 选项
 ## 4. 重构目标架构
 
 ```
-lvnm/
+vnmanager/
 ├── core/        纯 Python，禁止 import PySide6：模型、存储、业务逻辑、启动器、时长统计的平台适配
 ├── services/    Qt 边界：QThread / 线程池任务、Signal、下载进度、登录流程
 ├── viewmodels/  暴露给 QML 的 QObject 与 QAbstractListModel，一页一个

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Builds io.github.uunniiblog.lvnm and exports it as a single .flatpak bundle
+# Builds io.github.shuigongyu.vnmanager and exports it as a single .flatpak bundle
 # that can be copied to other machines. Nothing is installed locally for the app.
 #
 # Usage: ./build-flatpak-bundle.sh [output-file]
-#   Default output: <repo_root>/dist/lvnm.flatpak
+#   Default output: <repo_root>/flatpak/dist/vn-manager.flatpak
 #   BRANCH=<name> overrides the branch (default: master)
 set -euo pipefail
 
-app_id="io.github.uunniiblog.lvnm"
+app_id="io.github.shuigongyu.vnmanager"
 branch="${BRANCH:-master}"
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 manifest="$repo_root/flatpak/$app_id.yml"
 build_dir="$repo_root/flatpak-build"
 ostree_repo="$repo_root/flatpak-repo"
-output="${1:-$repo_root/flatpak/dist/lvnm.flatpak}"
+output="${1:-$repo_root/flatpak/dist/vn-manager.flatpak}"
 
 if ! command -v flatpak >/dev/null; then
     echo "Flatpak is required. Install it with your distribution's package manager." >&2

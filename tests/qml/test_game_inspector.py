@@ -217,3 +217,166 @@ ApplicationWindow {{
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_inspector_status_tags_and_developers_no_warnings(
+    qapp, qml_engine, qml_create, shell_fakes
+):
+    from core.settings_manager import SettingsManager
+
+    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Drama", "Pure", "Mystery"])
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
+    GameManager.update_game(
+        "CLANNAD",
+        {"status": "not_started", "tags": ["Drama"], "developers": ["Key", "Visual Arts"]},
+    )
+    GameManager.add_game("/games/b.exe", "NoDevVN", config.NATIVE_PREFIX_NAME, "")
+    lib = shell_fakes["library_vm"]
+    lib.refresh()
+    editor: GameEditorViewModel = shell_fakes["game_editor"]
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        win = qml_create(
+            f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 960
+    height: 760
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+        )
+        assert QTest.qWaitForWindowExposed(win)
+        win.requestActivate()
+        assert QTest.qWaitForWindowActive(win)
+
+        editor.load("CLANNAD")
+        drawer = win.findChild(QObject, "inspectorDrawer")
+        status_seg = win.findChild(QObject, "inspectorStatusSegmented")
+        devs_text = win.findChild(QObject, "inspectorDevelopersText")
+        tag_field = win.findChild(QObject, "inspectorTagAddField")
+        assert all(x is not None for x in (drawer, status_seg, devs_text, tag_field))
+        assert _wait_until(lambda: drawer.property("opened") is True)
+
+        # 游玩状态与开发商展示
+        assert status_seg.property("currentIndex") == 0
+        assert devs_text.property("text") == "Key, Visual Arts"
+
+        status_seg.activated.emit(2)
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").status == "completed")
+        assert _wait_until(lambda: status_seg.property("currentIndex") == 2)
+
+        # 点胶囊 x 移除标签
+        tags_flow = win.findChild(QObject, "inspectorTagsFlow")
+        assert tags_flow is not None
+        assert _wait_until(
+            lambda: any(
+                c.objectName() == "inspectorTagBadge" and c.property("text") == "Drama"
+                for c in tags_flow.childItems()
+            )
+        )
+        badges = [
+            c
+            for c in tags_flow.childItems()
+            if c.objectName() == "inspectorTagBadge" and c.property("text") == "Drama"
+        ]
+        assert len(badges) == 1
+        badges[0].removed.emit()
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == [])
+
+        # 自动补全过滤 + 选中添加 + 回车新建标签
+        tag_field.setProperty("text", "Pu")
+        qapp.processEvents()
+        cand_model = tag_field.property("model")
+        cand_list = cand_model.toVariant() if hasattr(cand_model, "toVariant") else cand_model
+        assert cand_list == ["Pure"]
+        tag_field.accepted.emit(0)
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == ["Pure"])
+
+        tag_field.setProperty("text", "Nakige")
+        tag_field.returnPressed.emit()
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == ["Pure", "Nakige"])
+        assert "Nakige" in lib.allTags
+
+        # 空开发商游戏展示 "—" 且无 VNDB ID 时刷新按钮禁用
+        refresh_devs_btn = win.findChild(QObject, "inspectorRefreshDevelopersButton")
+        assert refresh_devs_btn is not None
+        assert refresh_devs_btn.property("enabled") is True
+
+        editor.load("NoDevVN")
+        assert _wait_until(lambda: devs_text.property("text") == "—")
+        assert _wait_until(lambda: refresh_devs_btn.property("enabled") is False)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
+
+
+def test_inspector_refresh_developers_button_fills_current_game_only(
+    qapp, qml_engine, qml_create, shell_fakes, monkeypatch
+):
+    from core.vndb_manager import VndbManager
+
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
+    GameManager.add_game("/games/b.exe", "OtherVN", config.NATIVE_PREFIX_NAME, "v5")
+    lib = shell_fakes["library_vm"]
+    lib.refresh()
+    editor: GameEditorViewModel = shell_fakes["game_editor"]
+
+    called_ids = []
+
+    def _fake_batch(ids):
+        called_ids.append(list(ids))
+        return {"v4": ["Key"]}
+
+    monkeypatch.setattr(VndbManager, "fetch_developers_batch", staticmethod(_fake_batch))
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        win = qml_create(
+            f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 960
+    height: 760
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+        )
+        assert QTest.qWaitForWindowExposed(win)
+        win.requestActivate()
+        assert QTest.qWaitForWindowActive(win)
+
+        editor.load("CLANNAD")
+        drawer = win.findChild(QObject, "inspectorDrawer")
+        devs_text = win.findChild(QObject, "inspectorDevelopersText")
+        refresh_btn = win.findChild(QObject, "inspectorRefreshDevelopersButton")
+        assert all(x is not None for x in (drawer, devs_text, refresh_btn))
+        assert _wait_until(lambda: drawer.property("opened") is True)
+        assert _wait_until(lambda: refresh_btn.property("enabled") is True)
+
+        QMetaObject.invokeMethod(refresh_btn, "click")
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").developers == ["Key"])
+        assert _wait_until(lambda: devs_text.property("text") == "Key")
+        assert called_ids == [["v4"]]
+        assert GameManager.get_game("OtherVN").developers == []
+        assert _wait_until(lambda: lib.fillingDevelopers is False)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)

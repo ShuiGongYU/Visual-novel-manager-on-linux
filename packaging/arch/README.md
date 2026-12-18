@@ -1,4 +1,4 @@
-# Arch Linux Packaging (`lvnm-git`)
+# Arch Linux Packaging (`vn-manager-git`)
 
 ## Prerequisites
 
@@ -19,13 +19,13 @@ makepkg -si
 To build directly from a local repository checkout instead of cloning from GitHub:
 
 ```bash
-LVNM_SOURCE="git+file:///path/to/linux-vn-manager-lvnm" makepkg -f
+VN_MANAGER_SOURCE="git+file:///path/to/Visual-novel-manager-on-linux" makepkg -f
 ```
 
 To install a built `.pkg.tar.zst` package from GitHub Releases:
 
 ```bash
-sudo pacman -U lvnm-git-*.pkg.tar.zst
+sudo pacman -U vn-manager-git-*.pkg.tar.zst
 ```
 
 ## Dependencies

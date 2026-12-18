@@ -290,7 +290,7 @@ def shell_fakes(_qml_session):
     lib.set_search_text("")
     lib._debounced_query = ""
     lib._proxy.set_search_query("")
-    lib.set_label_filter("")
+    lib.setFilter("all", "")
     lib.set_selected_name("")
     lib.refresh()
     fakes["game_editor"].close()

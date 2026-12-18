@@ -3,7 +3,6 @@ import os
 
 from core import config
 from core.game_manager import GameManager
-from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from viewmodels.game_list_model import GameListModel, format_playtime
@@ -24,8 +23,6 @@ def test_game_list_model_roles_cover_version_and_incremental_updates(qapp, tmp_p
         json.dumps({"wine-p": {"name": "wine-p", "type": "wine", "path": "/tmp/p", "runner": "/tmp/r"}}),
         encoding="utf-8",
     )
-    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Playing"])
-
     exe_a = tmp_path / "game_a.exe"
     exe_a.write_bytes(b"1234")
     cover_a = config.COVERS_DIR / "cover_a.png"
@@ -36,7 +33,9 @@ def test_game_list_model_roles_cover_version_and_incremental_updates(qapp, tmp_p
         "Alpha",
         {
             "cover_path": str(cover_a),
-            "label": "Playing",
+            "status": "completed",
+            "tags": ["Pure", "Drama"],
+            "developers": ["Key"],
             "last_played": "2026-10-01 12:00:00",
         },
     )
@@ -60,20 +59,22 @@ def test_game_list_model_roles_cover_version_and_incremental_updates(qapp, tmp_p
         b"coverUrl",
         b"prefix",
         b"path",
-        b"label",
+        b"status",
+        b"tags",
+        b"developers",
         b"lastPlayed",
         b"totalSeconds",
         b"playtimeText",
         b"isRunning",
         b"isWine",
-        b"section",
     }
 
     idx = model.index(0, 0)
     assert model.data(idx, GameListModel.NameRole) == "Alpha"
     assert model.data(idx, GameListModel.PrefixRole) == "wine-p"
-    assert model.data(idx, GameListModel.LabelRole) == "Playing"
-    assert model.data(idx, GameListModel.SectionRole) == "Playing"
+    assert model.data(idx, GameListModel.StatusRole) == "completed"
+    assert model.data(idx, GameListModel.TagsRole) == ["Pure", "Drama"]
+    assert model.data(idx, GameListModel.DevelopersRole) == ["Key"]
     assert model.data(idx, GameListModel.TotalSecondsRole) == 3900
     assert model.data(idx, GameListModel.PlaytimeTextRole) == "1h 5m"
     assert model.data(idx, GameListModel.IsWineRole) is True

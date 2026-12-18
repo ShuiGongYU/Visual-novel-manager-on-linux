@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-manifest="$repo_root/flatpak/io.github.uunniiblog.lvnm.yml"
+manifest="$repo_root/flatpak/io.github.shuigongyu.vnmanager.yml"
 
 if ! command -v flatpak >/dev/null; then
     echo "Flatpak is required. Install it with your distribution's package manager." >&2
@@ -52,5 +52,5 @@ ensure_ref org.freedesktop.Platform.VulkanLayer.MangoHud//25.08
     "$manifest"
 
 echo
-echo "Built and installed io.github.uunniiblog.lvnm. Run it with:"
-echo "  flatpak run io.github.uunniiblog.lvnm"
+echo "Built and installed io.github.shuigongyu.vnmanager. Run it with:"
+echo "  flatpak run io.github.shuigongyu.vnmanager"

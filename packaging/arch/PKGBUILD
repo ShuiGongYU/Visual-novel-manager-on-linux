@@ -1,11 +1,11 @@
-# Maintainer: LVNM Maintainers
+# Maintainer: VN Manager Maintainers
 
-pkgname=lvnm-git
+pkgname=vn-manager-git
 pkgver=0.6.2.r0.g0000000
 pkgrel=1
 pkgdesc="Visual novel manager for Linux with Wine/Proton prefix and playtime tracking"
 arch=('any')
-url="https://github.com/ShuiGongYU/linux-vn-manager-lvnm"
+url="https://github.com/ShuiGongYU/Visual-novel-manager-on-linux"
 license=('LicenseRef-proprietary')
 depends=(
   'python'
@@ -36,13 +36,13 @@ makedepends=(
 checkdepends=(
   'python-pytest'
 )
-provides=('lvnm')
-conflicts=('lvnm')
-source=("lvnm::${LVNM_SOURCE:-git+https://github.com/ShuiGongYU/linux-vn-manager-lvnm.git}")
+provides=('lvnm-git')
+conflicts=('lvnm-git')
+source=("vn-manager::${VN_MANAGER_SOURCE:-git+https://github.com/ShuiGongYU/Visual-novel-manager-on-linux.git}")
 sha256sums=('SKIP')
 
 pkgver() {
-  cd "$srcdir/lvnm"
+  cd "$srcdir/vn-manager"
   if git describe --long --tags --abbrev=7 --match 'v*' >/dev/null 2>&1; then
     # -beta.1 转成 beta1，使 1.0.0beta1 排在 1.0.0 之前
     git describe --long --tags --abbrev=7 --match 'v*' \
@@ -53,7 +53,7 @@ pkgver() {
 }
 
 prepare() {
-  cd "$srcdir/lvnm"
+  cd "$srcdir/vn-manager"
   local tag
   if tag="$(git describe --tags --exact-match --match 'v*' 2>/dev/null)"; then
     bash tools/stamp_version.sh "$tag"
@@ -61,7 +61,7 @@ prepare() {
 }
 
 build() {
-  cd "$srcdir/lvnm"
+  cd "$srcdir/vn-manager"
   local lrel=""
   for cand in lrelease6 /usr/lib/qt6/bin/lrelease pyside6-lrelease lrelease; do
     if command -v "$cand" >/dev/null 2>&1 || [ -x "$cand" ]; then
@@ -73,33 +73,35 @@ build() {
     echo "error: lrelease binary not found" >&2
     return 1
   fi
-  "$lrel" lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
+  "$lrel" vnmanager/locale/vnmanager_zh_CN.ts -qm vnmanager/locale/vnmanager_zh_CN.qm
 }
 
 check() {
-  cd "$srcdir/lvnm"
+  cd "$srcdir/vn-manager"
   QT_QPA_PLATFORM=offscreen python -m pytest -q tests/architecture tests/services tests/viewmodels
 }
 
 package() {
-  cd "$srcdir/lvnm"
+  cd "$srcdir/vn-manager"
 
-  install -d "$pkgdir/usr/share/lvnm"
-  cp -a lvnm/. "$pkgdir/usr/share/lvnm/"
-  find "$pkgdir/usr/share/lvnm" -type d -name '__pycache__' -exec rm -rf {} +
-  find "$pkgdir/usr/share/lvnm" -type f -name '*.pyc' -delete
+  install -d "$pkgdir/usr/share/vnmanager"
+  cp -a vnmanager/. "$pkgdir/usr/share/vnmanager/"
+  find "$pkgdir/usr/share/vnmanager" -type d -name '__pycache__' -exec rm -rf {} +
+  find "$pkgdir/usr/share/vnmanager" -type f -name '*.pyc' -delete
 
   install -d "$pkgdir/usr/bin"
-  cat > "$pkgdir/usr/bin/lvnm" <<'EOF'
+  cat > "$pkgdir/usr/bin/vn-manager" <<'EOF'
 #!/bin/sh
-exec python /usr/share/lvnm/launcher.py "$@"
+exec python /usr/share/vnmanager/launcher.py "$@"
 EOF
-  chmod 755 "$pkgdir/usr/bin/lvnm"
+  chmod 755 "$pkgdir/usr/bin/vn-manager"
 
-  install -Dm644 flatpak/io.github.uunniiblog.lvnm.desktop \
-    "$pkgdir/usr/share/applications/io.github.uunniiblog.lvnm.desktop"
-  install -Dm644 flatpak/io.github.uunniiblog.lvnm.metainfo.xml \
-    "$pkgdir/usr/share/metainfo/io.github.uunniiblog.lvnm.metainfo.xml"
-  install -Dm644 icon.png \
-    "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.github.uunniiblog.lvnm.png"
+  install -Dm644 flatpak/io.github.shuigongyu.vnmanager.desktop \
+    "$pkgdir/usr/share/applications/io.github.shuigongyu.vnmanager.desktop"
+  install -Dm644 flatpak/io.github.shuigongyu.vnmanager.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.shuigongyu.vnmanager.metainfo.xml"
+  for size in 512 256 128 64 48 32; do
+    install -Dm644 "packaging/icons/${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/io.github.shuigongyu.vnmanager.png"
+  done
 }

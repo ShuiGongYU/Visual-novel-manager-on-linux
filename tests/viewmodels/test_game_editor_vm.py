@@ -302,8 +302,16 @@ def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):
     ).to_dict()
     assert _raw_record("CreatedGame") == expected_create
 
-    # 场景 2：编辑并保留外部修改的 label / last_played
-    GameManager.update_game("CreatedGame", {"label": "Playing", "last_played": "2026-12-16 12:00:00"})
+    # 场景 2：编辑并保留外部修改的 status / tags / developers / last_played
+    GameManager.update_game(
+        "CreatedGame",
+        {
+            "status": "completed",
+            "tags": ["Playing"],
+            "developers": ["Key"],
+            "last_played": "2026-12-16 12:00:00",
+        },
+    )
     vm.set_path("/games/created_v2.exe")
     vm.setEnvVar("fsync", True)
     vm.flush()
@@ -314,7 +322,9 @@ def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):
         prefix="wine-default",
         vndb="v99",
         gdrive=True,
-        label="Playing",
+        status="completed",
+        tags=["Playing"],
+        developers=["Key"],
         last_played="2026-12-16 12:00:00",
         envvar={"LANG": "ja_JP.UTF-8", "WINEFSYNC": "1"},
         gamescope=GameScope(enabled="true", parameters="-W 1920"),

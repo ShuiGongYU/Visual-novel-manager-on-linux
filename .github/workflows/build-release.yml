@@ -1,4 +1,4 @@
-name: Build LVNM Releases
+name: Build VN Manager Releases
 
 # 推送 main 只构建做检查；推送 v* 标签才发布
 on:
@@ -94,7 +94,7 @@ jobs:
           merge-multiple: true
 
       - name: Generate checksums
-        run: sha256sum LVNM-x86_64.AppImage LVNM-x86_64.flatpak lvnm-git-*.pkg.tar.zst > SHA256SUMS
+        run: sha256sum VN-Manager-x86_64.AppImage VN-Manager-x86_64.flatpak vn-manager-git-*.pkg.tar.zst > SHA256SUMS
 
       - name: Prepare release notes
         env:
@@ -111,12 +111,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.validate.outputs.version }}
-          name: LVNM ${{ needs.validate.outputs.version }}
+          name: VN Manager ${{ needs.validate.outputs.version }}
           body_path: release-notes.md
           files: |
-            LVNM-x86_64.AppImage
-            LVNM-x86_64.flatpak
-            lvnm-git-*.pkg.tar.zst
+            VN-Manager-x86_64.AppImage
+            VN-Manager-x86_64.flatpak
+            vn-manager-git-*.pkg.tar.zst
             SHA256SUMS
           draft: false
           prerelease: ${{ needs.validate.outputs.prerelease == 'true' }}

@@ -1,0 +1,1095 @@
+import json
+import logging
+from pathlib import Path
+from typing import Any, Optional
+
+from PySide6.QtCore import (
+    QCoreApplication,
+    QModelIndex,
+    QObject,
+    QPersistentModelIndex,
+    QSettings,
+    QSortFilterProxyModel,
+    QTimer,
+    QUrl,
+    Qt,
+    Property,
+    Signal,
+    Slot,
+)
+
+from core import config
+from core.config import QT_TRANSLATE_NOOP
+from core.game_manager import GameManager
+from core.launchers.launcher_wine_game import LauncherWineGame
+from core.model.game_card import VALID_STATUSES, normalize_str_list
+from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
+from core.prefix_manager import PrefixManager
+from core.settings_manager import SettingsManager
+from core.system_utils import SystemUtils
+from services.desktop_service import DesktopService
+from services.game_metadata_service import GameMetadataService
+from services.game_process_manager import GameProcessManager
+from services.game_session_service import GameSessionService
+from services.workers.vndb_workers import VndbDevelopersBatchWorker
+from viewmodels.game_events import GameEvents
+from viewmodels.game_list_model import GameListModel
+from viewmodels.language_manager import LanguageManager
+
+logger = logging.getLogger(__name__)
+
+_VALID_SORT_KEYS = ("latest", "playtime", "prefix", "name")
+_VALID_FILTER_KINDS = ("all", "status", "tag", "untagged", "developer")
+
+_STATUS_SPECS = (
+    ("not_started", QT_TRANSLATE_NOOP("LibraryViewModel", "Not Started"), "clock"),
+    ("playing", QT_TRANSLATE_NOOP("LibraryViewModel", "Playing"), "play"),
+    ("completed", QT_TRANSLATE_NOOP("LibraryViewModel", "Completed"), "check"),
+    ("on_hold", QT_TRANSLATE_NOOP("LibraryViewModel", "On Hold"), "pause"),
+)
+
+_GROUP_EXPANDED_DEFAULTS = {
+    "status": True,
+    "tags": True,
+    "developers": False,
+}
+
+
+class GameProxyModel(QSortFilterProxyModel):
+    """按搜索词与分类条件过滤并平铺排序的游戏代理模型。"""
+
+    def __init__(
+        self,
+        source_model: GameListModel,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._search_query = ""
+        self._filter_kind = "all"
+        self._filter_value = ""
+        self._sort_key = "latest"
+
+        self.setSourceModel(source_model)
+        self.setDynamicSortFilter(True)
+        self.sort(0, Qt.SortOrder.AscendingOrder)
+
+    def set_search_query(self, query: str) -> None:
+        normalized = (query or "").strip().lower()
+        if normalized == self._search_query:
+            return
+        self.beginFilterChange()
+        self._search_query = normalized
+        self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+
+    def set_filter(self, kind: str, value: str = "") -> None:
+        if kind == self._filter_kind and value == self._filter_value:
+            return
+        self.beginFilterChange()
+        self._filter_kind = kind
+        self._filter_value = value
+        self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+
+    def set_sort_state(self, sort_key: str) -> None:
+        self._sort_key = sort_key if sort_key in _VALID_SORT_KEYS else "latest"
+        self.invalidate()
+        self.sort(0, Qt.SortOrder.AscendingOrder)
+
+    def filterAcceptsRow(
+        self,
+        source_row: int,
+        source_parent: QModelIndex | QPersistentModelIndex,
+    ) -> bool:
+        model = self.sourceModel()
+        if not isinstance(model, GameListModel):
+            return False
+        entry = model.item_at(source_row)
+        if entry is None:
+            return False
+
+        if self._search_query and self._search_query not in entry.name.lower():
+            return False
+
+        if self._filter_kind == "all":
+            return True
+        if self._filter_kind == "status":
+            return entry.status == self._filter_value
+        if self._filter_kind == "tag":
+            return self._filter_value in entry.tags
+        if self._filter_kind == "untagged":
+            return len(entry.tags) == 0
+        if self._filter_kind == "developer":
+            return self._filter_value in entry.developers
+        return True
+
+    def lessThan(
+        self,
+        source_left: QModelIndex | QPersistentModelIndex,
+        source_right: QModelIndex | QPersistentModelIndex,
+    ) -> bool:
+        model = self.sourceModel()
+        if not isinstance(model, GameListModel):
+            return False
+        left = model.item_at(source_left.row())
+        right = model.item_at(source_right.row())
+        if left is None or right is None:
+            return False
+
+        if self._sort_key == "name":
+            return left.name.lower() < right.name.lower()
+        if self._sort_key == "prefix":
+            return (left.prefix.lower(), left.name.lower()) < (
+                right.prefix.lower(),
+                right.name.lower(),
+            )
+        if self._sort_key == "playtime":
+            if left.total_seconds != right.total_seconds:
+                return left.total_seconds > right.total_seconds
+            return left.name.lower() < right.name.lower()
+
+        left_date = left.last_played or "0"
+        right_date = right.last_played or "0"
+        if left_date != right_date:
+            return left_date > right_date
+        return left.name.lower() < right.name.lower()
+
+
+class LibraryViewModel(QObject):
+    """游戏库页面视图模型：过滤、平铺排序、状态/标签/开发商分类、会话启停。"""
+
+    searchTextChanged = Signal()
+    sortKeyChanged = Signal()
+    filterChanged = Signal()
+    sidebarGroupsChanged = Signal()
+    selectedNameChanged = Signal()
+    selectedGameChanged = Signal()
+    countsChanged = Signal()
+    availablePrefixesChanged = Signal()
+    fillingDevelopersChanged = Signal()
+    gameDeleted = Signal(str)
+    logsRequested = Signal(str)
+
+    errorOccurred = Signal(str, str)
+    toastRequested = Signal(str, str)
+    desktopShortcutNeedsPath = Signal(str, str)
+    failurePrompt = Signal(str, str)
+    conflictPrompt = Signal(str, str, list)
+    syncProgress = Signal(str, str)
+    runtimeSetup = Signal(str, bool)
+
+    def __init__(
+        self,
+        *,
+        events: Optional[GameEvents] = None,
+        platform: PlatformProfile = CURRENT_PLATFORM,
+        ui_settings_file: Optional[Path | str] = None,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._events = events
+        self._platform = platform
+        self._explicit_ui_settings_path = (
+            Path(ui_settings_file) if ui_settings_file is not None else None
+        )
+        self._session = GameSessionService.get_instance()
+        self._process_mgr = GameProcessManager.get_instance()
+        self._metadata_service = GameMetadataService.get_instance()
+
+        self._list_model = GameListModel(self)
+        self._proxy = GameProxyModel(self._list_model, parent=self)
+
+        self._search_text = ""
+        self._debounced_query = ""
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(150)
+        self._search_timer.timeout.connect(self._apply_search)
+
+        saved_sort = self._user_settings.get(config.USER_CONF_SORT_BY_LIST, "latest")
+        self._sort_key = saved_sort if saved_sort in _VALID_SORT_KEYS else "latest"
+        self._filter_kind = "all"
+        self._filter_value = ""
+        self._selected_name = ""
+        self._ordered_tags: list[str] = []
+        self._sidebar_groups: list[dict[str, Any]] = []
+        self._session_stats: dict[str, dict[str, str]] = {}
+        self._fill_dev_worker: Optional[VndbDevelopersBatchWorker] = None
+        self._retired_dev_workers: set[VndbDevelopersBatchWorker] = set()
+        self._fill_dev_targets: list[tuple[str, str]] = []
+        self._fill_dev_no_id_skipped: int = 0
+
+        self._proxy.rowsInserted.connect(self._emit_counts)
+        self._proxy.rowsRemoved.connect(self._emit_counts)
+        self._proxy.modelReset.connect(self._emit_counts)
+        self._proxy.layoutChanged.connect(self._emit_counts)
+
+        self._process_mgr.game_started.connect(self._on_game_started)
+        self._process_mgr.game_stopped.connect(self._on_game_stopped)
+        self._process_mgr.tracking_updated.connect(self._on_tracking_updated)
+        self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
+
+        self._session.launch_requested_prompt.connect(self.failurePrompt)
+        self._session.conflict_prompt.connect(self.conflictPrompt)
+        self._session.sync_progress.connect(self.syncProgress)
+        self._session.launch_failed.connect(self._on_launch_failed)
+        self._session.runtime_setup.connect(self.runtimeSetup)
+        self._session.background_sync_result.connect(self._on_background_sync_result)
+
+        self._connect_events()
+        LanguageManager.get_instance().languageChanged.connect(self.refresh)
+
+        self.refresh()
+
+    def _connect_events(self) -> None:
+        if self._events is not None:
+            self._events.gamesChanged.connect(self.refresh)
+        else:
+            self._process_mgr.gamesChanged.connect(self.refresh)
+
+    def _disconnect_events(self) -> None:
+        if self._events is not None:
+            try:
+                self._events.gamesChanged.disconnect(self.refresh)
+            except (TypeError, RuntimeError):
+                pass
+        else:
+            try:
+                self._process_mgr.gamesChanged.disconnect(self.refresh)
+            except (TypeError, RuntimeError):
+                pass
+
+    def set_events(self, events: Optional[GameEvents]) -> None:
+        self._disconnect_events()
+        self._events = events
+        self._connect_events()
+
+    @property
+    def _user_settings(self) -> SettingsManager:
+        return SettingsManager()
+
+    def _ui_settings(self) -> QSettings:
+        path = self._explicit_ui_settings_path or config.UI_SETTINGS
+        return QSettings(str(path), QSettings.Format.IniFormat)
+
+    @staticmethod
+    def _tr(text: str) -> str:
+        return QCoreApplication.translate("LibraryViewModel", text)
+
+    def _emit_counts(self, *_args) -> None:
+        self.countsChanged.emit()
+
+    def get_model(self) -> GameProxyModel:
+        return self._proxy
+
+    model = Property(QObject, get_model, constant=True)
+
+    def get_total_count(self) -> int:
+        return self._list_model.rowCount()
+
+    totalCount = Property(int, get_total_count, notify=countsChanged)
+
+    def get_filtered_count(self) -> int:
+        return self._proxy.rowCount()
+
+    filteredCount = Property(int, get_filtered_count, notify=countsChanged)
+
+    def get_has_prefixes(self) -> bool:
+        return self._platform.supports(Feature.PREFIXES)
+
+    hasPrefixes = Property(bool, get_has_prefixes, constant=True)
+
+    def get_available_prefixes(self) -> list[str]:
+        prefixes = PrefixManager.get_prefix_json()
+        return list(reversed(prefixes.keys())) if prefixes else []
+
+    availablePrefixes = Property("QStringList", get_available_prefixes, notify=availablePrefixesChanged)
+
+    def get_search_text(self) -> str:
+        return self._search_text
+
+    def set_search_text(self, text: str) -> None:
+        val = text or ""
+        if val == self._search_text:
+            return
+        self._search_text = val
+        self.searchTextChanged.emit()
+        self._search_timer.start()
+
+    searchText = Property(str, get_search_text, set_search_text, notify=searchTextChanged)
+
+    def _apply_search(self) -> None:
+        self._debounced_query = self._search_text
+        self._proxy.set_search_query(self._debounced_query)
+        self.countsChanged.emit()
+
+    def get_sort_key(self) -> str:
+        return self._sort_key
+
+    def set_sort_key(self, sort_key: str) -> None:
+        normalized = sort_key if sort_key in _VALID_SORT_KEYS else "latest"
+        if normalized == self._sort_key:
+            return
+        self._sort_key = normalized
+        self._user_settings.set(config.USER_CONF_SORT_BY_LIST, normalized)
+        self._sync_proxy_sort()
+        self.sortKeyChanged.emit()
+
+    sortKey = Property(str, get_sort_key, set_sort_key, notify=sortKeyChanged)
+
+    def get_filter_kind(self) -> str:
+        return self._filter_kind
+
+    def set_filter_kind(self, kind: str) -> None:
+        norm = kind if kind in _VALID_FILTER_KINDS else "all"
+        next_val = "" if norm in ("all", "untagged") else self._filter_value
+        if norm == self._filter_kind and next_val == self._filter_value:
+            return
+        self._filter_kind = norm
+        self._filter_value = next_val
+        self._proxy.set_filter(norm, next_val)
+        self.filterChanged.emit()
+        self.countsChanged.emit()
+
+    filterKind = Property(str, get_filter_kind, set_filter_kind, notify=filterChanged)
+
+    def get_filter_value(self) -> str:
+        return self._filter_value
+
+    def set_filter_value(self, value: str) -> None:
+        next_val = "" if self._filter_kind in ("all", "untagged") else (value or "").strip()
+        if next_val == self._filter_value:
+            return
+        self._filter_value = next_val
+        self._proxy.set_filter(self._filter_kind, next_val)
+        self.filterChanged.emit()
+        self.countsChanged.emit()
+
+    filterValue = Property(str, get_filter_value, set_filter_value, notify=filterChanged)
+
+    @Slot(str)
+    @Slot(str, str)
+    def setFilter(self, kind: str, value: str = "") -> None:
+        """原子切换当前侧栏分类筛选条件。"""
+        norm_kind = kind if kind in _VALID_FILTER_KINDS else "all"
+        norm_val = "" if norm_kind in ("all", "untagged") else (value or "").strip()
+        if norm_kind in ("status", "tag", "developer") and not norm_val:
+            norm_kind = "all"
+            norm_val = ""
+        if norm_kind == self._filter_kind and norm_val == self._filter_value:
+            return
+        self._filter_kind = norm_kind
+        self._filter_value = norm_val
+        self._proxy.set_filter(norm_kind, norm_val)
+        self.filterChanged.emit()
+        self.countsChanged.emit()
+
+    def get_sidebar_groups(self) -> list[dict[str, Any]]:
+        return [dict(group) for group in self._sidebar_groups]
+
+    sidebarGroups = Property("QVariantList", get_sidebar_groups, notify=sidebarGroupsChanged)
+
+    def get_all_tags(self) -> list[str]:
+        return list(self._ordered_tags)
+
+    allTags = Property("QStringList", get_all_tags, notify=sidebarGroupsChanged)
+
+    def get_filling_developers(self) -> bool:
+        return self._fill_dev_worker is not None
+
+    fillingDevelopers = Property(
+        bool,
+        get_filling_developers,
+        notify=fillingDevelopersChanged,
+    )
+
+    def get_selected_name(self) -> str:
+        return self._selected_name
+
+    def set_selected_name(self, name: str) -> None:
+        val = name or ""
+        if val == self._selected_name:
+            return
+        self._selected_name = val
+        self.selectedNameChanged.emit()
+        self.selectedGameChanged.emit()
+
+    selectedName = Property(str, get_selected_name, set_selected_name, notify=selectedNameChanged)
+
+    def get_selected_game(self) -> dict[str, Any]:
+        if not self._selected_name:
+            return {}
+        entry = self._list_model.entry_by_name(self._selected_name)
+        if entry is None:
+            return {}
+        timetracker_cfg = self._user_settings.get(config.USER_CONF_TIMETRACKER, {})
+        timetracker_enabled = bool(timetracker_cfg.get("timetracking", False))
+        stats = self._session_stats.get(entry.name, {})
+        return {
+            "name": entry.name,
+            "coverUrl": entry.cover_url,
+            "prefix": entry.prefix,
+            "path": entry.path,
+            "status": entry.status,
+            "tags": list(entry.tags),
+            "developers": list(entry.developers),
+            "lastPlayed": entry.last_played,
+            "lastPlayedText": entry.last_played if entry.last_played else self._tr("Never"),
+            "totalSeconds": entry.total_seconds,
+            "playtimeText": entry.playtime_text,
+            "isRunning": entry.is_running,
+            "isWine": entry.is_wine,
+            "vndb": entry.vndb,
+            "sessionLength": stats.get("session_length", "00:00:00"),
+            "sessionPlaytime": stats.get("session_playtime", "00:00:00"),
+            "sessionTotalPlaytime": stats.get("total_playtime", "00:00:00"),
+            "trackingActive": bool(entry.is_running and timetracker_enabled),
+        }
+
+    selectedGame = Property("QVariantMap", get_selected_game, notify=selectedGameChanged)
+
+    def _group_expanded(self, group_id: str) -> bool:
+        default = _GROUP_EXPANDED_DEFAULTS.get(group_id, True)
+        val = self._ui_settings().value(f"Sidebar/GroupExpanded_{group_id}", default)
+        if isinstance(val, str):
+            return val.lower() not in ("false", "0", "no", "")
+        return bool(val)
+
+    @Slot(str, bool)
+    def setGroupExpanded(self, group_id: str, expanded: bool) -> None:
+        if group_id not in _GROUP_EXPANDED_DEFAULTS:
+            return
+        ui_settings = self._ui_settings()
+        ui_settings.setValue(f"Sidebar/GroupExpanded_{group_id}", bool(expanded))
+        ui_settings.sync()
+        for group in self._sidebar_groups:
+            if group["id"] == group_id:
+                group["expanded"] = bool(expanded)
+        self.sidebarGroupsChanged.emit()
+
+    @Slot(str)
+    def toggleGroupExpanded(self, group_id: str) -> None:
+        if group_id not in _GROUP_EXPANDED_DEFAULTS:
+            return
+        self.setGroupExpanded(group_id, not self._group_expanded(group_id))
+
+    def _sync_saved_tags(self) -> list[str]:
+        """以 saved_labels 为顺序基准，将游戏中出现但不在表中的标签追加到表尾。"""
+        raw_saved = self._user_settings.get(config.USER_CONF_SAVED_LABELS, [])
+        ordered = normalize_str_list(raw_saved)
+        seen = set(ordered)
+        for row in range(self._list_model.rowCount()):
+            entry = self._list_model.item_at(row)
+            if entry is None:
+                continue
+            for tag in entry.tags:
+                if tag not in seen:
+                    seen.add(tag)
+                    ordered.append(tag)
+        if ordered != list(raw_saved or []):
+            self._user_settings.set(config.USER_CONF_SAVED_LABELS, ordered)
+        return ordered
+
+    def _sync_proxy_sort(self) -> None:
+        self._proxy.set_sort_state(self._sort_key)
+
+    def _rebuild_sidebar_groups(self) -> None:
+        ordered_tags = self._sync_saved_tags()
+        self._ordered_tags = ordered_tags
+
+        status_counts: dict[str, int] = {key: 0 for key in VALID_STATUSES}
+        tag_counts: dict[str, int] = {tag: 0 for tag in ordered_tags}
+        untagged_count = 0
+        dev_counts: dict[str, int] = {}
+
+        for row in range(self._list_model.rowCount()):
+            entry = self._list_model.item_at(row)
+            if entry is None:
+                continue
+            st = entry.status if entry.status in status_counts else "not_started"
+            status_counts[st] += 1
+            if not entry.tags:
+                untagged_count += 1
+            else:
+                for tag in entry.tags:
+                    tag_counts[tag] = tag_counts.get(tag, 0) + 1
+            for dev in entry.developers:
+                dev_counts[dev] = dev_counts.get(dev, 0) + 1
+
+        groups: list[dict[str, Any]] = [
+            {
+                "id": "status",
+                "title": self._tr("Play Status"),
+                "expanded": self._group_expanded("status"),
+                "items": [
+                    {
+                        "filterKind": "status",
+                        "filterValue": key,
+                        "text": self._tr(label),
+                        "icon": icon,
+                        "count": status_counts[key],
+                    }
+                    for key, label, icon in _STATUS_SPECS
+                ],
+            }
+        ]
+
+        if ordered_tags:
+            tag_items: list[dict[str, Any]] = [
+                {
+                    "filterKind": "tag",
+                    "filterValue": tag,
+                    "text": tag,
+                    "icon": "folder",
+                    "count": tag_counts.get(tag, 0),
+                    "canMoveUp": idx > 0,
+                    "canMoveDown": idx < len(ordered_tags) - 1,
+                }
+                for idx, tag in enumerate(ordered_tags)
+            ]
+            tag_items.append(
+                {
+                    "filterKind": "untagged",
+                    "filterValue": "",
+                    "text": self._tr("Untagged"),
+                    "icon": "ellipsis",
+                    "count": untagged_count,
+                    "canMoveUp": False,
+                    "canMoveDown": False,
+                }
+            )
+            groups.append(
+                {
+                    "id": "tags",
+                    "title": self._tr("Tags"),
+                    "expanded": self._group_expanded("tags"),
+                    "items": tag_items,
+                }
+            )
+
+        if dev_counts:
+            sorted_devs = sorted(dev_counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+            groups.append(
+                {
+                    "id": "developers",
+                    "title": self._tr("Developers"),
+                    "expanded": self._group_expanded("developers"),
+                    "items": [
+                        {
+                            "filterKind": "developer",
+                            "filterValue": dev,
+                            "text": dev,
+                            "icon": "layers",
+                            "count": count,
+                        }
+                        for dev, count in sorted_devs
+                    ],
+                }
+            )
+
+        self._sidebar_groups = groups
+        self.sidebarGroupsChanged.emit()
+
+    @Slot()
+    def refresh(self) -> None:
+        self._search_timer.stop()
+        self._list_model.reload()
+        if self._selected_name and self._list_model.entry_by_name(self._selected_name) is None:
+            self._selected_name = ""
+            self.selectedNameChanged.emit()
+        self._sync_proxy_sort()
+        self._rebuild_sidebar_groups()
+        self.availablePrefixesChanged.emit()
+        self.selectedGameChanged.emit()
+        self.countsChanged.emit()
+
+    @Slot(str, str)
+    def setGameStatus(self, game: str, status: str) -> None:
+        if status not in VALID_STATUSES:
+            return
+        card = GameManager.get_game(game)
+        if card is None:
+            return
+        if card.status == status:
+            return
+        GameManager.update_game(game, {"status": status})
+        self._list_model.refreshGame(game)
+        self._rebuild_sidebar_groups()
+        self.countsChanged.emit()
+        if game == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    @Slot(str, "QVariantList")
+    def setGameTags(self, game: str, tags: list[Any]) -> None:
+        card = GameManager.get_game(game)
+        if card is None:
+            return
+        cleaned = normalize_str_list(tags)
+        GameManager.update_game(game, {"tags": cleaned})
+        self._list_model.refreshGame(game)
+        self._rebuild_sidebar_groups()
+        self.countsChanged.emit()
+        if game == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    @Slot(str, str)
+    def toggleGameTag(self, game: str, tag: str) -> None:
+        clean = (tag or "").strip()
+        if not clean:
+            return
+        card = GameManager.get_game(game)
+        if card is None:
+            return
+        next_tags = list(card.tags)
+        if clean in next_tags:
+            next_tags.remove(clean)
+        else:
+            next_tags.append(clean)
+        self.setGameTags(game, next_tags)
+
+    @Slot(str, result=bool)
+    def addTag(self, name: str) -> bool:
+        clean = (name or "").strip()
+        if not clean:
+            return False
+        ordered = self._sync_saved_tags()
+        if clean not in ordered:
+            ordered.append(clean)
+            self._user_settings.set(config.USER_CONF_SAVED_LABELS, ordered)
+            self._rebuild_sidebar_groups()
+            self.countsChanged.emit()
+        return True
+
+    @Slot(str, str, result=bool)
+    def renameTag(self, old_name: str, new_name: str) -> bool:
+        old_clean = (old_name or "").strip()
+        new_clean = (new_name or "").strip()
+        if not old_clean or not new_clean:
+            return False
+        ordered = self._sync_saved_tags()
+        if old_clean not in ordered:
+            return False
+        if old_clean == new_clean:
+            return True
+
+        updated_order = normalize_str_list(
+            [new_clean if tag == old_clean else tag for tag in ordered]
+        )
+        self._user_settings.set(config.USER_CONF_SAVED_LABELS, updated_order)
+
+        for gname, card in GameManager.list_games().items():
+            if old_clean in card.tags:
+                new_tags = normalize_str_list(
+                    [new_clean if tag == old_clean else tag for tag in card.tags]
+                )
+                GameManager.update_game(gname, {"tags": new_tags})
+
+        if self._filter_kind == "tag" and self._filter_value == old_clean:
+            self._filter_value = new_clean
+            self._proxy.set_filter("tag", new_clean)
+            self.filterChanged.emit()
+
+        self.refresh()
+        return True
+
+    @Slot(str, int)
+    def moveTag(self, name: str, offset: int) -> None:
+        ordered = self._sync_saved_tags()
+        if name not in ordered:
+            return
+        idx = ordered.index(name)
+        new_idx = idx + int(offset)
+        if new_idx < 0 or new_idx >= len(ordered):
+            return
+        ordered[idx], ordered[new_idx] = ordered[new_idx], ordered[idx]
+        self._user_settings.set(config.USER_CONF_SAVED_LABELS, ordered)
+        self._rebuild_sidebar_groups()
+
+    @Slot(str)
+    def deleteTag(self, name: str) -> None:
+        clean = (name or "").strip()
+        if not clean:
+            return
+        ordered = self._sync_saved_tags()
+        if clean in ordered:
+            ordered.remove(clean)
+            self._user_settings.set(config.USER_CONF_SAVED_LABELS, ordered)
+
+        for gname, card in GameManager.list_games().items():
+            if clean in card.tags:
+                new_tags = [tag for tag in card.tags if tag != clean]
+                GameManager.update_game(gname, {"tags": new_tags})
+
+        if self._filter_kind == "tag" and self._filter_value == clean:
+            self._filter_kind = "all"
+            self._filter_value = ""
+            self._proxy.set_filter("all", "")
+            self.filterChanged.emit()
+
+        self.refresh()
+
+    @Slot(str, result="QVariantMap")
+    def menuStateFor(self, name: str) -> dict[str, Any]:
+        entry = self._list_model.entry_by_name(name)
+        is_wine = entry.is_wine if entry is not None else False
+        is_running = self._session.is_running(name)
+        th_settings = self._user_settings.get(config.USER_CONF_TEXTHOOKER, {})
+        return {
+            "name": name,
+            "isRunning": is_running,
+            "isWine": is_wine,
+            "texthookerEnabled": bool(th_settings.get("enabled", False)) and is_wine,
+            "advancedSupported": self._platform.supports(Feature.ADVANCED_SETTINGS),
+            "steamSupported": self._platform.supports(Feature.STEAM_SHORTCUTS),
+            "status": entry.status if entry is not None else "not_started",
+            "tags": list(entry.tags) if entry is not None else [],
+            "allTags": list(self._ordered_tags),
+        }
+
+    @Slot(str)
+    def launch(self, name: str) -> None:
+        self._session.launch(name)
+
+    @Slot(str)
+    def stop(self, name: str) -> None:
+        self._session.stop(name)
+
+    @Slot(str)
+    def toggleRun(self, name: str) -> None:
+        if self._session.is_running(name):
+            self._session.stop(name)
+        else:
+            self._session.launch(name)
+
+    @Slot(str, bool)
+    def answerFailure(self, request_id: str, proceed: bool) -> None:
+        self._session.answer_failure(request_id, proceed)
+
+    @Slot(str, str)
+    def answerConflict(self, request_id: str, resolution: str) -> None:
+        self._session.answer_conflict(request_id, resolution)
+
+    @Slot(str)
+    def duplicate(self, name: str) -> None:
+        try:
+            if GameManager.duplicate_game(name):
+                self.refresh()
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str)
+    def delete(self, name: str) -> None:
+        try:
+            if GameManager.delete_game(name):
+                if self._selected_name == name:
+                    self._selected_name = ""
+                    self.selectedNameChanged.emit()
+                self.refresh()
+                self.gameDeleted.emit(name)
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str, str)
+    def exportTo(self, name: str, file_url: str) -> None:
+        save_path = QUrl(file_url).toLocalFile() or file_url
+        if not save_path:
+            return
+        if not save_path.lower().endswith(".json"):
+            save_path += ".json"
+        try:
+            json_data = GameManager.export_game(name)
+            with open(save_path, "w", encoding="utf-8") as handle:
+                json.dump(json_data, handle, indent=4, ensure_ascii=False)
+            self.toastRequested.emit(
+                self._tr("Game '{}' exported").format(name),
+                "success",
+            )
+        except Exception as exc:
+            logger.error("导出游戏 '%s' 失败: %s", name, exc)
+            self.errorOccurred.emit(self._tr("Failed to export"), str(exc))
+
+    @Slot(str)
+    def browseFiles(self, name: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        try:
+            DesktopService.browse_files(card.path)
+        except ValueError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str)
+    def openTexthooker(self, name: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        th_settings = self._user_settings.get(config.USER_CONF_TEXTHOOKER, {})
+        texthooker_path = th_settings.get("path", "")
+        if not texthooker_path:
+            self.errorOccurred.emit(
+                self._tr("Error"),
+                self._tr("Texthooker path missing. Set it up in settings."),
+            )
+            return
+        try:
+            runner = LauncherWineGame("texthook")
+            runner.run_texthooker(
+                texthooker_path,
+                card.prefix,
+                gamescope=card.gamescope,
+                target_exe_path=card.path,
+            )
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str, str)
+    def runWineTool(self, name: str, tool: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        try:
+            LauncherWineGame("UtilityMode").run_in_prefix(tool, card.prefix)
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str)
+    def openBash(self, name: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        try:
+            LauncherWineGame("UtilityMode").open_terminal(card.prefix)
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str)
+    @Slot(str, str)
+    def addDesktopShortcut(self, name: str, file_url: str = "") -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        target_path = QUrl(file_url).toLocalFile() or file_url
+        if not target_path:
+            try:
+                SystemUtils.create_desktop_shortcut(card.name, card.cover_path)
+            except FileNotFoundError:
+                default_path = str(Path.home() / f"vn-manager-{card.name}.desktop")
+                self.desktopShortcutNeedsPath.emit(name, default_path)
+            except RuntimeError as exc:
+                self.errorOccurred.emit(self._tr("Error"), str(exc))
+            return
+
+        if not target_path.lower().endswith(".desktop"):
+            target_path += ".desktop"
+        try:
+            SystemUtils.create_desktop_shortcut(card.name, card.cover_path, target_path=target_path)
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str)
+    def addSteamShortcut(self, name: str) -> None:
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        try:
+            SystemUtils.add_to_steam(card)
+        except RuntimeError as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str, str)
+    def runInPrefix(self, exe_url: str, prefix: str) -> None:
+        exe_path = (QUrl(exe_url).toLocalFile() or exe_url or "").strip()
+        prefix_name = (prefix or "").strip()
+        if not exe_path or not prefix_name:
+            return
+        try:
+            LauncherWineGame("Temp_Installer").run_in_prefix(exe_path, prefix_name)
+        except Exception as exc:
+            logger.error("在 Prefix '%s' 中运行 '%s' 失败: %s", prefix_name, exe_path, exc)
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+
+    @Slot(str, str)
+    def onGameSaved(self, _original_name: str, new_name: str) -> None:
+        self.refresh()
+        if new_name:
+            self.set_selected_name(new_name)
+
+    @Slot(str)
+    def onGameDeleted(self, name: str) -> None:
+        if self._selected_name == name:
+            self._selected_name = ""
+            self.selectedNameChanged.emit()
+        self.refresh()
+
+    @Slot(str)
+    def openLogs(self, name: str) -> None:
+        if name:
+            self.logsRequested.emit(name)
+
+    @Slot(str)
+    def clearSessionStats(self, name: str) -> None:
+        self._on_tracking_stopped(name)
+
+    @staticmethod
+    def _valid_vndb_id(raw: Any) -> str:
+        val = str(raw or "").strip()
+        if not val or val.lower().startswith("sgdb"):
+            return ""
+        return val
+
+    @Slot()
+    def fillDevelopers(self) -> None:
+        """后台批量补全所有含有效 VNDB ID 游戏的开发商。"""
+        if self._fill_dev_worker is not None:
+            return
+        games = GameManager.list_games()
+        targets: list[tuple[str, str]] = []
+        no_id_skipped = 0
+        for game_name, card in games.items():
+            vid = self._valid_vndb_id(card.vndb)
+            if vid:
+                targets.append((game_name, vid))
+            else:
+                no_id_skipped += 1
+        self._start_fill_developers(targets, no_id_skipped)
+
+    @Slot(str)
+    def fillGameDeveloper(self, name: str) -> None:
+        """仅针对指定游戏从 VNDB 补全开发商。"""
+        if self._fill_dev_worker is not None:
+            return
+        card = GameManager.get_game(name)
+        if card is None:
+            return
+        vid = self._valid_vndb_id(card.vndb)
+        if not vid:
+            self.toastRequested.emit(self._tr("No VNDB ID set for this game"), "warning")
+            return
+        self._start_fill_developers([(name, vid)], 0)
+
+    def _start_fill_developers(
+        self,
+        targets: list[tuple[str, str]],
+        no_id_skipped: int,
+    ) -> None:
+        if not targets:
+            self.toastRequested.emit(
+                self._tr("Filled {filled}, skipped {skipped}").format(
+                    filled=0,
+                    skipped=no_id_skipped,
+                ),
+                "success",
+            )
+            return
+
+        worker = VndbDevelopersBatchWorker([vid for _, vid in targets])
+        self._fill_dev_worker = worker
+        self._fill_dev_targets = targets
+        self._fill_dev_no_id_skipped = no_id_skipped
+        self.fillingDevelopersChanged.emit()
+        worker.batch_finished.connect(
+            lambda res, w=worker: self._on_fill_developers_finished(w, res)
+        )
+        worker.finished.connect(
+            lambda w=worker: self._retired_dev_workers.discard(w)
+        )
+        worker.start()
+
+    def _on_fill_developers_finished(
+        self,
+        worker: VndbDevelopersBatchWorker,
+        mapped: Optional[dict[str, list[str]]],
+    ) -> None:
+        if worker is not self._fill_dev_worker:
+            return
+        targets = self._fill_dev_targets
+        no_id_skipped = self._fill_dev_no_id_skipped
+        self._retired_dev_workers.add(worker)
+        self._fill_dev_worker = None
+        self._fill_dev_targets = []
+        self._fill_dev_no_id_skipped = 0
+        self.fillingDevelopersChanged.emit()
+
+        if mapped is None:
+            self.toastRequested.emit(
+                self._tr("Failed to fetch developers from VNDB"),
+                "error",
+            )
+            return
+
+        by_lower = {k.lower(): v for k, v in mapped.items()}
+        filled = 0
+        skipped = no_id_skipped
+        for game_name, vid in targets:
+            devs = mapped.get(vid) if vid in mapped else by_lower.get(vid.lower())
+            if devs is None:
+                skipped += 1
+                continue
+            card = GameManager.get_game(game_name)
+            if card is None:
+                skipped += 1
+                continue
+            card.developers = list(devs)
+            GameManager.update_game(game_name, card.to_dict())
+            filled += 1
+
+        if filled > 0:
+            self.refresh()
+        self.toastRequested.emit(
+            self._tr("Filled {filled}, skipped {skipped}").format(
+                filled=filled,
+                skipped=skipped,
+            ),
+            "success",
+        )
+
+    def _on_metadata_updated(self, name: str) -> None:
+        self._list_model.refreshGame(name)
+        self._rebuild_sidebar_groups()
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_tracking_stopped(self, name: str) -> None:
+        self._session_stats.pop(name, None)
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_game_started(self, name: str) -> None:
+        self._list_model.setRunning(name, True)
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_game_stopped(self, name: str) -> None:
+        self._session_stats.pop(name, None)
+        self._list_model.refreshGame(name)
+        self._rebuild_sidebar_groups()
+        if self._sort_key in ("latest", "playtime"):
+            self._sync_proxy_sort()
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_tracking_updated(self, name: str, stats: dict) -> None:
+        self._session_stats[name] = dict(stats)
+        if name == self._selected_name:
+            self.selectedGameChanged.emit()
+
+    def _on_launch_failed(self, _name: str, error: str) -> None:
+        self.errorOccurred.emit(self._tr("Error"), error)
+
+    def _on_background_sync_result(self, kind: str, name: str, ok: bool, message: str) -> None:
+        if kind == "savedata":
+            if ok:
+                self.toastRequested.emit(self._tr("Gdrive synced successfully"), "success")
+            else:
+                self.errorOccurred.emit(
+                    self._tr("Savedata Cloud Sync Failed"),
+                    self._tr(
+                        "Background save backup failed for '{name}':\n{error_message}\n\n"
+                        "You can sync the data manually from settings."
+                    ).format(name=name, error_message=message),
+                )
+        elif kind == "tracking" and not ok:
+            self.errorOccurred.emit(
+                self._tr("Timetracking Cloud Sync Failed"),
+                self._tr(
+                    "Background timetracking backup failed for {app_name}:\n{error_message}"
+                ).format(app_name=name, error_message=message),
+            )

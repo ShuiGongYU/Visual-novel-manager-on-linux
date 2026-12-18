@@ -1,4 +1,4 @@
-# linux-vn-manager-lvnm
+# VN Manager
 
 
 Attempt at making a visual novel manager for linux. It doesn't really do anything different than other linux game launchers do since at the end of the day it's just a wine/proton wrapper, but I've focused on making life easier for VNs. Main features:
@@ -17,10 +17,10 @@ Attempt at making a visual novel manager for linux. It doesn't really do anythin
  - PySide QT 6 interface.
 
 <div align="center">
-<a href=".github/images/lvnm.jpg"><img src=".github/images/lvnm.jpg" width="75%"></a>
+<a href=".github/images/vn-manager.jpg"><img src=".github/images/vn-manager.jpg" width="75%"></a>
 <table>
     <tr>
-        <td><a href=".github/images/lvnm2.jpg"><img src=".github/images/lvnm2.jpg" width="100%"></a></td>
+        <td><a href=".github/images/vn-manager2.jpg"><img src=".github/images/vn-manager2.jpg" width="100%"></a></td>
         <td><a href=".github/images/settings.jpg"><img src=".github/images/settings.jpg" width="100%"></a></td>
         <td><a href=".github/images/statistics.jpg"><img src=".github/images/statistics.jpg" width="100%"></a></td>
     </tr>
@@ -28,29 +28,29 @@ Attempt at making a visual novel manager for linux. It doesn't really do anythin
 </div>
 
 ##  Download
-Releases over here: https://github.com/uunniiblog/linux-vn-manager-lvnm/releases
+Releases over here: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases
 
 Flatpak build mainly recommended for read only systems like Steam Deck. For general desktop using the AppImage will use all native dependencies with slightly better performance and less installation space taken.
 
-Both releases use the same user saved settings, games, prefixes, etc stored by default at:  `~/.local/share/lvnm`.
+Both releases use the same user saved settings, games, prefixes, etc stored by default at:  `~/.local/share/vn-manager`.
 
 ### AppImage 
 It only bundles umu and winetricks internally. Everything else is from native system installed libraries.
 
 ### Flatpak
-Download the .flatpak from: https://github.com/uunniiblog/linux-vn-manager-lvnm/releases
+Download the .flatpak from: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases
 
-Install with `flatpak install --user LVNM-x86_64.flatpak`
+Install with `flatpak install --user VN-Manager-x86_64.flatpak`
 
 It bundles umu, winetricks, GStreamer libraries and linux-rt-upscaler and Japanese Locale so every dependency the launcher needs is integrated.
 
 If you want gamescope at desktop level you will need to install gamescope flatpak `flatpak install --user flathub org.freedesktop.Platform.VulkanLayer.gamescope`
 
 ### Arch Linux
-Download `lvnm-git-*.pkg.tar.zst` from [Releases](https://github.com/uunniiblog/linux-vn-manager-lvnm/releases) and install it (make sure `[multilib]` is enabled in `/etc/pacman.conf` for `umu-launcher`):
+Download `vn-manager-git-*.pkg.tar.zst` from [Releases](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases) and install it (make sure `[multilib]` is enabled in `/etc/pacman.conf` for `umu-launcher`):
 
 ```bash
-sudo pacman -U lvnm-git-*.pkg.tar.zst
+sudo pacman -U vn-manager-git-*.pkg.tar.zst
 ```
 
 Or build from source using [packaging/arch/PKGBUILD](packaging/arch/PKGBUILD):
@@ -67,9 +67,9 @@ makepkg -si
 
 Check Settings tab to enable optional stuff like timetracking, gdrive sync, automatic fonts, etc.
 
-For emulated games add the appimage or cli command to launch for each emulator platform in settings, and then select the platform in the prefix combo, details: https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki/Emulation
+For emulated games add the appimage or cli command to launch for each emulator platform in settings, and then select the platform in the prefix combo, details: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/wiki/Emulation
 
-For a complete list of all options in the application check the wiki: https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki#how-to-use
+For a complete list of all options in the application check the wiki: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/wiki#how-to-use
 
 ## Import games
 You can import games with their runner and prefix configuration.
@@ -83,10 +83,10 @@ I have included some import configurations for popular engines at the [game impo
 There are some cli options in the launcher, to get a full list:
 ```bash
 # From source
-python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -h
+python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -h
 
 # From appimage
-/path/to/LVNM-x86_64.appimage -h
+/path/to/VN-Manager-x86_64.AppImage -h
 ```
 
 The two main options are:
@@ -95,13 +95,13 @@ The two main options are:
 Run the game without gui, already used within the application for steam and desktop shortcuts
 ```bash
 # From source
-python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -r game_name
+python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -r game_name
 
 # From venv
-/path/to/linux-vn-manager-lvnm/venv/bin/python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -r game_name
+/path/to/Visual-novel-manager-on-linux/venv/bin/python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -r game_name
 
 # From appimage
-/path/to/LVNM-x86_64.appimage -r game_name
+/path/to/VN-Manager-x86_64.AppImage -r game_name
 ```
 
 Use the same name game as you have the entry named in the application. It will still use the timetracking, pre and post exit script setup, etc.
@@ -112,13 +112,13 @@ If you want to launch a game not added to the launcher as a game entry you can p
 
 ```bash
 # From source
-python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
+python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
 
 # From venv
-/path/to/linux-vn-manager-lvnm/venv/bin/python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
+/path/to/Visual-novel-manager-on-linux/venv/bin/python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
 
 # From appimage
-/path/to/LVNM-x86_64.appimage -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
+/path/to/VN-Manager-x86_64.AppImage -p protonge11_prefix -r "/path/to/VNs/game/game.exe"
 ```
 
 Can also list all prefixes added to the application with -l
@@ -126,25 +126,25 @@ Can also list all prefixes added to the application with -l
 Global settings like DPI, environment variables, gamescope or linux-rt-upscaler settings will be automatically applied if enabled in the settings tab.
 
 ### Headless timetracker 
-Run the timetracker only without running the game through the application. Useful for games running through Steam so you can still get your timetracking data within lvnm, but get achievements, steam input, etc from steam.
+Run the timetracker only without running the game through the application. Useful for games running through Steam so you can still get your timetracking data within VN Manager, but get achievements, steam input, etc from steam.
 
 Before using the background tracker via Steam launch options, ensure the following is set up inside the manager:
 
-1. **Add the Game to the Application:** The game must already be added to the LVNM interface so it has an entry to record playtime to.
+1. **Add the Game to the Application:** The game must already be added to the VN Manager interface so it has an entry to record playtime to.
 2. **Configure the Correct Executable Path:** The tracker watches processes based on their exact filename. The game's entry must point directly to the main game executable.
    * **How to find it on Steam:** Right-click the game in your Steam Library, select **Manage** and **Browse local files**. 
-   * Locate the primary game `.exe` file, copy its full path, and paste it into the Path field inside the game sidebar in LVNM.
+   * Locate the primary game `.exe` file, copy its full path, and paste it into the Path field inside the game sidebar in VN Manager.
 
 #### Launch from terminal:
 ```bash
 # From source
-python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -t "game_name"
+python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -t "game_name"
 
 # From venv
-/path/to/linux-vn-manager-lvnm/venv/bin/python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -t "game_name"
+/path/to/Visual-novel-manager-on-linux/venv/bin/python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -t "game_name"
 
 # From appimage
-/path/to/LVNM-x86_64.appimage -t "game_name"
+/path/to/VN-Manager-x86_64.AppImage -t "game_name"
 ```
 
 #### Configuration for Steam
@@ -153,13 +153,13 @@ To launch the tracker alongside the game automatically, copy your command and pa
 
 ```bash
 # From source
-python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -t "game_name" & %command%
+python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -t "game_name" & %command%
 
 # From venv
-/path/to/linux-vn-manager-lvnm/venv/bin/python /path/to/linux-vn-manager-lvnm/lvnm/launcher.py -t "game_name" & %command%
+/path/to/Visual-novel-manager-on-linux/venv/bin/python /path/to/Visual-novel-manager-on-linux/vnmanager/launcher.py -t "game_name" & %command%
 
 # From appimage
-/path/to/LVNM-x86_64.appimage -t "game_name" & %command%
+/path/to/VN-Manager-x86_64.AppImage -t "game_name" & %command%
 ```
 
 If you face any issues I recommend to enable "Write logging to file" and check the file to detect any errors.
@@ -171,12 +171,12 @@ Timetracking will only track "real" playing time, it will only count the time wh
 
 Current working desktops:
 - KDE 6: Fully working for both X11 and Wayland through KWIN queries.
-- GNOME 45+: Fully working for both X11 and Wayland through the LVNM Window Tracker GNOME Shell extension. Can be installed from settings tab. Otherwise fallbacks to x11/xwayland only.
+- GNOME 45+: Fully working for both X11 and Wayland through the VN Manager Window Tracker GNOME Shell extension. Can be installed from settings tab. Otherwise fallbacks to x11/xwayland only.
 - Hyprland: Fully working for both Wayland and XWayland applications through Hyprland IPC sockets.
 - Gamescope session: In this case it will just count the time the game is open. If you minimize the game to go config controllers or other sections of Steam while game is running it will keep counting.
 - Xwayland: As a fallback it uses x11_utils (python-xlib) which should work in any x11 desktop or in wayland running games through xwayland. That means any game not purposefully running through the wayland driver should still work. If you run the game with gamescope you will need to use **--backend sdl** and **SDL_VIDEODRIVER=x11** environment variable for gamescope to run as x11 to be able to timetrack it.
 
-The tracking data is stored at **~/.local/share/lvnm/tracking/** as csv files with one line per session. If manual intervention is needed you can add/edit/delete lines there manually without issue. The info will be stored as the process name + file size in case the game has a dynamic title window, the name given in the application is changed or there are different games with same exe name like SiglusEngine.exe, etc.
+The tracking data is stored at **~/.local/share/vn-manager/tracking/** as csv files with one line per session. If manual intervention is needed you can add/edit/delete lines there manually without issue. The info will be stored as the process name + file size in case the game has a dynamic title window, the name given in the application is changed or there are different games with same exe name like SiglusEngine.exe, etc.
 
 Can also timetrack games that are not running through the launcher in case you still want to keep your playtime count in the application. Check CLI options for the how to.
 
@@ -197,13 +197,13 @@ In settings you can enable **Savedata Management** which will enable all other s
 - **Automatically Enable GDrive**: Enables Gdrive Sync for all new games automatically, can still disable it for individual games. I recommend to leave it on so the case where you forget to enable it for a game already in Gdrive happens, and thus creating new fresh saves instead of downloading them, potentially giving conflicts, if this happens there should still be a warning in the application letting you choose which ones to keep though.
 - **Gdrive Client ID and secret**: Authorization tokens for the Google cloud saving setup. Fill them and log in. You need to leave them there for the sync to keep working.
 
-If Gdrive sync is enabled for a game and Savedata Management checkbox is enabled the savedata will sync before and after closing the game in question. It will create a LVNM/[Game} folder in your GDrive where {Game} is the name of the game in the application, if you want to sync the same game between multiple devices make sure they have the same name in the application in all devices. Changing the name of the game will also create a new folder in GDrive and start syncing fresh there, so be careful with that.
+If Gdrive sync is enabled for a game and Savedata Management checkbox is enabled the savedata will sync before and after closing the game in question. It will create a VN Manager/{Game} folder in your GDrive where {Game} is the name of the game in the application, if you want to sync the same game between multiple devices make sure they have the same name in the application in all devices. Changing the name of the game will also create a new folder in GDrive and start syncing fresh there, so be careful with that.
 
 The program will give priority to the latest modified date in case of conflicts, so the latest version of the save slots are kept. There are a couple of safeguards measure in case the Gdrive folder or all files are deleted, so your local files won't be deleted, and also in case of unresolvable conflicts at first time syncs. But as always be careful to not delete cloud saves of games you are still playing. The application Gdrive is also scoped so it can only see files the own application uploaded, this means if you manually upload a save file to a game folder the application won't read them, Use the sync now in the Savedata Management or launch the game to sync the saves.
 
 Auto detect logic is basically a bunch of hardcoded folder names in the game folder and common save location inside the prefix searching by the game name or the original japanese name (needs to have a VNDB id to fetch this first).
 
-To enable Google Sync for save data between multiple devices Add your own Google Cloud client project. Steps explained in the Wiki: https://github.com/uunniiblog/linux-vn-manager-lvnm/wiki/Google-Drive-Cloud-Project-Setup.
+To enable Google Sync for save data between multiple devices Add your own Google Cloud client project. Steps explained in the Wiki: https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/wiki/Google-Drive-Cloud-Project-Setup.
 
 ### Workflow -> Avoid Corrupting Savedata
 I believe it should be straightforward and common sense, but worth reading just in case:
@@ -259,14 +259,14 @@ Tools used and inspiration:
 - python -m venv venv
 - source venv/bin/activate
 - pip install -r requirements.txt
-- python lvnm/launcher.py
+- python vnmanager/launcher.py
 ```
 
 Flatpak build local testing:
 
 ```bash
 ./flatpak/build-local.sh
-flatpak run io.github.uunniiblog.lvnm
+flatpak run io.github.shuigongyu.vnmanager
 ```
 
 ## Translation

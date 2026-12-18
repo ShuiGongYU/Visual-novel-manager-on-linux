@@ -1,4 +1,4 @@
-name: Build LVNM AppImage
+name: Build VN Manager AppImage
 
 on:
   workflow_call:
@@ -41,23 +41,22 @@ jobs:
 
       - name: Create AppDir Structure
         run: |
-          mkdir -p LVNM.AppDir/usr/bin/tools
-          mkdir -p LVNM.AppDir/usr/share/applications
-          mkdir -p LVNM.AppDir/usr/share/icons/hicolor/256x256/apps
+          mkdir -p VN-Manager.AppDir/usr/bin/tools
+          mkdir -p VN-Manager.AppDir/usr/share/applications
 
       - name: Compile Translations
         run: |
-          pyside6-lrelease lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
+          pyside6-lrelease vnmanager/locale/vnmanager_zh_CN.ts -qm vnmanager/locale/vnmanager_zh_CN.qm
 
-      - name: Build Main LVNM Binary
+      - name: Build Main VN Manager Binary
         run: |
           python -m PyInstaller --noconfirm --windowed \
             --paths . \
-            --paths lvnm \
-            --add-data "lvnm/qml:qml" \
-            --add-data "lvnm/vn_winestuff:vn_winestuff" \
-            --add-data "lvnm/assets:assets" \
-            --add-data "lvnm/locale:locale" \
+            --paths vnmanager \
+            --add-data "vnmanager/qml:qml" \
+            --add-data "vnmanager/vn_winestuff:vn_winestuff" \
+            --add-data "vnmanager/assets:assets" \
+            --add-data "vnmanager/locale:locale" \
             --hidden-import PySide6.QtGraphs \
             --exclude-module PySide6.QtWidgets \
             --exclude-module PySide6.QtWebEngineCore \
@@ -92,42 +91,42 @@ jobs:
             --add-binary "/usr/lib/x86_64-linux-gnu/libxcb-image.so.0:." \
             --add-binary "/usr/lib/x86_64-linux-gnu/libxkbcommon-x11.so.0:." \
             --add-binary "/usr/lib/x86_64-linux-gnu/libxcb-xkb.so.1:." \
-            --name LVNM lvnm/launcher.py
+            --name vn-manager vnmanager/launcher.py
 
           # Move it immediately to avoid collision
-          cp -r dist/LVNM/* LVNM.AppDir/usr/bin/
+          cp -r dist/vn-manager/* VN-Manager.AppDir/usr/bin/
 
           # Fail the build if required QML/runtime assets or plugins were not bundled.
-          test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/install.sh
-          test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/metadata.json
-          test -f LVNM.AppDir/usr/bin/_internal/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/extension.js
-          test -f LVNM.AppDir/usr/bin/_internal/qml/Main.qml
-          test -f "LVNM.AppDir/usr/bin/_internal/qml/theme/fonts/Inter[opsz,wght].ttf"
-          test -f "LVNM.AppDir/usr/bin/_internal/qml/theme/fonts/JetBrainsMono[wght].ttf"
-          test -f LVNM.AppDir/usr/bin/_internal/locale/lvnm_zh_CN.qm
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Controls/Basic
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Dialogs
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Effects
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Layouts
-          test -d LVNM.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtGraphs
+          test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/install.sh
+          test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/metadata.json
+          test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/extension.js
+          test -f VN-Manager.AppDir/usr/bin/_internal/qml/Main.qml
+          test -f "VN-Manager.AppDir/usr/bin/_internal/qml/theme/fonts/Inter[opsz,wght].ttf"
+          test -f "VN-Manager.AppDir/usr/bin/_internal/qml/theme/fonts/JetBrainsMono[wght].ttf"
+          test -f VN-Manager.AppDir/usr/bin/_internal/locale/vnmanager_zh_CN.qm
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Controls/Basic
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Dialogs
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Effects
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtQuick/Layouts
+          test -d VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt/qml/QtGraphs
 
           # Remove entirely of google api discovery to save file size
-          rm -rf LVNM.AppDir/usr/bin/_internal/googleapiclient/discovery_cache/documents
+          rm -rf VN-Manager.AppDir/usr/bin/_internal/googleapiclient/discovery_cache/documents
 
           # Remove unused heavy Qt modules pulled in via PyInstaller QML hook
-          QT_DIR="LVNM.AppDir/usr/bin/_internal/PySide6/Qt"
+          QT_DIR="VN-Manager.AppDir/usr/bin/_internal/PySide6/Qt"
           rm -rf "$QT_DIR/qml"/{QtWebEngine,QtWebView,QtWebChannel,QtWebSockets,QtCharts,QtDataVisualization,Qt3D,QtMultimedia,QtTest,QtLocation,QtPositioning,QtSensors,QtTextToSpeech,QtScxml,QtRemoteObjects}
           rm -rf "$QT_DIR/qml/QtQuick"/{Pdf,VirtualKeyboard}
           rm -f "$QT_DIR/plugins/imageformats/libqpdf.so"
           rm -f "$QT_DIR/lib"/libQt6{WebEngine*,WebView*,WebChannel*,WebSockets*,Charts*,DataVisualization*,3D*,Multimedia*,Pdf*,Test*,Location*,Positioning*,Sensors*,TextToSpeech*,VirtualKeyboard*,Widgets*}*
 
           # Avoid library errors
-          rm -f LVNM.AppDir/usr/bin/_internal/libreadline.so*
-          rm -f LVNM.AppDir/usr/bin/_internal/libtinfo.so*
-          rm -f LVNM.AppDir/usr/bin/_internal/libcrypto.so.3
-          rm -f LVNM.AppDir/usr/bin/_internal/libssl.so.3
-          rm -f LVNM.AppDir/usr/bin/_internal/libzstd.so*
+          rm -f VN-Manager.AppDir/usr/bin/_internal/libreadline.so*
+          rm -f VN-Manager.AppDir/usr/bin/_internal/libtinfo.so*
+          rm -f VN-Manager.AppDir/usr/bin/_internal/libcrypto.so.3
+          rm -f VN-Manager.AppDir/usr/bin/_internal/libssl.so.3
+          rm -f VN-Manager.AppDir/usr/bin/_internal/libzstd.so*
 
       - name: Bundle umu-run (Latest Stable Zipapp)
         run: |
@@ -139,53 +138,52 @@ jobs:
           curl -fL -o umu-zipapp.tar "$DOWNLOAD_URL"
           
           tar -xf umu-zipapp.tar
-          cp umu/umu-run LVNM.AppDir/usr/bin/tools/umu-run
-          chmod +x LVNM.AppDir/usr/bin/tools/umu-run
+          cp umu/umu-run VN-Manager.AppDir/usr/bin/tools/umu-run
+          chmod +x VN-Manager.AppDir/usr/bin/tools/umu-run
 
       - name: Bundle Winetricks
         run: |
-          curl -L -o LVNM.AppDir/usr/bin/tools/winetricks https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks
+          curl -L -o VN-Manager.AppDir/usr/bin/tools/winetricks https://raw.githubusercontent.com/Winetricks/winetricks/master/src/winetricks
 
           sudo apt-get update && sudo apt-get install -y cabextract
-          cp $(which cabextract) LVNM.AppDir/usr/bin/tools/
+          cp $(which cabextract) VN-Manager.AppDir/usr/bin/tools/
 
-          mkdir -p LVNM.AppDir/usr/lib
-          cp /lib/x86_64-linux-gnu/libmspack.so.0* LVNM.AppDir/usr/lib/ || true
+          mkdir -p VN-Manager.AppDir/usr/lib
+          cp /lib/x86_64-linux-gnu/libmspack.so.0* VN-Manager.AppDir/usr/lib/ || true
 
-          chmod +x LVNM.AppDir/usr/bin/tools/*
+          chmod +x VN-Manager.AppDir/usr/bin/tools/*
 
       - name: Finalize AppDir Metadata
         run: |
-          # Use your icon
-          if [ -f icon.png ]; then cp icon.png LVNM.AppDir/lvnm.png; fi
-          
-          cat <<EOF > LVNM.AppDir/lvnm.desktop
-          [Desktop Entry]
-          Name=LVNM
-          Exec=LVNM
-          Icon=lvnm
-          Type=Application
-          Categories=Game;Utility;
-          EOF
+          for size in 512 256 128 64 48 32; do
+            install -Dm644 "packaging/icons/${size}.png" \
+              "VN-Manager.AppDir/usr/share/icons/hicolor/${size}x${size}/apps/io.github.shuigongyu.vnmanager.png"
+          done
+          cp packaging/icons/256.png VN-Manager.AppDir/io.github.shuigongyu.vnmanager.png
+          ln -sf io.github.shuigongyu.vnmanager.png VN-Manager.AppDir/.DirIcon
+          install -Dm644 flatpak/io.github.shuigongyu.vnmanager.desktop \
+            VN-Manager.AppDir/io.github.shuigongyu.vnmanager.desktop
+          install -Dm644 flatpak/io.github.shuigongyu.vnmanager.desktop \
+            VN-Manager.AppDir/usr/share/applications/io.github.shuigongyu.vnmanager.desktop
 
-          cat <<'APPRUN' > LVNM.AppDir/AppRun
+          cat <<'APPRUN' > VN-Manager.AppDir/AppRun
           #!/bin/bash
           HERE="$(dirname "$(readlink -f "${0}")")"
           # Force bundled xcb/xkb libs over whatever the system has
           export LD_LIBRARY_PATH_ORIG="${LD_LIBRARY_PATH:-}"
           export LD_LIBRARY_PATH="${HERE}/usr/bin/_internal:${LD_LIBRARY_PATH}"
-          exec "${HERE}/usr/bin/LVNM" "$@"
+          exec "${HERE}/usr/bin/vn-manager" "$@"
           APPRUN
-          chmod +x LVNM.AppDir/AppRun
+          chmod +x VN-Manager.AppDir/AppRun
 
       - name: Generate AppImage
         run: |
           curl -fLo appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x appimagetool          
-          ./appimagetool --appimage-extract-and-run LVNM.AppDir/ LVNM-x86_64.AppImage
+          ./appimagetool --appimage-extract-and-run VN-Manager.AppDir/ VN-Manager-x86_64.AppImage
 
       - name: Upload Artifact (Always)
         uses: actions/upload-artifact@v4
         with:
           name: appimage
-          path: LVNM-x86_64.AppImage
+          path: VN-Manager-x86_64.AppImage

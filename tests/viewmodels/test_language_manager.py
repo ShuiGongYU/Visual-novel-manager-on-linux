@@ -102,7 +102,7 @@ def test_signals_engine_retranslate_and_viewmodel_live_refresh(qapp):
         assert nav.currentTitle == "All Games"
         assert savedata_table.headerData(0, Qt.Orientation.Horizontal) == "Game"
         assert savedata_table.headerData(2, Qt.Orientation.Horizontal) == "Prefix"
-        assert sys_info.rows[0]["label"] == "LVNM Version"
+        assert sys_info.rows[0]["label"] == "VN Manager Version"
 
         mgr.apply("zh_CN")
         assert engine.retranslate_calls == before_calls + 1
@@ -114,6 +114,6 @@ def test_signals_engine_retranslate_and_viewmodel_live_refresh(qapp):
         assert savedata_table.headerData(0, Qt.Orientation.Horizontal) == "游戏"
         assert savedata_table.headerData(2, Qt.Orientation.Horizontal) == "容器"
         assert len(header_changes) >= 1
-        assert sys_info.rows[0]["label"] == "LVNM 版本"
+        assert sys_info.rows[0]["label"] == "VN Manager 版本"
     finally:
         mgr.apply("en")

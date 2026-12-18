@@ -68,8 +68,8 @@ def test_wine_launcher_prepare_environment_builds_cmd_env_and_wrappers(tmp_path,
     game_exe.parent.mkdir(parents=True)
     game_exe.touch()
 
-    monkeypatch.setenv("APPDIR", "/tmp/.mount_lvnm")
-    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_lvnm/usr/lib:/usr/lib")
+    monkeypatch.setenv("APPDIR", "/tmp/.mount_vnmanager")
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/.mount_vnmanager/usr/lib:/usr/lib")
     monkeypatch.setattr(SystemUtils, "get_runtime_type", lambda: "native")
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/gamescope" if name == "gamescope" else None)
 

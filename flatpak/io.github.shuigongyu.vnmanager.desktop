@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=VN Manager
+Comment=Manage and launch visual novels on Linux
+Exec=vn-manager
+Icon=io.github.shuigongyu.vnmanager
+Terminal=false
+Type=Application
+Categories=Game;
+Keywords=visual novel;wine;proton;game;

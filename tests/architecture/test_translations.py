@@ -4,8 +4,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_LVNM_DIR = _REPO_ROOT / "lvnm"
-_TS_PATH = _LVNM_DIR / "locale" / "lvnm_zh_CN.ts"
+_APP_DIR = _REPO_ROOT / "vnmanager"
+_TS_PATH = _APP_DIR / "locale" / "vnmanager_zh_CN.ts"
 
 _PCT_RE = re.compile(r"%\d+")
 _BRACE_RE = re.compile(r"\{[^{}]*\}")
@@ -73,7 +73,7 @@ def _translate_context_arg(func_node: ast.FunctionDef) -> list[str]:
 def test_python_tr_helpers_match_enclosing_class():
     violations: list[str] = []
 
-    for py_file in sorted(_LVNM_DIR.rglob("*.py")):
+    for py_file in sorted(_APP_DIR.rglob("*.py")):
         rel = py_file.relative_to(_REPO_ROOT)
         tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
 

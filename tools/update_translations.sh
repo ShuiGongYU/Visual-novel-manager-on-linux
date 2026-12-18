@@ -13,9 +13,9 @@ if [ -x "$ROOT_DIR/venv/bin/pyside6-lrelease" ]; then
     LRELEASE="$ROOT_DIR/venv/bin/pyside6-lrelease"
 fi
 
-mkdir -p "$ROOT_DIR/lvnm/locale"
+mkdir -p "$ROOT_DIR/vnmanager/locale"
 shopt -s globstar nullglob
 "$LUPDATE" -no-obsolete -tr-function-alias tr+=_tr \
-    lvnm/**/*.py lvnm/qml/**/*.qml \
-    -ts lvnm/locale/lvnm_zh_CN.ts
-"$LRELEASE" lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
+    vnmanager/**/*.py vnmanager/qml/**/*.qml \
+    -ts vnmanager/locale/vnmanager_zh_CN.ts
+"$LRELEASE" vnmanager/locale/vnmanager_zh_CN.ts -qm vnmanager/locale/vnmanager_zh_CN.qm

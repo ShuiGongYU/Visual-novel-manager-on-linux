@@ -115,3 +115,57 @@ def test_game_card_to_dict_syncs_legacy_savedata_path_when_savedata_empty():
     data = card.to_dict()
     assert data["savedata"]["folders"][0]["path"] == "/games/legacy/save"
     assert data["savedata_path"] == "/games/legacy/save"
+
+
+def test_game_card_migrates_legacy_label_and_infers_status():
+    # 旧 label 迁入 tags，有 last_played 无 status 推断为 playing；导出不再含 label
+    legacy = GameCard.from_dict(
+        "LegacyPlayed",
+        {
+            "path": "/games/a.exe",
+            "prefix": "default",
+            "vndb": "v1",
+            "label": "  Pure  ",
+            "last_played": "2026-10-01 12:00:00",
+        },
+    )
+    assert legacy.tags == ["Pure"]
+    assert legacy.status == "playing"
+    serialized = legacy.to_dict()
+    assert "label" not in serialized
+    assert serialized["tags"] == ["Pure"]
+    assert serialized["status"] == "playing"
+
+    # 无 last_played 且无 status 推断为 not_started
+    fresh = GameCard.from_dict(
+        "Fresh",
+        {"path": "/games/b.exe", "prefix": "default", "vndb": ""},
+    )
+    assert fresh.status == "not_started"
+    assert fresh.tags == []
+    assert fresh.developers == []
+
+    # 已有非空 tags 时保留原 tags，不被 label 覆盖
+    kept = GameCard.from_dict(
+        "KeptTags",
+        {
+            "path": "/games/c.exe",
+            "prefix": "default",
+            "vndb": "",
+            "label": "Old",
+            "tags": ["RouteA", " ", "RouteA", "RouteB"],
+            "developers": ["Key", "", "Key", "Visual Arts"],
+            "status": "invalid_status",
+            "last_played": "2026-10-01 12:00:00",
+        },
+    )
+    assert kept.tags == ["RouteA", "RouteB"]
+    assert kept.developers == ["Key", "Visual Arts"]
+    assert kept.status == "not_started"
+
+    for valid_status in ("not_started", "playing", "completed", "on_hold"):
+        card = GameCard.from_dict(
+            f"S_{valid_status}",
+            {"path": "/games/d.exe", "prefix": "default", "vndb": "", "status": valid_status},
+        )
+        assert card.status == valid_status

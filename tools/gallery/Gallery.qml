@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import theme 1.0
 import components 1.0
-import lvnm.app 1.0
+import vnmanager.app 1.0
 
 ApplicationWindow {
     id: win
@@ -11,7 +11,7 @@ ApplicationWindow {
     width: 1280
     height: 820
     visible: true
-    title: "LVNM 设计系统画廊"
+    title: "VN Manager 设计系统画廊"
     color: Theme.windowBackground
 
     // 11 个可展示分区对应的 navRail model 索引
@@ -990,7 +990,7 @@ ApplicationWindow {
 
                 ColumnLayout {
                     spacing: Theme.spaceXs / 2
-                    Text { text: "LVNM"; font: Theme.title1; color: Theme.label }
+                    Text { text: "VN Manager"; font: Theme.title1; color: Theme.label }
                     Text { text: "Liquid Glass · Apple 原生"; font: Theme.callout; color: Theme.secondaryLabel }
                 }
 

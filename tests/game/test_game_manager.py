@@ -100,7 +100,7 @@ def test_export_game_strips_personal_fields_and_resolves_prefix():
             {
                 "vn-proton": {
                     "name": "vn-proton",
-                    "path": "/home/user/.local/share/lvnm/prefixes/vn-proton",
+                    "path": "/home/user/.local/share/vn-manager/prefixes/vn-proton",
                     "runner": "/home/user/.local/share/Steam/compatibilitytools.d/GE-Proton9-20",
                     "type": "proton",
                 }
@@ -113,7 +113,9 @@ def test_export_game_strips_personal_fields_and_resolves_prefix():
         "GameA",
         {
             "last_played": "2026-01-01",
-            "label": "Playing",
+            "status": "completed",
+            "tags": ["Playing"],
+            "developers": ["Key"],
             "cover_path": "/covers/a.png",
             "savedata_path": "/saves/a",
             "gdrive": True,
@@ -124,7 +126,10 @@ def test_export_game_strips_personal_fields_and_resolves_prefix():
     exported = GameManager.export_game("GameA")
     assert exported["game"]["path"] == ""
     assert exported["game"]["last_played"] == ""
-    assert exported["game"]["label"] == ""
+    assert "label" not in exported["game"]
+    assert exported["game"]["status"] == "not_started"
+    assert exported["game"]["tags"] == []
+    assert exported["game"]["developers"] == ["Key"]
     assert exported["game"]["cover_path"] == ""
     assert exported["game"]["savedata_path"] == ""
     assert exported["game"]["gdrive"] is False

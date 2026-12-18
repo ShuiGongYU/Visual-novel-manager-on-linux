@@ -63,10 +63,10 @@ def test_collect_managed_files_folders_exclusions_and_secondary_sources(tmp_path
     assert set(collected.keys()) == {
         "slot1.dat",
         "sub/slot2.dat",
-        ".lvnm_sources/config/cfg.ini",
+        ".vnmanager_sources/config/cfg.ini",
     }
 
-    target = SavedataManager._local_target_for_cloud_path(cfg, ".lvnm_sources/config/cfg.ini")
+    target = SavedataManager._local_target_for_cloud_path(cfg, ".vnmanager_sources/config/cfg.ini")
     assert target == secondary / "cfg.ini"
     assert SavedataManager._local_target_for_cloud_path(cfg, "cache.tmp") is None
 

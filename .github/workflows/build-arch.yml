@@ -1,4 +1,4 @@
-name: Build LVNM Arch Package
+name: Build VN Manager Arch Package
 
 on:
   workflow_call:
@@ -44,20 +44,20 @@ jobs:
           install -d -o builder -g builder /tmp/arch-build
           cp packaging/arch/PKGBUILD /tmp/arch-build/PKGBUILD
           # builder 无权访问 /__w 下的检出目录，复制一份给它
-          cp -a "$GITHUB_WORKSPACE" /tmp/lvnm-src
-          chown -R builder:builder /tmp/arch-build /tmp/lvnm-src
+          cp -a "$GITHUB_WORKSPACE" /tmp/vnmanager-src
+          chown -R builder:builder /tmp/arch-build /tmp/vnmanager-src
           # 固定到本次构建的提交；标签运行时 PKGBUILD 的 prepare() 会据此写入版本号
           if [ -n "${{ inputs.version }}" ]; then
             fragment="#tag=${{ inputs.version }}"
           else
             fragment="#commit=${GITHUB_SHA}"
           fi
-          su - builder -c "cd /tmp/arch-build && LVNM_SOURCE='git+file:///tmp/lvnm-src${fragment}' makepkg -s --noconfirm"
-          cp /tmp/arch-build/lvnm-git-*.pkg.tar.zst packaging/arch/
+          su - builder -c "cd /tmp/arch-build && VN_MANAGER_SOURCE='git+file:///tmp/vnmanager-src${fragment}' makepkg -s --noconfirm"
+          cp /tmp/arch-build/vn-manager-git-*.pkg.tar.zst packaging/arch/
 
       - name: Upload Arch Package Artifact
         uses: actions/upload-artifact@v4
         with:
           name: arch
-          path: packaging/arch/lvnm-git-*.pkg.tar.zst
+          path: packaging/arch/vn-manager-git-*.pkg.tar.zst
           if-no-files-found: error

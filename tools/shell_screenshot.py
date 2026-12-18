@@ -11,14 +11,14 @@ import time
 from pathlib import Path
 
 # 必须在导入 core / app 之前隔离 HOME，防止触碰真实用户配置目录
-_TEMP_HOME = tempfile.mkdtemp(prefix="lvnm_shell_shot_")
+_TEMP_HOME = tempfile.mkdtemp(prefix="vnmanager_shell_shot_")
 os.environ["HOME"] = _TEMP_HOME
 atexit.register(shutil.rmtree, _TEMP_HOME, ignore_errors=True)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_LVNM_DIR = _REPO_ROOT / "lvnm"
-if str(_LVNM_DIR) not in sys.path:
-    sys.path.insert(0, str(_LVNM_DIR))
+_APP_DIR = _REPO_ROOT / "vnmanager"
+if str(_APP_DIR) not in sys.path:
+    sys.path.insert(0, str(_APP_DIR))
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
@@ -153,7 +153,7 @@ class _UpdateWorker(QObject):
         QTimer.singleShot(
             0,
             lambda: (
-                self.results_ready.emit("v9.9.9", "https://github.com/uunniiblog/linux-vn-manager-lvnm/releases"),
+                self.results_ready.emit("v9.9.9", "https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/releases"),
                 self.finished.emit(),
             ),
         )
@@ -253,7 +253,7 @@ def _seed_fake_library_data() -> None:
     SettingsManager().set(config.USER_CONF_PROTON_RUNNERS_PATH, str(proton_20.parent))
     SettingsManager().set(config.USER_CONF_PREFIXES_PATH, str(p1.parent))
     SettingsManager().set(config.USER_CONF_FONT_FOLDER, "/usr/share/fonts")
-    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Playing", "Completed"])
+    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Drama", "Pure", "Mystery"])
     SettingsManager().set(config.USER_CONF_SAVEDATA, {config.USER_CONF_SAVEDATA_ENABLED: True})
 
     cover_sp = config.COVERS_DIR / "summer_pockets.png"
@@ -264,10 +264,10 @@ def _seed_fake_library_data() -> None:
     _make_cover_png(cover_wa, "#D6A2E8", "#6D214F")
 
     games = [
-        ("Summer Pockets", "proton-ge", "Playing", str(cover_sp), "2026-12-16 20:15:00", "14:25:00"),
-        ("ATRI -My Dear Moments-", "proton-ge", "Playing", "", "2026-12-10 19:00:00", "03:40:00"),
-        ("CLANNAD", "wine-vn", "Completed", str(cover_cl), "2026-11-12 22:00:00", "42:10:00"),
-        ("White Album 2", "wine-vn", "", str(cover_wa), "2026-10-01 21:00:00", "28:05:00"),
+        ("Summer Pockets", "proton-ge", "playing", ["Drama", "Pure"], ["Key", "Visual Arts"], str(cover_sp), "2026-12-16 20:15:00", "14:25:00"),
+        ("ATRI -My Dear Moments-", "proton-ge", "playing", ["Pure"], ["Frontwing", "Makura"], "", "2026-12-10 19:00:00", "03:40:00"),
+        ("CLANNAD", "wine-vn", "completed", ["Drama", "Pure"], ["Key"], str(cover_cl), "2026-11-12 22:00:00", "42:10:00"),
+        ("White Album 2", "wine-vn", "on_hold", [], ["Leaf"], str(cover_wa), "2026-10-01 21:00:00", "28:05:00"),
     ]
     exe_dir = Path(_TEMP_HOME) / "games"
     exe_dir.mkdir(parents=True, exist_ok=True)
@@ -276,13 +276,19 @@ def _seed_fake_library_data() -> None:
     now = datetime.now().replace(microsecond=0)
     last_played_meta: dict[str, dict[str, str]] = {}
 
-    for idx, (name, prefix, label, cover, last_played, duration) in enumerate(games):
+    for idx, (name, prefix, status_val, tags_val, devs_val, cover, last_played, duration) in enumerate(games):
         exe_path = exe_dir / f"game_{idx}.exe"
         exe_path.write_bytes(b"MZ" + bytes([idx]) * 16)
         GameManager.add_game(str(exe_path), name, prefix, f"v{idx + 1}")
         GameManager.update_game(
             name,
-            {"label": label, "cover_path": cover, "last_played": last_played},
+            {
+                "tags": tags_val,
+                "status": status_val,
+                "developers": devs_val,
+                "cover_path": cover,
+                "last_played": last_played,
+            },
         )
         card = GameManager.get_game(name)
         log_name = log_mgr.get_log_name_from_path(card)
@@ -445,7 +451,7 @@ def _capture_logs_only(out_dir: Path, accent: str) -> int:
     pm.monitor_timer.stop()
     pm.runners_logs["Summer Pockets"] = (
         "[INFO] Starting Proton-GE...\n"
-        "[ENVIRONMENT] Prefix: /home/user/.local/share/lvnm/prefixes/proton-ge\n"
+        "[ENVIRONMENT] Prefix: /home/user/.local/share/vn-manager/prefixes/proton-ge\n"
         "fsync: up and running.\n"
         "wine: configuration in L'...' has been updated.\n"
         "[TRACKER] Attached window 'Summer Pockets'\n"
@@ -934,6 +940,57 @@ def _capture_p5_zh(
         )
 
 
+def _capture_p8(
+    main_win: QQuickWindow,
+    theme_ctrl,
+    singletons: dict,
+    out_dir: Path,
+    accent: str,
+) -> None:
+    lib_vm: LibraryViewModel = singletons["LibraryViewModel"]
+    game_editor: GameEditorViewModel = singletons["GameEditor"]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_reduce_motion(True)
+    theme_ctrl.set_accent(accent)
+
+    QTest.qWaitForWindowExposed(main_win)
+    main_win.requestActivate()
+    QTest.qWaitForWindowActive(main_win)
+    for mode in ("light", "dark"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(200)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
+
+    lib_vm.set_selected_name("Summer Pockets")
+    game_editor.load("Summer Pockets")
+    inspector = main_win.findChild(QObject, "inspectorDrawer")
+    if inspector is not None:
+        QMetaObject.invokeMethod(inspector, "open")
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(220)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
+        QMetaObject.invokeMethod(inspector, "close")
+        _wait_ms(160)
+
+    # 展开“开发商”分组并弹出组标题右键菜单截图
+    lib_vm.setGroupExpanded("tags", False)
+    lib_vm.setGroupExpanded("developers", True)
+    _wait_ms(200)
+    nav_rail = main_win.findChild(QObject, "navRail")
+    devs_menu = main_win.findChild(QObject, "sidebarDevelopersGroupContextMenu")
+    if nav_rail is not None and devs_menu is not None:
+        nav_rail.groupContextMenuRequested.emit("developers", {"id": "developers"}, 120, 260)
+        _wait_ms(220)
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(220)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-developers-menu.png"))
+        QMetaObject.invokeMethod(devs_menu, "close")
+        _wait_ms(120)
+
+
 def _capture(
     main_win: QQuickWindow,
     theme_ctrl,
@@ -1079,7 +1136,7 @@ def _capture(
 
     # 通用控制台面板（深色 + 浅色）
     q = console.begin("Copying Registry Data")
-    q.set_header_info("/home/user/.local/share/lvnm/prefixes/wine-a", "/opt/wine/bin/wine")
+    q.set_header_info("/home/user/.local/share/vn-manager/prefixes/wine-a", "/opt/wine/bin/wine")
     console._on_output("\n>>> Exporting HKCU\\Software\\Key from wine-a...")
     console._on_output("$ wine reg export HKCU\\Software\\Key Z:\\tmp\\export.reg /y")
     console._on_output("The operation completed successfully.")
@@ -1121,7 +1178,7 @@ def _capture(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="LVNM P4.2 QML 外壳与游戏库离屏截图工具")
+    parser = argparse.ArgumentParser(description="VN Manager QML 外壳与游戏库离屏截图工具")
     parser.add_argument(
         "--theme",
         choices=config.THEME_MODES,
@@ -1143,7 +1200,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync", "p5-zh"),
+        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync", "p5-zh", "p8"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -1215,6 +1272,8 @@ def main(argv: list[str] | None = None) -> int:
             _capture_p45(main_win, theme_ctrl, singletons, args.screenshot)
         elif args.only == "p5-zh":
             _capture_p5_zh(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
+        elif args.only == "p8":
+            _capture_p8(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         else:
             _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()

@@ -3,9 +3,9 @@ import sys
 from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_LVNM_DIR = _REPO_ROOT / "lvnm"
-if str(_LVNM_DIR) not in sys.path:
-    sys.path.insert(0, str(_LVNM_DIR))
+_APP_DIR = _REPO_ROOT / "vnmanager"
+if str(_APP_DIR) not in sys.path:
+    sys.path.insert(0, str(_APP_DIR))
 
 from PySide6.QtCore import QAbstractTableModel, QEventLoop, QMetaObject, QModelIndex, QTimer, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
@@ -59,7 +59,7 @@ class GalleryTableModel(QAbstractTableModel):
 
 
 def _collect_icon_names() -> list[str]:
-    icons_dir = _LVNM_DIR / "qml" / "theme" / "icons"
+    icons_dir = _APP_DIR / "qml" / "theme" / "icons"
     if not icons_dir.is_dir():
         return []
     return sorted(p.stem for p in icons_dir.glob("*.svg"))
@@ -131,7 +131,7 @@ def _capture_screenshots(window: QQuickWindow, theme_ctrl, out_dir: Path) -> Non
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="LVNM P3 设计系统画廊")
+    parser = argparse.ArgumentParser(description="VN Manager P3 设计系统画廊")
     parser.add_argument(
         "--theme",
         choices=config.THEME_MODES,

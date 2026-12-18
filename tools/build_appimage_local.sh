@@ -9,7 +9,7 @@ LRELEASE="${LRELEASE:-$ROOT_DIR/venv/bin/pyside6-lrelease}"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/build}"
 DIST_DIR="$OUT_DIR/dist"
 WORK_DIR="$OUT_DIR/work"
-APPDIR="$OUT_DIR/LVNM.AppDir"
+APPDIR="$OUT_DIR/VN-Manager.AppDir"
 
 if [ "${1:-}" = "--clean" ]; then
     rm -rf "$OUT_DIR"
@@ -29,10 +29,10 @@ if [ ! -x "$LRELEASE" ]; then
     fi
 fi
 
-"$LRELEASE" lvnm/locale/lvnm_zh_CN.ts -qm lvnm/locale/lvnm_zh_CN.qm
+"$LRELEASE" vnmanager/locale/vnmanager_zh_CN.ts -qm vnmanager/locale/vnmanager_zh_CN.qm
 
 rm -rf "$WORK_DIR" "$DIST_DIR" "$APPDIR"
-mkdir -p "$APPDIR/usr/bin/tools" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
+mkdir -p "$APPDIR/usr/bin/tools" "$APPDIR/usr/share/applications"
 
 PYSIDE_QML_DIR="$("$PYTHON" -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).resolve().parent / "Qt" / "qml")')"
 
@@ -41,11 +41,11 @@ PYSIDE_QML_DIR="$("$PYTHON" -c 'from pathlib import Path; import PySide6; print(
     --workpath "$WORK_DIR" \
     --specpath "$OUT_DIR" \
     --paths . \
-    --paths lvnm \
-    --add-data "$ROOT_DIR/lvnm/qml:qml" \
-    --add-data "$ROOT_DIR/lvnm/vn_winestuff:vn_winestuff" \
-    --add-data "$ROOT_DIR/lvnm/assets:assets" \
-    --add-data "$ROOT_DIR/lvnm/locale:locale" \
+    --paths vnmanager \
+    --add-data "$ROOT_DIR/vnmanager/qml:qml" \
+    --add-data "$ROOT_DIR/vnmanager/vn_winestuff:vn_winestuff" \
+    --add-data "$ROOT_DIR/vnmanager/assets:assets" \
+    --add-data "$ROOT_DIR/vnmanager/locale:locale" \
     --hidden-import PySide6.QtGraphs \
     --exclude-module PySide6.QtWidgets \
     --exclude-module PySide6.QtWebEngineCore \
@@ -72,18 +72,18 @@ PYSIDE_QML_DIR="$("$PYTHON" -c 'from pathlib import Path; import PySide6; print(
     --exclude-module PySide6.QtSql \
     --exclude-module PySide6.QtTest \
     --exclude-module PySide6.QtCharts \
-    --name LVNM lvnm/launcher.py
+    --name vn-manager vnmanager/launcher.py
 
-cp -a "$DIST_DIR/LVNM/." "$APPDIR/usr/bin/"
+cp -a "$DIST_DIR/vn-manager/." "$APPDIR/usr/bin/"
 
 INTERNAL="$APPDIR/usr/bin/_internal"
 test -f "$INTERNAL/assets/gnome_extension/install.sh"
-test -f "$INTERNAL/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/metadata.json"
-test -f "$INTERNAL/assets/gnome_extension/lvnm-window-tracker@linux-vn-manager-lvnm/extension.js"
+test -f "$INTERNAL/assets/gnome_extension/vnmanager-window-tracker@vnmanager/metadata.json"
+test -f "$INTERNAL/assets/gnome_extension/vnmanager-window-tracker@vnmanager/extension.js"
 test -f "$INTERNAL/qml/Main.qml"
 test -f "$INTERNAL/qml/theme/fonts/Inter[opsz,wght].ttf"
 test -f "$INTERNAL/qml/theme/fonts/JetBrainsMono[wght].ttf"
-test -f "$INTERNAL/locale/lvnm_zh_CN.qm"
+test -f "$INTERNAL/locale/vnmanager_zh_CN.qm"
 test -d "$INTERNAL/PySide6/Qt/qml/QtQuick"
 test -d "$INTERNAL/PySide6/Qt/qml/QtQuick/Controls/Basic"
 test -d "$INTERNAL/PySide6/Qt/qml/QtQuick/Dialogs"
@@ -105,9 +105,16 @@ rm -rf "$QT_DIR/qml/QtQuick"/{Pdf,VirtualKeyboard}
 rm -f "$QT_DIR/plugins/imageformats/libqpdf.so"
 rm -f "$QT_DIR/lib"/libQt6{WebEngine*,WebView*,WebChannel*,WebSockets*,Charts*,DataVisualization*,3D*,Multimedia*,Pdf*,Test*,Location*,Positioning*,Sensors*,TextToSpeech*,VirtualKeyboard*,Widgets*}*
 
-if [ -f icon.png ]; then
-    cp icon.png "$APPDIR/lvnm.png"
-fi
+for size in 512 256 128 64 48 32; do
+    install -Dm644 "packaging/icons/${size}.png" \
+        "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/io.github.shuigongyu.vnmanager.png"
+done
+cp "packaging/icons/256.png" "$APPDIR/io.github.shuigongyu.vnmanager.png"
+ln -sf io.github.shuigongyu.vnmanager.png "$APPDIR/.DirIcon"
+install -Dm644 flatpak/io.github.shuigongyu.vnmanager.desktop \
+    "$APPDIR/io.github.shuigongyu.vnmanager.desktop"
+install -Dm644 flatpak/io.github.shuigongyu.vnmanager.desktop \
+    "$APPDIR/usr/share/applications/io.github.shuigongyu.vnmanager.desktop"
 
-echo "AppImage 主程序本地构建完成: $DIST_DIR/LVNM/LVNM"
-du -sh "$DIST_DIR/LVNM" "$APPDIR"
+echo "AppImage 主程序本地构建完成: $DIST_DIR/vn-manager/vn-manager"
+du -sh "$DIST_DIR/vn-manager" "$APPDIR"

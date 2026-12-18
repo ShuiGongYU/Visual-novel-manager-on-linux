@@ -27,7 +27,7 @@ share/python-wheels/
 MANIFEST
 
 # AppImage Build Artifacts
-LVNM.AppDir/
+VN-Manager.AppDir/
 *.AppImage
 *.appimage
 

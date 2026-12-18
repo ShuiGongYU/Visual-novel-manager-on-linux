@@ -1,0 +1,8 @@
+{
+  "uuid": "vnmanager-window-tracker@vnmanager",
+  "name": "VN Manager Window Tracker",
+  "description": "Exposes GNOME Shell window metadata to VN Manager for native Wayland time tracking.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/ShuiGongYU/Visual-novel-manager-on-linux",
+  "version": 1
+}

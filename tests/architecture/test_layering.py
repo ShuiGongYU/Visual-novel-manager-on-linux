@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-_LVNM_DIR = _REPO_ROOT / "lvnm"
+_APP_DIR = _REPO_ROOT / "vnmanager"
 
 
 def _collect_forbidden_imports_in_file(py_file: Path, forbidden_prefixes: tuple[str, ...]) -> list[str]:
@@ -61,7 +61,7 @@ for extra in ("core.model.game_card", "core.model.prefix"):
     env = {"HOME": str(tmp_path), "PATH": ""}
     result = subprocess.run(
         [sys.executable, "-c", script],
-        cwd=str(_LVNM_DIR),
+        cwd=str(_APP_DIR),
         env=env,
         capture_output=True,
         text=True,
@@ -72,7 +72,7 @@ for extra in ("core.model.game_card", "core.model.prefix"):
 
 def test_core_static_no_forbidden_imports():
     violations = _collect_forbidden_imports(
-        _LVNM_DIR / "core",
+        _APP_DIR / "core",
         ("PySide6", "shiboken6", "services", "ui"),
     )
     assert violations == [], f"core 存在禁止导入: {violations}"
@@ -80,7 +80,7 @@ def test_core_static_no_forbidden_imports():
 
 def test_services_static_no_ui_or_widgets_imports():
     violations = _collect_forbidden_imports(
-        _LVNM_DIR / "services",
+        _APP_DIR / "services",
         ("ui", "PySide6.QtWidgets"),
     )
     assert violations == [], f"services 存在禁止导入: {violations}"
@@ -88,12 +88,12 @@ def test_services_static_no_ui_or_widgets_imports():
 
 def test_viewmodels_static_no_ui_or_widgets_imports():
     violations = _collect_forbidden_imports(
-        _LVNM_DIR / "viewmodels",
+        _APP_DIR / "viewmodels",
         ("ui", "PySide6.QtWidgets"),
     )
     assert violations == [], f"viewmodels 存在禁止导入: {violations}"
 
 
 def test_no_widgets_or_ui_imports():
-    violations = _collect_forbidden_imports(_LVNM_DIR, ("ui", "PySide6.QtWidgets"))
+    violations = _collect_forbidden_imports(_APP_DIR, ("ui", "PySide6.QtWidgets"))
     assert violations == [], f"全库禁止导入 QtWidgets/ui: {violations}"

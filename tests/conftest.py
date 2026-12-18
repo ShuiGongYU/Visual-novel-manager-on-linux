@@ -4,15 +4,15 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 必须在导入任何 lvnm 模块之前设置 HOME 与 offscreen 平台，防止 config.py 在 import 时读写 ~/.local/share/lvnm
-_SESSION_HOME = tempfile.mkdtemp(prefix="lvnm_pytest_home_")
+# 必须在导入任何 vnmanager 模块之前设置 HOME 与 offscreen 平台，防止 config.py 在 import 时读写 ~/.local/share/vn-manager
+_SESSION_HOME = tempfile.mkdtemp(prefix="vnmanager_pytest_home_")
 os.environ["HOME"] = _SESSION_HOME
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_LVNM_DIR = _REPO_ROOT / "lvnm"
-if str(_LVNM_DIR) not in sys.path:
-    sys.path.insert(0, str(_LVNM_DIR))
+_APP_DIR = _REPO_ROOT / "vnmanager"
+if str(_APP_DIR) not in sys.path:
+    sys.path.insert(0, str(_APP_DIR))
 
 import pytest
 import requests
@@ -50,11 +50,11 @@ def _reset_singletons():
 
 
 @pytest.fixture(autouse=True)
-def isolated_lvnm_env(tmp_path, monkeypatch):
+def isolated_app_env(tmp_path, monkeypatch):
     """隔离所有数据目录、类缓存路径、单例状态与外部网络请求。"""
     _reset_singletons()
 
-    data_dir = tmp_path / "lvnm_data"
+    data_dir = tmp_path / "vnmanager_data"
     wine_runners_dir = data_dir / "runners" / "wine"
     proton_runners_dir = tmp_path / "Steam" / "compatibilitytools.d"
     dxvk_dir = data_dir / "runners" / "dxvk"

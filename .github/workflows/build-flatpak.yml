@@ -1,4 +1,4 @@
-name: Build LVNM Flatpak
+name: Build VN Manager Flatpak
 
 on:
   workflow_call:
@@ -51,17 +51,17 @@ jobs:
         run: |
           flatpak-builder --user --force-clean --ccache --repo=flatpak-repo \
             --install-deps-from=flathub flatpak-build \
-            flatpak/io.github.uunniiblog.lvnm.yml
+            flatpak/io.github.shuigongyu.vnmanager.yml
 
       - name: Create Flatpak bundle
         run: |
-          flatpak build-bundle flatpak-repo LVNM-x86_64.flatpak \
-            io.github.uunniiblog.lvnm \
+          flatpak build-bundle flatpak-repo VN-Manager-x86_64.flatpak \
+            io.github.shuigongyu.vnmanager \
             --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
 
       - name: Upload Flatpak artifact
         uses: actions/upload-artifact@v4
         with:
           name: flatpak
-          path: LVNM-x86_64.flatpak
+          path: VN-Manager-x86_64.flatpak
           if-no-files-found: error
