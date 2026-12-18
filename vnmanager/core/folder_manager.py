@@ -32,7 +32,11 @@ class FolderManager:
     """用户自定义游戏文件夹管理器（单层结构，可多归属，通过 SettingsManager 持久化）。"""
 
     def __init__(self, settings: Optional[SettingsManager] = None) -> None:
-        self._settings = settings if settings is not None else SettingsManager()
+        self._explicit_settings = settings
+
+    @property
+    def _settings(self) -> SettingsManager:
+        return self._explicit_settings if self._explicit_settings is not None else SettingsManager()
 
     @staticmethod
     def _validate_name(name: str) -> str:
