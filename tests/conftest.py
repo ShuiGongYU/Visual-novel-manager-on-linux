@@ -65,6 +65,13 @@ def _reset_singletons():
     SettingsManager._settings = {}
     SavedataManager._instance = None
     LogManager._instance = None
+    from services.managed_thread import ManagedThread
+    from services.metadata.auto_match_service import AutoMatchService
+
+    if AutoMatchService._instance is not None:
+        AutoMatchService._instance.cancel()
+        AutoMatchService._instance = None
+    ManagedThread.shutdown_all(timeout_ms=2000)
 
 
 @pytest.fixture(autouse=True)

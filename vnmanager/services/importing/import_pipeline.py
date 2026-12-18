@@ -23,6 +23,8 @@ from core.settings_manager import SettingsManager
 from services.game_metadata_service import GameMetadataService
 from services.importing.asset_downloader import AssetDownloader
 from services.importing.environment_executor import EnvironmentExecutor
+from services.metadata.auto_match_service import AutoMatchService
+from services.metadata.local_meta_sync import connect_local_meta_sync
 from services.task_queue import TaskQueue
 
 logger = logging.getLogger(__name__)
@@ -200,31 +202,13 @@ class GameImportPipeline:
             return
 
         service = GameMetadataService.get_instance()
-        if save_local_meta and root_dir and Path(root_dir).is_dir():
-            target_name = card.name
-            target_prefix = card.prefix
-            target_root = Path(root_dir)
-
-            def _on_meta_updated(updated_name: str) -> None:
-                if updated_name != target_name:
-                    return
-                try:
-                    service.metadata_updated.disconnect(_on_meta_updated)
-                except (RuntimeError, TypeError):
-                    pass
-                updated_card = GameManager.get_game(target_name)
-                if updated_card is None or not target_root.is_dir():
-                    return
-                prefix_info = PrefixManager.resolve_prefix_info(target_prefix) if target_prefix else None
-                try:
-                    LocalMetaStore.save(target_root, updated_card, prefix_info=prefix_info)
-                except Exception as exc:
-                    logger.warning("元数据更新后回写本地元数据失败 %s: %s", target_root, exc)
-
-            try:
-                service.metadata_updated.connect(_on_meta_updated)
-            except (AttributeError, RuntimeError, TypeError):
-                pass
+        if save_local_meta and root_dir:
+            connect_local_meta_sync(
+                card.name,
+                card.prefix,
+                root_dir,
+                service=service,
+            )
 
         service.fetch_vndb(card.name, card.vndb, card.cover_path)
 
@@ -331,8 +315,14 @@ class GameImportPipeline:
                 except Exception as exc:
                     logger.warning("写入本地元数据失败 %s: %s", root_path, exc)
 
-        if opts.auto_fetch_metadata and card.vndb and not card.cover_path:
-            cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
+        if opts.auto_fetch_metadata:
+            if card.vndb and not card.cover_path:
+                cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
+            elif not card.vndb:
+                AutoMatchService.get_instance().enqueue_cards(
+                    [(card, candidate.root_dir)],
+                    save_local_meta=opts.save_local_meta,
+                )
 
         return card
 
@@ -405,6 +395,11 @@ class GameImportPipeline:
                     cls.trigger_auto_metadata(
                         card,
                         staged_candidate.root_dir,
+                        save_local_meta=opts.save_local_meta,
+                    )
+                elif not card.vndb:
+                    AutoMatchService.get_instance().enqueue_cards(
+                        [(card, staged_candidate.root_dir)],
                         save_local_meta=opts.save_local_meta,
                     )
 
