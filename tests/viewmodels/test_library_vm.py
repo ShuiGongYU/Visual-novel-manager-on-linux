@@ -8,6 +8,7 @@ from PySide6.QtTest import QTest
 import cli_controller as cli_controller_mod
 from core import config
 from core.game_manager import GameManager
+from core.importing import GameSource, SourceRepository
 from core.platform_profile import Feature, PlatformProfile
 from core.savedata_manager import SavedataManager
 from core.settings_manager import SettingsManager
@@ -40,7 +41,7 @@ def _group_by_id(vm: LibraryViewModel, group_id: str):
     return next((g for g in vm.sidebarGroups if g["id"] == group_id), None)
 
 
-def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_path, monkeypatch):
+def test_library_vm_flat_sorting_filtering_counts_and_folder_operations(qapp, tmp_path, monkeypatch):
     _reset_singletons(monkeypatch)
     config.PREFIXES_DATA.write_text(
         json.dumps(
@@ -53,8 +54,15 @@ def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_p
     )
     SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Drama", "SciFi"])
 
-    exe_1 = tmp_path / "one.exe"
-    exe_2 = tmp_path / "two.exe"
+    dir_a = tmp_path / "lib_a"
+    dir_b = tmp_path / "lib_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    SourceRepository.upsert_source(GameSource(id="src-a", name="Library A", path=str(dir_a)))
+    SourceRepository.upsert_source(GameSource(id="src-b", name="Library B", path=str(dir_b)))
+
+    exe_1 = dir_a / "one.exe"
+    exe_2 = dir_b / "two.exe"
     exe_1.write_bytes(b"1")
     exe_2.write_bytes(b"2")
 
@@ -125,7 +133,7 @@ def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_p
     vm.set_sort_key("prefix")
     assert _proxy_names(vm) == ["Delta", "Beta", "Alpha", "Gamma"]
 
-    # sidebarGroups 三组条目与计数（状态保留 0 项、标签含无标签、开发商按计数降序）
+    # sidebarGroups 四组条目与计数（状态保留 0 项、目录含未分组、文件夹、开发商按计数降序）
     status_group = _group_by_id(vm, "status")
     assert status_group["expanded"] is True
     assert [(it["filterValue"], it["count"]) for it in status_group["items"]] == [
@@ -135,14 +143,17 @@ def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_p
         ("on_hold", 0),
     ]
 
-    tags_group = _group_by_id(vm, "tags")
-    assert tags_group["expanded"] is True
-    assert [(it["filterKind"], it["filterValue"], it["count"]) for it in tags_group["items"]] == [
-        ("tag", "Drama", 2),
-        ("tag", "SciFi", 1),
-        ("tag", "Extra", 1),
-        ("untagged", "", 1),
+    sources_group = _group_by_id(vm, "sources")
+    assert sources_group["expanded"] is True
+    assert [(it["filterKind"], it["filterValue"], it["count"]) for it in sources_group["items"]] == [
+        ("source", "src-a", 1),
+        ("source", "src-b", 1),
+        ("ungrouped", "", 2),
     ]
+
+    folders_group = _group_by_id(vm, "folders")
+    assert folders_group["expanded"] is True
+    assert folders_group["items"] == []
 
     dev_group = _group_by_id(vm, "developers")
     assert dev_group["expanded"] is False
@@ -153,24 +164,24 @@ def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_p
     ]
 
     # 分组折叠状态存 .ui.config
-    vm.toggleGroupExpanded("tags")
-    assert _group_by_id(vm, "tags")["expanded"] is False
+    vm.toggleGroupExpanded("sources")
+    assert _group_by_id(vm, "sources")["expanded"] is False
     vm.setGroupExpanded("developers", True)
     assert _group_by_id(vm, "developers")["expanded"] is True
 
-    # 五种 filterKind 筛选
+    # 筛选类型：status / source / ungrouped / developer / all
     vm.setFilter("status", "playing")
     assert set(_proxy_names(vm)) == {"Alpha", "Beta"}
-    vm.setFilter("tag", "Drama")
-    assert set(_proxy_names(vm)) == {"Alpha", "Beta"}
-    vm.setFilter("untagged")
-    assert _proxy_names(vm) == ["Delta"]
+    vm.setFilter("source", "src-a")
+    assert _proxy_names(vm) == ["Alpha"]
+    vm.setFilter("ungrouped")
+    assert set(_proxy_names(vm)) == {"Gamma", "Delta"}
     vm.setFilter("developer", "Key")
     assert set(_proxy_names(vm)) == {"Alpha", "Gamma"}
     vm.setFilter("all")
     assert len(_proxy_names(vm)) == 4
 
-    # 状态与多标签写操作
+    # 状态与标签数据写操作保留
     vm.setGameStatus("Delta", "on_hold")
     assert GameManager.get_game("Delta").status == "on_hold"
     vm.setGameStatus("Delta", "invalid")
@@ -185,39 +196,48 @@ def test_library_vm_flat_sorting_filtering_counts_and_tag_operations(qapp, tmp_p
     vm.setGameTags("Beta", ["  ", "SciFi", "Drama", "SciFi"])
     assert GameManager.get_game("Beta").tags == ["SciFi", "Drama"]
 
-    # addTag / moveTag / renameTag / deleteTag
-    assert vm.addTag("   ") is False
-    assert vm.addTag("  Planned  ") is True
-    assert vm.addTag("Planned") is True
-    assert SettingsManager().get(config.USER_CONF_SAVED_LABELS)[-1] == "Planned"
+    # 文件夹增删改、多归属、筛选与计数
+    assert vm.createFolder("   ") == ""
+    fid_1 = vm.createFolder("  Reading  ")
+    fid_2 = vm.createFolder("Favorites")
+    assert fid_1 != "" and fid_2 != ""
+    assert vm.createFolder("Reading") == ""
 
-    vm.moveTag("SciFi", -1)
-    assert SettingsManager().get(config.USER_CONF_SAVED_LABELS)[:2] == ["SciFi", "Drama"]
+    assert vm.toggleGameFolder("Alpha", fid_1) is True
+    assert vm.addGameToFolder("Alpha", fid_2) is True
+    assert vm.addGameToFolder("Alpha", fid_2) is False
+    assert vm.toggleGameFolder("Gamma", fid_1) is True
+    assert vm.foldersOfGame("Alpha") == [fid_1, fid_2]
 
-    vm.setFilter("tag", "SciFi")
-    assert vm.renameTag("", "New") is False
-    assert vm.renameTag("Missing", "New") is False
-    assert vm.renameTag("SciFi", "SF") is True
-    assert vm.filterValue == "SF"
-    assert SettingsManager().get(config.USER_CONF_SAVED_LABELS)[:2] == ["SF", "Drama"]
-    assert "SF" in GameManager.get_game("Gamma").tags
-    assert set(_proxy_names(vm)) == {"Beta", "Gamma"}
+    menu_state = vm.menuStateFor("Alpha")
+    assert menu_state["folders"] == [fid_1, fid_2]
+    assert [f["name"] for f in menu_state["allFolders"]] == ["Reading", "Favorites"]
 
-    vm.deleteTag("SF")
-    assert "SF" not in SettingsManager().get(config.USER_CONF_SAVED_LABELS, [])
-    assert "SF" not in GameManager.get_game("Gamma").tags
-    assert GameManager.get_game("Gamma") is not None
+    vm.setFilter("folder", fid_1)
+    assert set(_proxy_names(vm)) == {"Alpha", "Gamma"}
+    assert vm.renameFolder(fid_1, "Currently Reading") is True
+    assert _group_by_id(vm, "folders")["items"][0]["text"] == "Currently Reading"
+    assert _group_by_id(vm, "folders")["items"][0]["count"] == 2
+
+    # 取消勾选后计数与过滤结果同步更新
+    assert vm.toggleGameFolder("Gamma", fid_1) is False
+    assert _proxy_names(vm) == ["Alpha"]
+    assert _group_by_id(vm, "folders")["items"][0]["count"] == 1
+
+    # 删除当前选中的文件夹时回退到 all
+    assert vm.deleteFolder(fid_1) is True
     assert vm.filterKind == "all"
     assert vm.filterValue == ""
+    assert len(_proxy_names(vm)) == 4
 
 
-def test_library_vm_hides_empty_tag_and_developer_groups(qapp, monkeypatch):
+def test_library_vm_hides_empty_developer_group_and_keeps_core_groups(qapp, monkeypatch):
     _reset_singletons(monkeypatch)
     GameManager.add_game("/games/a.exe", "OnlyGame", config.NATIVE_PREFIX_NAME, "")
     vm = LibraryViewModel()
 
     group_ids = [g["id"] for g in vm.sidebarGroups]
-    assert group_ids == ["status"]
+    assert group_ids == ["status", "sources", "folders"]
     status_items = vm.sidebarGroups[0]["items"]
     assert [(it["filterValue"], it["count"]) for it in status_items] == [
         ("not_started", 1),
@@ -225,6 +245,9 @@ def test_library_vm_hides_empty_tag_and_developer_groups(qapp, monkeypatch):
         ("completed", 0),
         ("on_hold", 0),
     ]
+    sources_items = vm.sidebarGroups[1]["items"]
+    assert [(it["filterKind"], it["count"]) for it in sources_items] == [("ungrouped", 1)]
+    assert vm.sidebarGroups[2]["items"] == []
 
 
 def test_first_launch_auto_transitions_status_to_playing_and_emits_games_changed(qapp, monkeypatch):
@@ -321,7 +344,8 @@ def test_library_vm_search_debounce_running_state_and_menu(qapp, monkeypatch):
     assert state["steamSupported"] is False
     assert state["isWine"] is False
     assert state["status"] == "not_started"
-    assert state["tags"] == []
+    assert state["folders"] == []
+    assert state["allFolders"] == []
 
     pm.game_stopped.emit("CLANNAD")
     assert vm.selectedGame["isRunning"] is False
