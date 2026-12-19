@@ -4,6 +4,12 @@ Notable changes for each release are listed below, newest first.
 
 ## [Unreleased]
 
+## [v1.0.0-beta.3]
+- The library sidebar now has **Directories** (one group per registered library folder plus Ungrouped, generated automatically) and user-created **Folders** (one level, a game can belong to several). Add games from the right-click menu or by dragging a card onto a folder; folders support rename, delete, move up/down and drag-to-reorder, and a folder menu can add library games in bulk or create a new game directly into it. The old **Tags** sidebar section was removed (tag data on games is kept).
+- Imported games now get their metadata automatically: games without a VNDB or Bangumi ID are matched by cleaned title (only a near-exact title with a clear lead over the runner-up is accepted, so wrong matches are left empty), throttled to one request per second, with progress and a cancel button in the sidebar. Re-importing or rescanning a folder also fills missing IDs or covers for games already in the library without overwriting IDs you set by hand. A new **Rematch** action is available in the game right-click menu and the inspector.
+- The import dialog was simplified: scan a folder, tick games, pick one container, and the import runs in the background with progress in the sidebar. **Add Game** is now a menu with **Add Game Library…** (registers the folder as a library directory and scans it) and **Add Manually…**.
+- Menu check marks now sit in an aligned column; the inspector collapses long tag lists to two rows.
+
 ## [v1.0.0-beta.2]
 - Fixed the import center freezing when scanning large or slow drives (NTFS/exFAT). Folder scans and drag-and-drop now run in the background with live progress and a cancel button, candidates appear as they are found, scan depth is limited to 6 levels, recycle bins and system folders are skipped, and executables on drives without real permission bits are detected by extension only.
 - New metadata sources: **Bangumi** and **Ymgal (月幕)** alongside VNDB. Sources are queried in parallel, mismatched results are dropped by title similarity, and fields are merged by a configurable per-field priority. A new **Metadata** settings page controls source toggles, field priority, timeout and an optional Bangumi token. Games and portable `.vnmanager/meta.json` now store `bangumi` and `ymgal` IDs (older data stays compatible).
