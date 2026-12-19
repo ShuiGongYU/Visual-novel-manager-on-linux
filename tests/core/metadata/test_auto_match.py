@@ -1,9 +1,13 @@
+import requests
+
 from core.metadata.auto_match import (
     AUTO_MATCH_MARGIN,
     AUTO_MATCH_THRESHOLD,
+    TitleSearchError,
     pick_confident_match,
 )
 from core.metadata.matching import title_similarity
+from core.metadata.providers.bangumi import BangumiProvider
 
 
 def test_pick_confident_match_exact_and_aliases():
@@ -106,3 +110,78 @@ def test_pick_confident_match_empty_inputs():
     assert pick_confident_match("", [{"id": "v1", "title": "Test"}]).vndb_id is None
     assert pick_confident_match("Test", []).vndb_id is None
     assert pick_confident_match("Test", [{"title": "Test"}]).vndb_id is None
+
+
+def test_pick_confident_match_bangumi_entries():
+    results = [
+        {"id": "13", "name": "CLANNAD", "name_cn": "团子大家族"},
+        {"id": "99", "name": "Air", "name_cn": "青空"},
+    ]
+    res_cn = pick_confident_match("团子大家族", results)
+    assert res_cn.matched_id == "13"
+    assert res_cn.score == 1.0
+
+    res_orig = pick_confident_match("CLANNAD", results)
+    assert res_orig.matched_id == "13"
+
+
+def test_bangumi_search_subject_titles_and_errors(monkeypatch):
+    class _FakeResp:
+        def __init__(self, payload, status_code=200):
+            self._payload = payload
+            self.status_code = status_code
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                err = requests.HTTPError(f"HTTP {self.status_code}")
+                err.response = self
+                raise err
+
+        def json(self):
+            return self._payload
+
+    captured = {}
+
+    def _ok_get(url, params=None, headers=None, timeout=None):
+        captured["url"] = url
+        captured["params"] = params
+        captured["headers"] = headers
+        captured["timeout"] = timeout
+        return _FakeResp(
+            {
+                "list": [
+                    {
+                        "id": 13,
+                        "name": "CLANNAD",
+                        "name_cn": "团子大家族",
+                        "images": {"large": "https://example.com/cover.jpg"},
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setattr("core.metadata.providers.bangumi.requests.get", _ok_get)
+    provider = BangumiProvider(token="tok-1", timeout=10.0)
+    ok = provider.search_subject_titles("CLANNAD")
+    assert ok.error == TitleSearchError.NONE
+    assert ok.results == [{"id": "13", "name": "CLANNAD", "name_cn": "团子大家族"}]
+    assert captured["timeout"] == 5.0
+    assert captured["headers"]["Authorization"] == "Bearer tok-1"
+    assert captured["params"]["responseGroup"] == "small"
+
+    # 空查询
+    assert provider.search_subject_titles("  ").error == TitleSearchError.EMPTY
+
+    # 429 限流
+    monkeypatch.setattr(
+        "core.metadata.providers.bangumi.requests.get",
+        lambda *_a, **_kw: _FakeResp({}, status_code=429),
+    )
+    assert provider.search_subject_titles("CLANNAD").error == TitleSearchError.RATE_LIMITED
+
+    # 网络超时
+    def _timeout_get(*_a, **_kw):
+        raise requests.Timeout("timed out")
+
+    monkeypatch.setattr("core.metadata.providers.bangumi.requests.get", _timeout_get)
+    assert provider.search_subject_titles("CLANNAD").error == TitleSearchError.NETWORK

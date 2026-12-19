@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 import requests
 
+from core.metadata.auto_match import TitleSearchError, TitleSearchResult
 from core.metadata.models import MetadataHit, MetadataRecord
 from core.model.game_card import normalize_str_list
 
@@ -112,6 +113,78 @@ class BangumiProvider:
                 )
             )
         return hits
+
+    def search_subject_titles(self, name: str, limit: int = 10) -> TitleSearchResult:
+        """轻量查询 Bangumi 游戏标题列表（不下载封面），超时 5 秒并返回明确错误分类。"""
+        query = str(name or "").strip()
+        if not query:
+            return TitleSearchResult(results=[], error=TitleSearchError.EMPTY, message="Empty query")
+
+        url = f"{self.base_url}/search/subject/{quote(query, safe='')}"
+        params = {
+            "type": 4,
+            "responseGroup": "small",
+            "max_results": max(1, int(limit or 10)),
+        }
+        try:
+            response = requests.get(
+                url,
+                params=params,
+                headers=self._headers(),
+                timeout=min(self.timeout, 5.0),
+            )
+            if getattr(response, "status_code", None) == 429:
+                logger.warning("[Bangumi] 标题查询触发限流 (429): %s", query)
+                return TitleSearchResult(
+                    results=[],
+                    error=TitleSearchError.RATE_LIMITED,
+                    message="Bangumi API rate limited (429)",
+                )
+            response.raise_for_status()
+            data = response.json()
+        except requests.HTTPError as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status == 429:
+                logger.warning("[Bangumi] 标题查询触发限流 (429): %s", query)
+                return TitleSearchResult(
+                    results=[],
+                    error=TitleSearchError.RATE_LIMITED,
+                    message="Bangumi API rate limited (429)",
+                )
+            logger.warning("[Bangumi] 标题查询 HTTP 错误 (%s): %s", query, exc)
+            return TitleSearchResult(
+                results=[],
+                error=TitleSearchError.NETWORK,
+                message=str(exc),
+            )
+        except (requests.RequestException, ValueError, TypeError) as exc:
+            logger.warning("[Bangumi] 标题查询网络/解析失败 (%s): %s", query, exc)
+            return TitleSearchResult(
+                results=[],
+                error=TitleSearchError.NETWORK,
+                message=str(exc),
+            )
+
+        raw_items = data.get("list") if isinstance(data, dict) else None
+        results: list[dict[str, Any]] = []
+        if isinstance(raw_items, list):
+            for item in raw_items:
+                if not isinstance(item, dict) or item.get("id") is None:
+                    continue
+                results.append(
+                    {
+                        "id": str(item.get("id")).strip(),
+                        "name": str(item.get("name") or "").strip(),
+                        "name_cn": str(item.get("name_cn") or "").strip(),
+                    }
+                )
+        if not results:
+            return TitleSearchResult(
+                results=[],
+                error=TitleSearchError.EMPTY,
+                message="No results found",
+            )
+        return TitleSearchResult(results=results, error=TitleSearchError.NONE)
 
     def fetch(self, item_id: str) -> Optional[MetadataRecord]:
         sid = str(item_id or "").strip()

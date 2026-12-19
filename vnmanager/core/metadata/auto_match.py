@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any, Iterable, Optional
 
 from core.metadata.matching import max_title_similarity, normalize_title
@@ -8,6 +9,24 @@ from core.metadata.matching import max_title_similarity, normalize_title
 AUTO_MATCH_THRESHOLD = 0.92
 AUTO_MATCH_MARGIN = 0.05
 _FLOAT_EPS = 1e-9
+
+
+class TitleSearchError(StrEnum):
+    """轻量标题查询的错误分类。"""
+
+    NONE = "none"
+    EMPTY = "empty"
+    RATE_LIMITED = "rate_limited"
+    NETWORK = "network"
+
+
+@dataclass(frozen=True)
+class TitleSearchResult:
+    """轻量标题查询结果（供 VNDB / Bangumi 通用）。"""
+
+    results: list[dict[str, Any]]
+    error: TitleSearchError = TitleSearchError.NONE
+    message: str = ""
 
 
 @dataclass(frozen=True)
@@ -18,11 +37,15 @@ class MatchResult:
     score: float
     reason: str
 
+    @property
+    def matched_id(self) -> Optional[str]:
+        return self.vndb_id
+
 
 def _extract_candidate_titles(entry: dict[str, Any]) -> list[str]:
-    """提取 VNDB 条目中的主标题、原名与全部别名。"""
+    """提取 VNDB / Bangumi 条目中的主标题、原名、中文名与全部别名。"""
     titles: list[str] = []
-    for key in ("title", "alttitle"):
+    for key in ("title", "alttitle", "name", "name_cn"):
         val = str(entry.get(key) or "").strip()
         if val:
             titles.append(val)
@@ -46,7 +69,7 @@ def pick_confident_match(
     threshold: float = AUTO_MATCH_THRESHOLD,
     margin: float = AUTO_MATCH_MARGIN,
 ) -> MatchResult:
-    """从 VNDB 轻量查询结果中选出唯一高置信度匹配。
+    """从轻量标题查询结果中选出唯一高置信度匹配。
 
     规则：最高相似度需达到 threshold（默认 0.92），且存在第二名时需领先至少 margin（默认 0.05）。
     """
@@ -58,7 +81,8 @@ def pick_confident_match(
     for entry in results or ():
         if not isinstance(entry, dict):
             continue
-        vid = str(entry.get("id") or "").strip()
+        raw_id = entry.get("id")
+        vid = str(raw_id).strip() if raw_id is not None else ""
         if not vid:
             continue
         cand_titles = _extract_candidate_titles(entry)

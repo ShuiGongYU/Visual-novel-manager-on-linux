@@ -1,5 +1,3 @@
-from dataclasses import dataclass
-from enum import StrEnum
 import os
 import requests
 from core import config
@@ -8,27 +6,13 @@ import concurrent.futures
 logger = logging.getLogger(__name__)
 from pathlib import Path
 from typing import Any, Optional
+from core.metadata.auto_match import TitleSearchError, TitleSearchResult
 from core.model.game_card import normalize_str_list
 from core.system_utils import SystemUtils
 from core.settings_manager import SettingsManager
 
-
-class VndbSearchError(StrEnum):
-    """VNDB 轻量标题查询的错误分类。"""
-
-    NONE = "none"
-    EMPTY = "empty"
-    RATE_LIMITED = "rate_limited"
-    NETWORK = "network"
-
-
-@dataclass(frozen=True)
-class VndbTitleSearchResult:
-    """VNDB 轻量标题查询结果。"""
-
-    results: list[dict[str, Any]]
-    error: VndbSearchError = VndbSearchError.NONE
-    message: str = ""
+VndbSearchError = TitleSearchError
+VndbTitleSearchResult = TitleSearchResult
 
 
 class VndbManager:
