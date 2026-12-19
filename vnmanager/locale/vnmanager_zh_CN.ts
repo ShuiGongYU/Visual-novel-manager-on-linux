@@ -942,260 +942,270 @@ Alternatively, remove the savedata sources so the next GDrive sync can restore t
         <translation>新游戏</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="227"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="229"/>
         <source>Running</source>
         <translation>运行中</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="278"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="280"/>
         <source>Playtime: %1</source>
         <translation>游玩时长：%1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="285"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="287"/>
         <source>Last Played: %1</source>
         <translation>最近游玩：%1</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="288"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="290"/>
         <source>Never</source>
         <translation>从未</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="302"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="304"/>
         <source>Stop Game</source>
         <translation>停止游戏</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="302"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="304"/>
         <source>Start Game</source>
         <translation>开始游戏</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="313"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="315"/>
         <source>Time Tracking</source>
         <translation>时长统计</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="316"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="318"/>
         <source>Session Length:</source>
         <translation>本次挂起时长：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="325"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="327"/>
         <source>Session Playtime:</source>
         <translation>本次有效游玩：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="334"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="336"/>
         <source>Total Playtime:</source>
         <translation>总游玩时长：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="344"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="346"/>
         <source>Manually Select Tracking Window</source>
         <translation>手动选择追踪窗口</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="376"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="378"/>
         <source>Classification</source>
         <translation>分类</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="391"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="393"/>
         <source>Play Status:</source>
         <translation>游玩状态：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="400"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="402"/>
         <source>Not Started</source>
         <translation>未开始</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="400"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="402"/>
         <source>Playing</source>
         <translation>在玩</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="400"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="402"/>
         <source>Completed</source>
         <translation>已通关</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="400"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="402"/>
         <source>On Hold</source>
         <translation>搁置</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="436"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="438"/>
         <source>Tags:</source>
         <translation>标签：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="472"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="488"/>
+        <source>Collapse</source>
+        <translation>收起</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/library/GameInspector.qml" line="489"/>
+        <source>Show all (%1)</source>
+        <translation>展开全部（%1）</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/library/GameInspector.qml" line="500"/>
         <source>Add tag...</source>
         <translation>添加标签...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="494"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="522"/>
         <source>Developers:</source>
         <translation>开发商：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="515"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="543"/>
         <source>Fill developers from VNDB</source>
         <translation>从 VNDB 补全开发商</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="531"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="559"/>
         <source>Game</source>
         <translation>游戏</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="534"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="562"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="543"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="571"/>
         <source>Game Name</source>
         <translation>游戏名称</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="557"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="585"/>
         <source>Path:</source>
         <translation>路径：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="562"/>
-        <location filename="../qml/pages/library/GameInspector.qml" line="572"/>
-        <location filename="../qml/pages/library/GameInspector.qml" line="860"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="590"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="600"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="888"/>
         <source>Select Game Executable</source>
         <translation>选择游戏可执行文件</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="579"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="607"/>
         <source>Prefix:</source>
         <translation>容器：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="581"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="609"/>
         <source>⚠ Warning: Prefix &apos;%1&apos; not found!</source>
         <translation>⚠ 警告：未找到容器“%1”！</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="594"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="622"/>
         <source>Select Prefix</source>
         <translation>选择容器</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="606"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="634"/>
         <source>Create Prefix</source>
         <translation>创建容器</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="612"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="640"/>
         <source>VNDB:</source>
         <translation>VNDB：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="631"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="659"/>
         <source>Re-match from VNDB by title</source>
         <translation>按标题重新匹配 VNDB</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="640"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="668"/>
         <source>Savedata:</source>
         <translation>存档：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="647"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="675"/>
         <source>No savedata sources configured</source>
         <translation>尚未配置存档来源</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="652"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="680"/>
         <source>Configure Savedata Sources</source>
         <translation>配置存档来源</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="664"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="692"/>
         <source>Manage Savedata</source>
         <translation>管理存档</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="670"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="698"/>
         <source>Google Drive</source>
         <translation>Google Drive</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="671"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="699"/>
         <source>Sync this game&apos;s savedata to Google Drive</source>
         <translation>将此游戏的存档同步到 Google Drive</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="684"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="712"/>
         <source>Name, path and prefix are required to add the game.</source>
         <translation>添加游戏需要填写名称、路径并选择容器。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="694"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="722"/>
         <source>Gamescope</source>
         <translation>Gamescope</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="697"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="725"/>
         <source>Enable Gamescope</source>
         <translation>启用 Gamescope</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="707"/>
-        <location filename="../qml/pages/library/GameInspector.qml" line="732"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="735"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="760"/>
         <source>Params:</source>
         <translation>参数：</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="722"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="750"/>
         <source>Enable linux-rt-upscaler</source>
         <translation>启用 linux-rt-upscaler</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="752"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="780"/>
         <source>Environment Variables</source>
         <translation>环境变量</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="771"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="799"/>
         <source>Manage Environment Variables</source>
         <translation>管理环境变量</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="786"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="814"/>
         <source>Advanced Settings</source>
         <translation>高级设置</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="795"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="823"/>
         <source>Manage Images</source>
         <translation>管理图片</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="814"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="842"/>
         <source>Export...</source>
         <translation>导出...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="825"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="853"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="839"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="867"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../qml/pages/library/GameInspector.qml" line="862"/>
+        <location filename="../qml/pages/library/GameInspector.qml" line="890"/>
         <source>All Files (*)</source>
         <translation>所有文件 (*)</translation>
     </message>

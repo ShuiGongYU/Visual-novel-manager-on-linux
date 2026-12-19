@@ -24,6 +24,7 @@ LDrawer {
 
     readonly property var _statusKeys: ["not_started", "playing", "completed", "on_hold"]
     readonly property var _selectedTags: (root.selectedGame && root.selectedGame.tags) ? root.selectedGame.tags : []
+    property bool _tagsExpanded: false
     readonly property var _selectedDevelopers: (root.selectedGame && root.selectedGame.developers) ? root.selectedGame.developers : []
 
     function _filteredTagSuggestions(query) {
@@ -98,6 +99,7 @@ LDrawer {
             if (GameEditor.mode === "edit" && GameEditor.originalName !== "" && LibraryViewModel.selectedName !== GameEditor.originalName)
                 LibraryViewModel.selectedName = GameEditor.originalName
             tagAddField.text = ""
+            root._tagsExpanded = false
         }
 
         function onModeChanged() {
@@ -438,28 +440,55 @@ LDrawer {
                                 color: Theme.label
                             }
 
-                            Flow {
-                                id: tagsFlow
-                                objectName: "inspectorTagsFlow"
+                            Item {
+                                id: tagsClip
+                                objectName: "inspectorTagsClip"
                                 Layout.fillWidth: true
-                                spacing: Theme.spaceXs
                                 visible: root._selectedTags.length > 0
+                                clip: true
 
-                                Repeater {
-                                    model: root._selectedTags
+                                readonly property real collapsedHeight: tagsRepeater.count > 0
+                                    ? tagsRepeater.itemAt(0).height * 2 + Theme.spaceXs
+                                    : 0
+                                readonly property bool overflowing: tagsFlow.implicitHeight > collapsedHeight + 1
 
-                                    delegate: LBadge {
-                                        objectName: "inspectorTagBadge"
-                                        required property string modelData
-                                        text: modelData
-                                        variant: "accent"
-                                        removable: true
-                                        onRemoved: {
-                                            if (GameEditor.originalName !== "")
-                                                LibraryViewModel.toggleGameTag(GameEditor.originalName, modelData)
+                                implicitHeight: (root._tagsExpanded || !overflowing) ? tagsFlow.implicitHeight : collapsedHeight
+
+                                Flow {
+                                    id: tagsFlow
+                                    objectName: "inspectorTagsFlow"
+                                    width: parent.width
+                                    spacing: Theme.spaceXs
+
+                                    Repeater {
+                                        id: tagsRepeater
+                                        model: root._selectedTags
+
+                                        delegate: LBadge {
+                                            objectName: "inspectorTagBadge"
+                                            required property string modelData
+                                            text: modelData
+                                            variant: "accent"
+                                            removable: true
+                                            onRemoved: {
+                                                if (GameEditor.originalName !== "")
+                                                    LibraryViewModel.toggleGameTag(GameEditor.originalName, modelData)
+                                            }
                                         }
                                     }
                                 }
+                            }
+
+                            LButton {
+                                objectName: "inspectorTagsToggleButton"
+                                Layout.alignment: Qt.AlignLeft
+                                variant: "plain"
+                                leftPadding: 0
+                                visible: tagsClip.overflowing
+                                text: root._tagsExpanded
+                                    ? qsTr("Collapse")
+                                    : qsTr("Show all (%1)").arg(root._selectedTags.length)
+                                onClicked: root._tagsExpanded = !root._tagsExpanded
                             }
 
                             LAutocompleteField {

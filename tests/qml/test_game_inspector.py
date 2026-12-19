@@ -380,3 +380,53 @@ ApplicationWindow {{
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_inspector_many_tags_collapse_and_expand(qapp, qml_engine, qml_create, shell_fakes):
+    many_tags = [f"Tag number {i}" for i in range(40)]
+    GameManager.add_game("/games/a.exe", "TagHeavy", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("TagHeavy", {"tags": many_tags})
+    shell_fakes["library_vm"].refresh()
+    editor: GameEditorViewModel = shell_fakes["game_editor"]
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        win = qml_create(
+            f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 960
+    height: 760
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+        )
+        assert QTest.qWaitForWindowExposed(win)
+        win.requestActivate()
+        assert QTest.qWaitForWindowActive(win)
+
+        editor.load("TagHeavy")
+        clip = win.findChild(QObject, "inspectorTagsClip")
+        toggle = win.findChild(QObject, "inspectorTagsToggleButton")
+        flow = win.findChild(QObject, "inspectorTagsFlow")
+        assert clip is not None and toggle is not None and flow is not None
+        assert _wait_until(lambda: toggle.property("visible") is True)
+        collapsed_height = clip.property("height")
+        assert collapsed_height < flow.property("implicitHeight")
+
+        QMetaObject.invokeMethod(toggle, "click")
+        assert _wait_until(lambda: clip.property("height") >= flow.property("implicitHeight") - 1)
+
+        QMetaObject.invokeMethod(toggle, "click")
+        assert _wait_until(lambda: clip.property("height") <= collapsed_height + 1)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
