@@ -28,6 +28,19 @@ BLACKLIST_PREFIXES = (
     "launcher_update",
 )
 
+BLACKLIST_SUBSTRINGS = (
+    "インストール",
+    "チェッカ",
+    "セットアップ",
+    "コンフィグ",
+    "エンジン設定",
+    "環境設定",
+    "卸载",
+    "安装程序",
+    "环境设置",
+    "引擎设置",
+)
+
 _REASONABLE_MAX_SIZE = 500 * 1024 * 1024
 _SIZE_CAP_FOR_TIEBREAK = 50 * 1024 * 1024
 
@@ -38,7 +51,9 @@ class ExecutableDetector:
     @staticmethod
     def is_blacklisted(path: str | Path) -> bool:
         stem = Path(path).stem.lower()
-        return stem.startswith(BLACKLIST_PREFIXES)
+        return stem.startswith(BLACKLIST_PREFIXES) or any(
+            keyword in stem for keyword in BLACKLIST_SUBSTRINGS
+        )
 
     @staticmethod
     def _is_executable_candidate(path: Path, allow_header_probe: bool = True) -> bool:

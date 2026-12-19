@@ -132,3 +132,28 @@ def test_local_folder_scanner_cancel_check_and_callbacks(tmp_path):
     assert len(discovered) == 1
     assert [c.clean_name for c in candidates] == discovered
     assert len(progress_events) >= 1
+
+
+def test_executable_detector_blacklists_cjk_installer_and_config_tools(tmp_path):
+    game_dir = tmp_path / "Fate／hollow ataraxia"
+    game_dir.mkdir()
+
+    main_exe = game_dir / "FateFD.exe"
+    main_exe.write_bytes(b"MZ" + b"\x00" * 1024)
+    checker_exe = game_dir / "「Fate／hollow ataraxia」インストールチェッカ.exe"
+    checker_exe.write_bytes(b"MZ" + b"\x00" * 512)
+    engine_cfg_exe = game_dir / "エンジン設定.exe"
+    engine_cfg_exe.write_bytes(b"MZ" + b"\x00" * 256)
+    uninstall_exe = game_dir / "卸载游戏.exe"
+    uninstall_exe.write_bytes(b"MZ" + b"\x00" * 256)
+
+    assert ExecutableDetector.is_blacklisted(checker_exe)
+    assert ExecutableDetector.is_blacklisted(engine_cfg_exe)
+    assert ExecutableDetector.is_blacklisted(uninstall_exe)
+    assert not ExecutableDetector.is_blacklisted(main_exe)
+
+    best, candidates = ExecutableDetector.detect(game_dir)
+    assert best == str(main_exe.resolve())
+    assert candidates[0] == str(main_exe.resolve())
+    assert str(checker_exe.resolve()) in candidates
+
