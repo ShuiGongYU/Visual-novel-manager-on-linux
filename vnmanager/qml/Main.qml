@@ -644,6 +644,10 @@ ApplicationWindow {
                 LSidebarImportProgress {
                     Layout.fillWidth: true
                 }
+
+                LSidebarMatchProgress {
+                    Layout.fillWidth: true
+                }
             }
         }
 

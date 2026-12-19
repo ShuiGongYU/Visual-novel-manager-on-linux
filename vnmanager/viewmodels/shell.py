@@ -12,6 +12,7 @@ from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_editor_vm import GameEditorViewModel
@@ -168,6 +169,7 @@ def create_main_window(
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
     import_center = ImportCenterViewModel()
+    auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
@@ -247,6 +249,7 @@ def create_main_window(
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
         "ImportCenter": import_center,
+        "AutoMatch": auto_match_vm,
         "LibrarySources": library_sources,
         "ScanResult": scan_result,
         "GameLogs": game_logs,

@@ -258,8 +258,6 @@ class LibraryViewModel(QObject):
     conflictPrompt = Signal(str, str, list)
     syncProgress = Signal(str, str)
     runtimeSetup = Signal(str, bool)
-    autoMatchProgress = Signal(int, int)
-    autoMatchFinished = Signal()
     rematchFailed = Signal(str, str)
 
     def __init__(
@@ -1218,7 +1216,6 @@ class LibraryViewModel(QObject):
         from services.metadata.auto_match_service import AutoMatchService
 
         svc = AutoMatchService.get_instance()
-        svc.progress.connect(self.autoMatchProgress)
         svc.matched.connect(self._on_auto_match_matched)
         svc.skipped.connect(self._on_auto_match_skipped)
         svc.finished.connect(self._on_auto_match_finished)
@@ -1227,7 +1224,7 @@ class LibraryViewModel(QObject):
 
     @Slot(str)
     def rematch(self, name: str) -> None:
-        """为指定游戏重新执行高置信度 VNDB 自动匹配。"""
+        """为指定游戏重新执行高置信度 VNDB/Bangumi 自动匹配。"""
         clean_name = str(name or "").strip()
         if not clean_name or GameManager.get_game(clean_name) is None:
             return
@@ -1236,9 +1233,13 @@ class LibraryViewModel(QObject):
 
         from services.metadata.auto_match_service import AutoMatchService
 
-        AutoMatchService.get_instance().enqueue_names([clean_name], overwrite_vndb=True)
+        AutoMatchService.get_instance().enqueue_names(
+            [clean_name],
+            overwrite_vndb=True,
+            overwrite_bangumi=True,
+        )
 
-    def _on_auto_match_matched(self, name: str, vndb_id: str) -> None:
+    def _on_auto_match_matched(self, name: str, item_id: str) -> None:
         self._list_model.refreshGame(name)
         if name == self._selected_name:
             self.selectedGameChanged.emit()
@@ -1246,7 +1247,7 @@ class LibraryViewModel(QObject):
         if pending is not None and name in pending:
             pending.discard(name)
             self.toastRequested.emit(
-                self._tr("Matched VNDB entry: {vndb_id}").format(vndb_id=vndb_id),
+                self._tr("Matched metadata entry: {item_id}").format(item_id=item_id),
                 "success",
             )
 
@@ -1262,4 +1263,3 @@ class LibraryViewModel(QObject):
         pending = getattr(self, "_rematch_pending", None)
         if pending is not None:
             pending.clear()
-        self.autoMatchFinished.emit()

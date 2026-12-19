@@ -11,6 +11,7 @@ from core.importing.repositories import ScanResultRepository
 from core.timetracker.log_manager import LogManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
@@ -171,6 +172,7 @@ def _qml_session(qapp, tmp_path_factory):
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
     import_center = ImportCenterViewModel()
+    auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
@@ -251,6 +253,7 @@ def _qml_session(qapp, tmp_path_factory):
             "Stats": stats_vm,
             "TrackingEntries": tracking_entries_vm,
             "ImportCenter": import_center,
+            "AutoMatch": auto_match_vm,
             "LibrarySources": library_sources,
             "ScanResult": scan_result,
             "GameLogs": game_logs,
@@ -279,6 +282,7 @@ def _qml_session(qapp, tmp_path_factory):
         "stats": stats_vm,
         "tracking_entries": tracking_entries_vm,
         "import_center": import_center,
+        "auto_match": auto_match_vm,
         "library_sources": library_sources,
         "scan_result": scan_result,
         "game_logs": game_logs,

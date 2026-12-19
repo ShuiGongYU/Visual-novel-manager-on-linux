@@ -662,6 +662,13 @@ Item {
             onTriggered: LibraryViewModel.refresh()
         }
 
+        LMenuItem {
+            objectName: "menuRematchItem"
+            iconName: "search"
+            text: qsTr("Rematch")
+            onTriggered: LibraryViewModel.rematch(root._menuGameName)
+        }
+
         LMenu {
             id: statusSubMenu
             objectName: "statusSubMenu"

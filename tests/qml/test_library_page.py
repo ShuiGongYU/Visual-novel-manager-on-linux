@@ -483,3 +483,65 @@ ApplicationWindow {{
     QMetaObject.invokeMethod(folder_item, "click")
     assert _wait_until(lambda: requests == [True])
     assert shell_fakes["import_center"].opened is True
+
+
+def test_library_page_context_menu_rematch_calls_vm(qapp, qml_create, shell_fakes, monkeypatch):
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "")
+    lib = shell_fakes["library_vm"]
+    lib.refresh()
+
+    called = []
+    monkeypatch.setattr(lib, "rematch", lambda name: called.append(name))
+
+    win = qml_create(
+        f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 900
+    height: 640
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+    )
+    assert QTest.qWaitForWindowExposed(win)
+    page = win.findChild(QObject, "pageLoader").property("item")
+    grid = page.findChild(QObject, "flatGridView")
+    menu = page.findChild(QObject, "gameContextMenu")
+    rematch_item = page.findChild(QObject, "menuRematchItem")
+    assert all(x is not None for x in (grid, menu, rematch_item))
+
+    page.openGameContextMenu("CLANNAD", grid, 20, 20)
+    assert _wait_until(lambda: menu.property("opened") is True)
+    QMetaObject.invokeMethod(rematch_item, "click")
+    assert _wait_until(lambda: called == ["CLANNAD"])
+
+
+def test_main_sidebar_match_progress_visibility(qapp, qml_create, shell_fakes):
+    auto_match = shell_fakes["auto_match"]
+    main_win = qml_create(QML_DIR / "Main.qml")
+    assert QTest.qWaitForWindowExposed(main_win)
+
+    match_box = main_win.findChild(QObject, "sidebarMatchProgress")
+    status_text = main_win.findChild(QObject, "sidebarMatchStatusText")
+    assert match_box is not None and status_text is not None
+    assert match_box.property("visible") is False
+
+    auto_match._on_running_changed(True)
+    auto_match._on_progress(3, 10)
+    assert _wait_until(lambda: match_box.property("visible") is True)
+    assert "3/10" in status_text.property("text")
+
+    auto_match._on_matched("Game1", "v1")
+    auto_match._on_skipped("Game2")
+    auto_match._on_finished()
+    assert _wait_until(lambda: "1" in status_text.property("text"))
+
+    auto_match.dismiss()
+    assert _wait_until(lambda: match_box.property("visible") is False)
