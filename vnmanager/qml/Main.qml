@@ -69,7 +69,9 @@ ApplicationWindow {
                     count: entry.count,
                     filterKind: entry.filterKind,
                     filterValue: entry.filterValue,
-                    groupId: grp.id
+                    groupId: grp.id,
+                    canMoveUp: Boolean(entry.canMoveUp),
+                    canMoveDown: Boolean(entry.canMoveDown)
                 })
             }
         }
@@ -97,9 +99,12 @@ ApplicationWindow {
 
     property string _contextFolderId: ""
     property string _contextFolderName: ""
+    property bool _contextFolderCanMoveUp: false
+    property bool _contextFolderCanMoveDown: false
     property string _renameFolderId: ""
     property string _pendingDeleteFolderId: ""
     property string _pendingDeleteFolderName: ""
+    property string _pickerFolderName: ""
 
     function _filterDisplayTitle() {
         var kind = LibraryViewModel.filterKind
@@ -419,6 +424,10 @@ ApplicationWindow {
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
         }
+        function onModeChanged() {
+            if (GameEditor.mode === "")
+                LibraryViewModel.clearPendingNewGameFolder()
+        }
     }
 
     Connections {
@@ -443,6 +452,9 @@ ApplicationWindow {
             root._shellErrorTitle = title
             root._shellErrorMessage = message
             shellErrorDialog.open()
+        }
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
         }
         function onOpenedChanged() {
             if (ImportCenter.opened && settingsLoader.active && settingsLoader.item && settingsLoader.item.visible) {
@@ -624,6 +636,8 @@ ApplicationWindow {
                             if (itemData.filterKind === "folder") {
                                 root._contextFolderId = String(itemData.filterValue || "")
                                 root._contextFolderName = String(itemData.text || "")
+                                root._contextFolderCanMoveUp = Boolean(itemData.canMoveUp)
+                                root._contextFolderCanMoveDown = Boolean(itemData.canMoveDown)
                                 sidebarFolderMenu.openAt(navRail, mx, my)
                             } else if (itemData.filterKind === "all") {
                                 sidebarAllGamesMenu.openAt(navRail, mx, my)
@@ -637,6 +651,9 @@ ApplicationWindow {
                         }
                         onGameDroppedOnFolder: function(gameName, folderId) {
                             LibraryViewModel.addGameToFolder(gameName, folderId)
+                        }
+                        onFolderReordered: function(folderId, targetIndex) {
+                            LibraryViewModel.reorderFolder(folderId, targetIndex)
                         }
                     }
                 }
@@ -1017,6 +1034,54 @@ ApplicationWindow {
             objectName: "sidebarFolderContextMenu"
             sourceItem: backdropHost
 
+            LMenu {
+                id: sidebarFolderAddGameSubMenu
+                objectName: "sidebarFolderAddGameSubMenu"
+                title: qsTr("Add Game…")
+                sourceItem: backdropHost
+
+                LMenuItem {
+                    objectName: "sidebarFolderAddExistingItem"
+                    iconName: "layers"
+                    text: qsTr("Add Existing Games…")
+                    onTriggered: {
+                        root._pickerFolderName = root._contextFolderName
+                        LibraryViewModel.openFolderPicker(root._contextFolderId)
+                        folderPickGamesSearch.text = ""
+                        folderPickGamesSheet.open()
+                        folderPickGamesSearch.forceActiveFocus()
+                    }
+                }
+
+                LMenuItem {
+                    objectName: "sidebarFolderNewGameItem"
+                    iconName: "plus"
+                    text: qsTr("New Game…")
+                    onTriggered: {
+                        LibraryViewModel.setPendingNewGameFolder(root._contextFolderId)
+                        GameEditor.startCreate()
+                    }
+                }
+            }
+
+            LMenuSeparator {}
+
+            LMenuItem {
+                objectName: "sidebarFolderMoveUpItem"
+                enabled: root._contextFolderCanMoveUp
+                text: qsTr("Move Up")
+                onTriggered: LibraryViewModel.moveFolder(root._contextFolderId, -1)
+            }
+
+            LMenuItem {
+                objectName: "sidebarFolderMoveDownItem"
+                enabled: root._contextFolderCanMoveDown
+                text: qsTr("Move Down")
+                onTriggered: LibraryViewModel.moveFolder(root._contextFolderId, 1)
+            }
+
+            LMenuSeparator {}
+
             LMenuItem {
                 objectName: "sidebarFolderRenameItem"
                 iconName: "pencil"
@@ -1177,6 +1242,75 @@ ApplicationWindow {
                     onClicked: {
                         if (LibraryViewModel.createFolder(newSidebarFolderInput.text.trim()) !== "")
                             newSidebarFolderSheet.close()
+                    }
+                }
+            ]
+        }
+
+        // 选择库中游戏加入文件夹面板
+        LSheet {
+            id: folderPickGamesSheet
+            objectName: "folderPickGamesSheet"
+            parent: mainCanvas
+            sourceItem: backdropHost
+            title: qsTr("Add Games to \"%1\"").arg(root._pickerFolderName)
+            sheetWidth: Theme.space3xl * 14
+
+            LTextField {
+                id: folderPickGamesSearch
+                objectName: "folderPickGamesSearch"
+                Layout.fillWidth: true
+                placeholderText: qsTr("Search games...")
+                clearable: true
+                onTextChanged: LibraryViewModel.setFolderPickerSearch(text)
+            }
+
+            ListView {
+                id: folderPickGamesList
+                objectName: "folderPickGamesList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.space3xl * 9
+                clip: true
+                model: LibraryViewModel.folderPickerModel
+                spacing: Theme.spaceXs / 2
+                ScrollBar.vertical: LScrollBar {}
+
+                delegate: LListRow {
+                    id: pickGameRow
+                    required property int index
+                    required property string name
+                    required property string prefix
+                    required property bool checked
+
+                    width: folderPickGamesList.width
+                    title: pickGameRow.name
+                    subtitle: pickGameRow.prefix
+                    selected: pickGameRow.checked
+                    onClicked: LibraryViewModel.toggleFolderPickerRow(pickGameRow.index)
+
+                    LCheckBox {
+                        objectName: "folderPickGameCheck_" + pickGameRow.index
+                        checked: pickGameRow.checked
+                        onClicked: LibraryViewModel.toggleFolderPickerRow(pickGameRow.index)
+                    }
+                }
+            }
+
+            footerData: [
+                Item { Layout.fillWidth: true },
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: folderPickGamesSheet.close()
+                },
+                LButton {
+                    id: folderPickGamesAcceptBtn
+                    objectName: "folderPickGamesAcceptButton"
+                    variant: "prominent"
+                    text: qsTr("Accept")
+                    onClicked: {
+                        if (LibraryViewModel.commitFolderPicker())
+                            folderPickGamesSheet.close()
                     }
                 }
             ]

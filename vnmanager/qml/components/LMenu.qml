@@ -8,21 +8,27 @@ Menu {
 
     property Item sourceItem: null
     property int _computedWidth: Theme.space3xl * 5
+    property bool hasCheckableItems: false
 
     function _syncMenuWidth() {
         var w = Theme.space3xl * 5
-        if (contentItem && contentItem.contentItem) {
-            var children = contentItem.contentItem.children
-            for (var i = 0; i < children.length; ++i) {
-                var c = children[i]
-                if (c && c.visible !== false && c.implicitWidth !== undefined)
-                    w = Math.max(w, Math.ceil(c.implicitWidth) + leftPadding + rightPadding)
-            }
+        var hasCheckable = false
+        var items = []
+        for (var i = 0; i < root.count; ++i) {
+            var it = root.itemAt(i)
+            if (!it || it.visible === false)
+                continue
+            items.push(it)
+            if (it.checkable === true)
+                hasCheckable = true
         }
-        for (var j = 0; j < contentData.length; ++j) {
-            var d = contentData[j]
-            if (d && d.visible !== false && d.implicitWidth !== undefined)
-                w = Math.max(w, Math.ceil(d.implicitWidth) + leftPadding + rightPadding)
+        hasCheckableItems = hasCheckable
+        for (var k = 0; k < items.length; ++k) {
+            var item = items[k]
+            if (item.forceCheckSpace !== undefined)
+                item.forceCheckSpace = hasCheckable
+            if (item.implicitWidth !== undefined)
+                w = Math.max(w, Math.ceil(item.implicitWidth) + leftPadding + rightPadding)
         }
         _computedWidth = w
     }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Layouts
 import theme 1.0
 
@@ -15,6 +16,45 @@ FocusScope {
     signal itemContextMenuRequested(int index, var modelData, real x, real y)
     signal groupContextMenuRequested(string groupId, var modelData, real x, real y)
     signal gameDroppedOnFolder(string gameName, string folderId)
+    signal folderReordered(string folderId, int targetIndex)
+
+    property string _draggingFolderId: ""
+    property int _dragFromSlot: -1
+    property int _dragTargetSlot: -1
+    property real _dragDeltaY: 0
+
+    function _folderSlotForModelIndex(modelIdx) {
+        if (!root.model || modelIdx < 0 || modelIdx >= root.model.length)
+            return -1
+        var slot = -1
+        for (var i = 0; i <= modelIdx; ++i) {
+            var it = root.model[i]
+            if (it && !root._isHeader(it) && it.filterKind === "folder")
+                slot += 1
+        }
+        return slot
+    }
+
+    function _folderCount() {
+        if (!root.model)
+            return 0
+        var count = 0
+        for (var i = 0; i < root.model.length; ++i) {
+            var it = root.model[i]
+            if (it && !root._isHeader(it) && it.filterKind === "folder")
+                count += 1
+        }
+        return count
+    }
+
+    function _computeTargetFolderSlot(fromSlot, deltaY) {
+        var count = _folderCount()
+        if (count <= 1 || fromSlot < 0)
+            return fromSlot
+        var step = Theme.controlHeightMd + railCol.spacing
+        var shifted = Math.round(deltaY / step)
+        return Math.max(0, Math.min(count - 1, fromSlot + shifted))
+    }
 
     function _itemAt(idx) {
         if (!root.model || idx < 0 || idx >= root.model.length)
@@ -181,7 +221,7 @@ FocusScope {
         height: pillH.value
         radius: Theme.radiusControl
         color: Theme.accent
-        visible: itemRepeater.count > 0 && pillH.value > 0 && root._isSelectable(root.currentIndex)
+        visible: itemRepeater.count > 0 && pillH.value > 0 && root._isSelectable(root.currentIndex) && root._draggingFolderId === ""
 
         Rectangle {
             anchors.fill: parent
@@ -225,6 +265,19 @@ FocusScope {
                 readonly property string headerGroupId: isHeader && modelData && modelData.groupId !== undefined ? String(modelData.groupId) : ""
                 readonly property bool selected: !isHeader && !isHidden && index === root.currentIndex
                 readonly property bool isFolderRow: !isHeader && modelData && modelData.filterKind === "folder"
+                readonly property int folderSlot: isFolderRow ? root._folderSlotForModelIndex(index) : -1
+                readonly property bool isFolderDragging: isFolderRow && root._draggingFolderId !== "" && String(modelData.filterValue || "") === root._draggingFolderId
+                readonly property real _reorderShiftTarget: {
+                    if (!isFolderRow || isFolderDragging || root._draggingFolderId === "" || root._dragFromSlot < 0 || root._dragTargetSlot < 0)
+                        return 0
+                    var step = Theme.controlHeightMd + railCol.spacing
+                    if (root._dragFromSlot < root._dragTargetSlot && folderSlot > root._dragFromSlot && folderSlot <= root._dragTargetSlot)
+                        return -step
+                    if (root._dragFromSlot > root._dragTargetSlot && folderSlot >= root._dragTargetSlot && folderSlot < root._dragFromSlot)
+                        return step
+                    return 0
+                }
+                z: isFolderDragging ? 20 : 0
                 readonly property string itemText: isHeader ? root._headerText(modelData) : (modelData && modelData.text !== undefined ? String(modelData.text) : "")
                 readonly property string itemIcon: !isHeader && modelData && modelData.icon !== undefined ? String(modelData.icon) : ""
                 readonly property bool hasCount: !isHeader && modelData && modelData.count !== undefined && modelData.count !== null && modelData.count !== ""
@@ -338,14 +391,33 @@ FocusScope {
                     }
                 }
 
-                // 导航条目（左图标 + 标题 + 右侧计数 + 文件夹拖放接收区）
+                // 导航条目（左图标 + 标题 + 右侧计数 + 文件夹拖放接收区 + 文件夹拖动排序）
                 Item {
                     id: navEntryContainer
                     anchors.fill: parent
                     visible: !rowItem.isHeader && !rowItem.isHidden
-                    opacity: revealOpacity.value
-                    scale: dropScaleSpring.value
-                    transform: Translate { y: revealShift.value }
+                    opacity: revealOpacity.value * ((Motion.reduceMotion && root._draggingFolderId !== "" && rowItem.isFolderRow && !rowItem.isFolderDragging) ? 0.72 : 1.0)
+                    scale: rowItem.isFolderDragging ? dragScaleSpring.value : dropScaleSpring.value
+                    transform: Translate { y: revealShift.value + (rowItem.isFolderDragging ? root._dragDeltaY : reorderShiftSpring.value) }
+
+                    Behavior on opacity {
+                        enabled: Motion.reduceMotion
+                        NumberAnimation { duration: Motion.fadeDuration }
+                    }
+
+                    SpringValue {
+                        id: reorderShiftSpring
+                        preset: Motion.standard
+                        value: 0
+                        target: Motion.reduceMotion ? 0 : rowItem._reorderShiftTarget
+                    }
+
+                    SpringValue {
+                        id: dragScaleSpring
+                        preset: Motion.quick
+                        value: 1.0
+                        target: (rowItem.isFolderDragging && !Motion.reduceMotion) ? 1.03 : 1.0
+                    }
 
                     SpringValue {
                         id: dropScaleSpring
@@ -386,21 +458,34 @@ FocusScope {
                     }
 
                     Rectangle {
+                        id: entryHighlightBg
                         anchors.fill: parent
                         radius: Theme.radiusControl
-                        visible: !rowItem.selected || folderDropArea.containsDrag
-                        border.width: folderDropArea.containsDrag ? Theme.borderWidth : 0
+                        visible: !rowItem.selected || folderDropArea.containsDrag || rowItem.isFolderDragging
+                        border.width: (folderDropArea.containsDrag || rowItem.isFolderDragging) ? Theme.borderWidth : 0
                         border.color: Theme.accent
-                        color: folderDropArea.containsDrag
-                            ? Theme.accentSubtle
-                            : (itemMouse.containsPress
-                                ? Theme.pressedFill
-                                : (itemMouse.containsMouse ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0)))
+                        color: rowItem.isFolderDragging
+                            ? (rowItem.selected ? Theme.accent : Theme.contentBackground)
+                            : (folderDropArea.containsDrag
+                                ? Theme.accentSubtle
+                                : (itemMouse.containsPress
+                                    ? Theme.pressedFill
+                                    : (itemMouse.containsMouse ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))))
 
                         Behavior on color {
                             enabled: !Motion.reduceMotion
                             ColorAnimation { duration: Motion.colorDuration }
                         }
+                    }
+
+                    MultiEffect {
+                        source: entryHighlightBg
+                        anchors.fill: entryHighlightBg
+                        visible: rowItem.isFolderDragging && !Theme.reduceTransparency
+                        shadowEnabled: true
+                        shadowColor: Theme.cardShadow
+                        shadowBlur: 0.35
+                        shadowVerticalOffset: Theme.spaceXs
                     }
 
                     RowLayout {
@@ -455,22 +540,82 @@ FocusScope {
                             root.gameDroppedOnFolder(gameName, folderId)
                         }
                     }
+                }
 
-                    MouseArea {
-                        id: itemMouse
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: function(mouse) {
-                            if (mouse.button === Qt.RightButton) {
-                                var pt = mapToItem(root, mouse.x, mouse.y)
-                                root.itemContextMenuRequested(rowItem.index, rowItem.modelData, pt.x, pt.y)
-                            } else {
-                                root.currentIndex = rowItem.index
-                                root._syncPill(false)
-                                root.activated(rowItem.index)
+                MouseArea {
+                    id: itemMouse
+                    objectName: rowItem.isFolderRow ? ("folderItemMouse_" + String(rowItem.modelData.filterValue || "")) : ""
+                    anchors.fill: parent
+                    visible: !rowItem.isHeader && !rowItem.isHidden
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    hoverEnabled: true
+                    preventStealing: rowItem.isFolderRow
+                    cursorShape: rowItem.isFolderDragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                    property real _pressGlobalY: 0
+                    property real _pressLocalX: 0
+                    property real _pressLocalY: 0
+                    property bool _reorderDragging: false
+                    property bool _ignoreNextClick: false
+                    readonly property real _dragThreshold: Math.max(Theme.spaceXs, Qt.styleHints.startDragDistance)
+
+                    function _finishFolderReorder() {
+                        if (!_reorderDragging)
+                            return
+                        var fid = root._draggingFolderId
+                        var fromSlot = root._dragFromSlot
+                        var toSlot = root._dragTargetSlot
+                        _reorderDragging = false
+                        root._draggingFolderId = ""
+                        root._dragFromSlot = -1
+                        root._dragTargetSlot = -1
+                        root._dragDeltaY = 0
+                        if (fid !== "" && toSlot >= 0 && toSlot !== fromSlot)
+                            root.folderReordered(fid, toSlot)
+                        else
+                            root._syncPill(false)
+                    }
+
+                    onPressed: function(mouse) {
+                        if (mouse.button === Qt.LeftButton && rowItem.isFolderRow) {
+                            _pressLocalX = mouse.x
+                            _pressLocalY = mouse.y
+                            _pressGlobalY = mapToItem(root, mouse.x, mouse.y).y
+                            _reorderDragging = false
+                            _ignoreNextClick = false
+                        }
+                    }
+                    onPositionChanged: function(mouse) {
+                        if (!rowItem.isFolderRow || !(mouse.buttons & Qt.LeftButton))
+                            return
+                        var curY = mapToItem(root, mouse.x, mouse.y).y
+                        if (!_reorderDragging) {
+                            if (Math.hypot(mouse.x - _pressLocalX, mouse.y - _pressLocalY) >= _dragThreshold && root._folderCount() > 1) {
+                                _reorderDragging = true
+                                _ignoreNextClick = true
+                                root._draggingFolderId = String(rowItem.modelData.filterValue || "")
+                                root._dragFromSlot = rowItem.folderSlot
+                                root._dragDeltaY = curY - _pressGlobalY
+                                root._dragTargetSlot = root._computeTargetFolderSlot(root._dragFromSlot, root._dragDeltaY)
                             }
+                        } else {
+                            root._dragDeltaY = curY - _pressGlobalY
+                            root._dragTargetSlot = root._computeTargetFolderSlot(root._dragFromSlot, root._dragDeltaY)
+                        }
+                    }
+                    onReleased: _finishFolderReorder()
+                    onCanceled: _finishFolderReorder()
+                    onClicked: function(mouse) {
+                        if (_ignoreNextClick) {
+                            _ignoreNextClick = false
+                            return
+                        }
+                        if (mouse.button === Qt.RightButton) {
+                            var pt = mapToItem(root, mouse.x, mouse.y)
+                            root.itemContextMenuRequested(rowItem.index, rowItem.modelData, pt.x, pt.y)
+                        } else {
+                            root.currentIndex = rowItem.index
+                            root._syncPill(false)
+                            root.activated(rowItem.index)
                         }
                     }
                 }

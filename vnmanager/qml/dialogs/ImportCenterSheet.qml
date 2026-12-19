@@ -38,6 +38,10 @@ LSheet {
             adHocFolderDialog.open()
         }
 
+        function onLibraryPickerRequested() {
+            addLibraryFolderDialog.open()
+        }
+
         function onOpenedChanged() {
             if (ImportCenter.opened && !root.opened)
                 root.open()
@@ -353,6 +357,13 @@ LSheet {
         id: adHocFolderDialog
         title: qsTr("Select Game Library Folder")
         onAccepted: ImportCenter.scanAdHocFolder(selectedFolder.toString())
+    }
+
+    FolderDialog {
+        id: addLibraryFolderDialog
+        objectName: "addLibraryFolderDialog"
+        title: qsTr("Select Game Library Folder")
+        onAccepted: ImportCenter.addLibraryAndScan(selectedFolder.toString())
     }
 
     FileDialog {

@@ -9,9 +9,9 @@ LMenu {
 
     LMenuItem {
         objectName: "addGameFromFolderItem"
-        iconName: "download"
-        text: qsTr("Import from Folder…")
-        onTriggered: ImportCenter.openFolderImport()
+        iconName: "folder"
+        text: qsTr("Add Game Library…")
+        onTriggered: ImportCenter.openAddLibrary()
     }
 
     LMenuItem {

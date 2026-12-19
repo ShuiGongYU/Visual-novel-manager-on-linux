@@ -721,7 +721,6 @@ Item {
 
             LMenuItem {
                 objectName: "menuNewFolderItem"
-                iconName: "plus"
                 text: qsTr("New Folder...")
                 onTriggered: {
                     root._pendingFolderGame = root._menuGameName

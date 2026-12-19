@@ -9,6 +9,8 @@ MenuItem {
     property string iconName: ""
     property string shortcutText: ""
     property bool destructive: false
+    property bool forceCheckSpace: false
+    readonly property bool _reserveCheckSpace: root.checkable || root.forceCheckSpace
 
     readonly property bool _activeHighlight: root.highlighted && root.enabled
     readonly property color _fgColor: {
@@ -46,14 +48,32 @@ MenuItem {
         rightPadding: root.subMenu !== null ? (Theme.iconSm + Theme.spaceXs) : 0
 
         Item {
+            objectName: "menuCheckColumn"
             width: Theme.iconSm
             height: Theme.iconSm
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.checkable
+            visible: root._reserveCheckSpace
+
+            SpringValue {
+                id: checkSpring
+                preset: Motion.quick
+                value: (root.checkable && root.checked) ? 1 : 0
+                target: (root.checkable && root.checked) ? 1 : 0
+            }
+
+            Connections {
+                target: root
+                function onCheckedChanged() {
+                    if (Motion.reduceMotion)
+                        checkSpring.jump((root.checkable && root.checked) ? 1 : 0)
+                }
+            }
 
             LIcon {
                 anchors.centerIn: parent
-                visible: root.checked
+                visible: opacity > 0.01
+                opacity: checkSpring.value
+                scale: Motion.reduceMotion ? 1.0 : (0.5 + 0.5 * checkSpring.value)
                 name: "check"
                 size: Theme.iconSm
                 color: root._fgColor
@@ -69,6 +89,7 @@ MenuItem {
         }
 
         Text {
+            objectName: "menuItemLabel"
             anchors.verticalCenter: parent.verticalCenter
             text: root.text
             font: Theme.body

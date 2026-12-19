@@ -477,12 +477,12 @@ ApplicationWindow {{
     manual_item = page.findChild(QObject, "addGameManuallyItem")
     assert folder_item is not None
     assert manual_item is not None
+    assert folder_item.property("text") == "Add Game Library…"
 
     requests = []
-    shell_fakes["import_center"].folderPickerRequested.connect(lambda: requests.append(True))
+    shell_fakes["import_center"].libraryPickerRequested.connect(lambda: requests.append(True))
     QMetaObject.invokeMethod(folder_item, "click")
     assert _wait_until(lambda: requests == [True])
-    assert shell_fakes["import_center"].opened is True
 
 
 def test_library_page_context_menu_rematch_calls_vm(qapp, qml_create, shell_fakes, monkeypatch):
@@ -521,6 +521,186 @@ ApplicationWindow {{
     assert _wait_until(lambda: menu.property("opened") is True)
     QMetaObject.invokeMethod(rematch_item, "click")
     assert _wait_until(lambda: called == ["CLANNAD"])
+
+
+def _menu_item_label_x_positions(menu_obj) -> list[float]:
+    content_lv = menu_obj.property("contentItem")
+    content_parent = content_lv.property("contentItem")
+    xs = []
+    for child in content_parent.childItems():
+        if not child.property("visible"):
+            continue
+        lbl = _find_visual_child(child, "menuItemLabel")
+        if lbl is not None:
+            xs.append(round(float(lbl.mapToItem(child, 0, 0).x()), 1))
+    return xs
+
+
+def test_menu_check_column_alignment_across_sort_and_folder_menus(qapp, qml_create, shell_fakes):
+    lib = shell_fakes["library_vm"]
+    lib.createFolder("Reading")
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "")
+    lib.refresh()
+
+    main_win = qml_create(QML_DIR / "Main.qml")
+    assert QTest.qWaitForWindowExposed(main_win)
+    main_win.requestActivate()
+    assert QTest.qWaitForWindowActive(main_win)
+
+    for menu_name in ("sortMenu", "prefixSortMenu", "runnerSortMenu"):
+        menu = main_win.findChild(QObject, menu_name)
+        assert menu is not None
+        QMetaObject.invokeMethod(menu, "open")
+        assert _wait_until(lambda m=menu: m.property("opened") is True)
+        assert menu.property("hasCheckableItems") is True
+        xs = _menu_item_label_x_positions(menu)
+        assert len(xs) >= 2 and len(set(xs)) == 1
+        QMetaObject.invokeMethod(menu, "close")
+        assert _wait_until(lambda m=menu: m.property("visible") is False)
+
+    # 非 checkable 菜单（addGameMenu）不预留对钩列
+    add_menu = main_win.findChild(QObject, "addGameMenu")
+    assert add_menu is not None
+    QMetaObject.invokeMethod(add_menu, "open")
+    assert _wait_until(lambda: add_menu.property("opened") is True)
+    assert add_menu.property("hasCheckableItems") is False
+    QMetaObject.invokeMethod(add_menu, "close")
+    assert _wait_until(lambda: add_menu.property("visible") is False)
+
+    # 游戏右键「加入文件夹」子菜单中，checkable 文件夹项与末项「New Folder...」文字严格对齐
+    root_item = main_win.contentItem()
+    assert _wait_until(lambda: _find_visual_child(root_item, "flatGridView") is not None)
+    grid = _find_visual_child(root_item, "flatGridView")
+    lib_page = grid.parent()
+    while lib_page is not None and not hasattr(lib_page, "openGameContextMenu"):
+        lib_page = lib_page.parent()
+    assert lib_page is not None
+
+    lib_page.openGameContextMenu("CLANNAD", grid, 20, 20)
+    game_menu = main_win.findChild(QObject, "gameContextMenu")
+    assert game_menu is not None
+    assert _wait_until(lambda: game_menu.property("opened") is True)
+
+    folders_submenu = main_win.findChild(QObject, "foldersSubMenu")
+    assert folders_submenu is not None
+    QMetaObject.invokeMethod(folders_submenu, "open")
+    assert _wait_until(lambda: folders_submenu.property("opened") is True)
+    assert folders_submenu.property("hasCheckableItems") is True
+    assert _wait_until(
+        lambda: len(_menu_item_label_x_positions(folders_submenu)) == 2
+        and len(set(_menu_item_label_x_positions(folders_submenu))) == 1
+    )
+
+
+def test_main_sidebar_folder_menu_actions_picker_and_drag_reorder(qapp, qml_engine, qml_create, shell_fakes):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+
+    lib = shell_fakes["library_vm"]
+    f1 = lib.createFolder("First")
+    f2 = lib.createFolder("Second")
+    GameManager.add_game("/games/a.exe", "Alpha", config.NATIVE_PREFIX_NAME, "")
+    GameManager.add_game("/games/b.exe", "Beta", config.NATIVE_PREFIX_NAME, "")
+    lib.addGameToFolder("Alpha", f1)
+    lib.refresh()
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        main_win = qml_create(QML_DIR / "Main.qml")
+        assert QTest.qWaitForWindowExposed(main_win)
+        main_win.requestActivate()
+        assert QTest.qWaitForWindowActive(main_win)
+
+        nav_rail = main_win.findChild(QObject, "navRail")
+        folder_menu = main_win.findChild(QObject, "sidebarFolderContextMenu")
+        move_up_item = main_win.findChild(QObject, "sidebarFolderMoveUpItem")
+        move_down_item = main_win.findChild(QObject, "sidebarFolderMoveDownItem")
+        add_existing_item = main_win.findChild(QObject, "sidebarFolderAddExistingItem")
+        new_game_item = main_win.findChild(QObject, "sidebarFolderNewGameItem")
+        pick_sheet = main_win.findChild(QObject, "folderPickGamesSheet")
+        pick_search = main_win.findChild(QObject, "folderPickGamesSearch")
+        pick_accept = main_win.findChild(QObject, "folderPickGamesAcceptButton")
+        assert all(
+            x is not None
+            for x in (
+                nav_rail,
+                folder_menu,
+                move_up_item,
+                move_down_item,
+                add_existing_item,
+                new_game_item,
+                pick_sheet,
+                pick_search,
+                pick_accept,
+            )
+        )
+
+        # 1. 上移/下移禁用态与执行
+        nav_rail.itemContextMenuRequested.emit(
+            0,
+            {"filterKind": "folder", "filterValue": f1, "text": "First", "canMoveUp": False, "canMoveDown": True},
+            20,
+            20,
+        )
+        assert _wait_until(lambda: folder_menu.property("opened") is True)
+        assert move_up_item.property("enabled") is False
+        assert move_down_item.property("enabled") is True
+        QMetaObject.invokeMethod(move_down_item, "click")
+        assert _wait_until(
+            lambda: [it["filterValue"] for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]] == [f2, f1]
+        )
+
+        # 2. 添加库中游戏选择面板：搜索 + 勾选 + 确认
+        nav_rail.itemContextMenuRequested.emit(
+            0,
+            {"filterKind": "folder", "filterValue": f1, "text": "First", "canMoveUp": True, "canMoveDown": False},
+            20,
+            20,
+        )
+        assert _wait_until(lambda: folder_menu.property("opened") is True)
+        QMetaObject.invokeMethod(add_existing_item, "click")
+        assert _wait_until(lambda: pick_sheet.property("opened") is True)
+
+        pick_search.setProperty("text", "Bet")
+        assert _wait_until(lambda: lib.folderPickerModel.rowCount() == 1)
+        root_item = main_win.contentItem()
+        assert _wait_until(lambda: _find_visual_child(root_item, "folderPickGameCheck_0") is not None)
+        chk_0 = _find_visual_child(root_item, "folderPickGameCheck_0")
+        QMetaObject.invokeMethod(chk_0, "click")
+        QMetaObject.invokeMethod(pick_accept, "click")
+        assert _wait_until(lambda: pick_sheet.property("visible") is False)
+        assert set(lib.foldersOfGame("Beta")) == {f1}
+        assert set(lib.foldersOfGame("Alpha")) == {f1}
+
+        # 3. 侧栏文件夹拖动排序
+        root_item = main_win.contentItem()
+        m_f2 = _find_visual_child(root_item, f"folderItemMouse_{f2}")
+        m_f1 = _find_visual_child(root_item, f"folderItemMouse_{f1}")
+        assert m_f2 is not None and m_f1 is not None
+        pt_f2 = m_f2.mapToScene(QPointF(m_f2.width() / 2, m_f2.height() / 2)).toPoint()
+        pt_f1 = m_f1.mapToScene(QPointF(m_f1.width() / 2, m_f1.height() / 2)).toPoint()
+
+        QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=pt_f2)
+        QTest.mouseMove(main_win, QPoint(pt_f2.x(), pt_f1.y() + 4))
+        QTest.mouseRelease(main_win, Qt.MouseButton.LeftButton, pos=QPoint(pt_f2.x(), pt_f1.y() + 4))
+        assert _wait_until(
+            lambda: [it["filterValue"] for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]] == [f1, f2]
+        )
+
+        # 4. 新建游戏… 记录待归入文件夹
+        nav_rail.itemContextMenuRequested.emit(
+            0,
+            {"filterKind": "folder", "filterValue": f2, "text": "Second", "canMoveUp": True, "canMoveDown": False},
+            20,
+            20,
+        )
+        assert _wait_until(lambda: folder_menu.property("opened") is True)
+        QMetaObject.invokeMethod(new_game_item, "click")
+        assert _wait_until(lambda: shell_fakes["game_editor"].mode == "create")
+        assert lib._pending_new_game_folder_id == f2
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
 
 
 def test_main_sidebar_match_progress_visibility(qapp, qml_create, shell_fakes):
