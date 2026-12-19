@@ -5,19 +5,14 @@ from PySide6.QtCore import QCoreApplication, QUrl
 
 from core import config
 from core.game_manager import GameManager
-from core.importing.local_meta import LocalMetaStore
 from core.importing.repositories import ScanResultRepository
 from core.model.game_card import GameCard
-from core.prefix_manager import PrefixManager
-from viewmodels.console_vm import ConsoleSession
-from viewmodels.import_center_vm import (
-    BUNDLE_PREFIX_SENTINEL,
-    ImportCandidateListModel,
-    ImportCenterViewModel,
-)
+from core.settings_manager import SettingsManager
+from services.importing.import_pipeline import GameImportPipeline
+from viewmodels.import_center_vm import ImportCandidateListModel, ImportCenterViewModel
 
 
-def _wait_until(predicate, timeout_ms: int = 3000) -> bool:
+def _wait_until(predicate, timeout_ms: int = 4000) -> bool:
     deadline = time.monotonic() + timeout_ms / 1000.0
     while time.monotonic() < deadline:
         QCoreApplication.processEvents()
@@ -36,162 +31,124 @@ def _create_game_dir(base_dir, folder_name: str, exe_name: str = "game.exe"):
     return game_dir, exe
 
 
-def test_import_center_bundle_conflict_preview_and_risk_blocking(qapp, tmp_path):
-    _, exe = _create_game_dir(tmp_path, "BundleGame")
-
-    # 本地已有同名但不同 runner 的 Prefix，应生成 conflictDetails
-    local_pfx_dir = config.PREFIXES_DIR / "shared-pfx"
-    local_pfx_dir.mkdir(parents=True, exist_ok=True)
+def _seed_prefix(name: str = "SharedWine") -> None:
+    pfx_dir = config.PREFIXES_DIR / name
+    pfx_dir.mkdir(parents=True, exist_ok=True)
     config.PREFIXES_DATA.write_text(
         json.dumps(
             {
-                "shared-pfx": {
-                    "name": "shared-pfx",
-                    "path": str(local_pfx_dir),
-                    "runner": "/runners/wine-9.0-amd64",
+                name: {
+                    "name": name,
+                    "path": str(pfx_dir),
+                    "runner": "/runners/wine",
                     "type": "wine",
-                    "codecs": "",
-                    "winetricks": "",
-                    "threetwop": False,
                 }
             }
         ),
         encoding="utf-8",
     )
 
-    bundle_file = tmp_path / "risky_bundle.json"
+
+def test_import_center_scan_existing_disabled_and_background_import(
+    qapp, tmp_path, monkeypatch
+):
+    _seed_prefix("SharedWine")
+    monkeypatch.setattr(GameImportPipeline, "trigger_auto_metadata", lambda *a, **kw: None)
+
+    lib_root = tmp_path / "LibraryRoot"
+    _, existing_exe = _create_game_dir(lib_root, "ExistingVN")
+    _create_game_dir(lib_root, "NewVN1")
+    _create_game_dir(lib_root, "NewVN2")
+
+    GameManager.add_game(str(existing_exe), "ExistingVN", "SharedWine", "")
+
+    vm = ImportCenterViewModel()
+    finished = []
+    vm.importFinished.connect(finished.append)
+
+    assert vm.scanAdHocFolder(QUrl.fromLocalFile(str(lib_root)).toString()) is True
+    assert vm.opened is True
+    assert vm.batchCount == 3
+    assert vm.batchSelectableCount == 2
+    assert vm.batchSelectedCount == 2
+
+    model = vm.batchCandidates
+    by_name = {
+        model.data(model.index(i, 0), ImportCandidateListModel.CleanNameRole): i
+        for i in range(model.rowCount())
+    }
+    existing_idx = by_name["ExistingVN"]
+    assert model.data(model.index(existing_idx, 0), ImportCandidateListModel.InLibraryRole) is True
+    assert model.data(model.index(existing_idx, 0), ImportCandidateListModel.SelectedRole) is False
+
+    # 已在库中的条目不允许手动勾选
+    vm.setBatchItemSelected(existing_idx, True)
+    assert model.data(model.index(existing_idx, 0), ImportCandidateListModel.SelectedRole) is False
+
+    # 未选容器时应阻止导入
+    vm.batchDefaultPrefix = ""
+    vm.startBatchImport()
+    assert vm.opened is True
+    assert vm.importing is False
+    assert vm.errorText != ""
+
+    # 选定容器后记住选择，点导入立即关闭弹窗并在后台入库
+    vm.batchDefaultPrefix = "SharedWine"
+    assert SettingsManager().get(config.USER_CONF_LAST_IMPORT_PREFIX) == "SharedWine"
+
+    vm.startBatchImport()
+    assert vm.opened is False
+    assert _wait_until(lambda: len(finished) == 1 and vm.importing is False)
+
+    assert GameManager.get_game("NewVN1") is not None
+    assert GameManager.get_game("NewVN2") is not None
+    assert GameManager.get_game("NewVN1").prefix == "SharedWine"
+    assert vm.importResultVisible is True
+    assert vm.importSucceededCount == 2
+    assert vm.importSkippedCount == 1
+    assert ScanResultRepository.get_result("adhoc_batch") is not None
+
+    # 展开详情应停止自动隐藏计时器，手动 dismiss 后隐藏
+    vm.toggleImportDetailsExpanded()
+    assert vm.importDetailsExpanded is True
+    vm.dismissImportResult()
+    assert vm.importResultVisible is False
+
+
+def test_import_center_manual_add_exe_and_json_strips_risky_fields(
+    qapp, tmp_path, monkeypatch
+):
+    _seed_prefix("SharedWine")
+    monkeypatch.setattr(GameImportPipeline, "trigger_auto_metadata", lambda *a, **kw: None)
+
+    _, exe1 = _create_game_dir(tmp_path, "SingleGame", "start.exe")
+    _, exe2 = _create_game_dir(tmp_path, "JsonGame", "play.exe")
+
+    bundle_file = tmp_path / "bundle.json"
     bundle_file.write_text(
         json.dumps(
             {
                 "game": {
-                    "name": "Risky VN",
-                    "path": str(exe),
-                    "vndb": "v123",
-                    "prefix": "shared-pfx",
-                    "pre_launch_script": "/tmp/hook.sh",
-                    "pre_launch_args": "gamemoderun",
-                },
-                "prefix": {
-                    "name": "shared-pfx",
-                    "type": "wine",
-                    "runner": "wine-10.0-amd64",
-                    "codecs": "lavfilters",
-                    "winetricks": "",
-                    "fonts": True,
-                },
+                    "name": "JsonVN",
+                    "path": str(exe2),
+                    "vndb": "v999",
+                    "pre_launch_script": "/tmp/evil.sh",
+                    "registry_path": "/tmp/evil.reg",
+                }
             }
         ),
         encoding="utf-8",
     )
 
-    console = ConsoleSession()
-    vm = ImportCenterViewModel(console=console)
-    finished = []
-    vm.importFinished.connect(finished.append)
-    vm.autoFetchMetadata = False
-    vm.saveLocalMeta = False
-
-    assert vm.openBundleFile(QUrl.fromLocalFile(str(bundle_file)).toString()) is True
-    assert vm.opened is True
-    assert vm.activeTab == "bundle"
-    assert vm.name == "Risky VN"
-    assert vm.selectedPrefix == "shared-pfx"
-    assert len(vm.conflictDetails) >= 2
-    assert len(vm.riskWarnings) == 2
-    assert vm.allowRiskyFields is False
-    assert len(vm.prefixRows) > 0
-    assert len(vm.gameRows) > 0
-
-    # 未勾选 allowRiskyFields 时应拦截在表单错误提示中，不启动控制台
-    vm.startSingleOrBundleImport()
-    assert "High-risk" in vm.errorText
-    assert console.running is False
-    assert GameManager.get_game("Risky VN") is None
-
-    # 勾选 allowRiskyFields 后放行，并复用本地已有 shared-pfx 完成入库
-    vm.allowRiskyFields = True
-    vm.startSingleOrBundleImport()
-    assert _wait_until(lambda: len(finished) == 1 and vm.busy is False)
-    assert finished == ["Risky VN"]
-    assert vm.opened is False
-
-    saved = GameManager.get_game("Risky VN")
-    assert saved is not None
-    assert saved.prefix == "shared-pfx"
-    assert saved.pre_launch_script == "/tmp/hook.sh"
-
-
-def test_import_center_builtin_template_and_manual_prefix_override(
-    qapp, tmp_path, monkeypatch
-):
-    _, exe = _create_game_dir(tmp_path, "TemplateGame")
-
-    console = ConsoleSession()
-    vm = ImportCenterViewModel(console=console)
-    vm.autoFetchMetadata = False
-    vm.saveLocalMeta = False
-    vm.openCenter("bundle")
-
-    assert len(vm.builtinTemplates) > 0
-    assert vm.selectBuiltinTemplate("bgi") is True
-    assert vm.selectedTemplateId == "bgi"
-    # bgi.json 的 prefix 在本地不存在，默认应指向 __bundle__
-    assert vm.selectedPrefix == BUNDLE_PREFIX_SENTINEL
-
-    # 手动覆写为内置虚拟 Prefix (Native)，必须跳过 Prefix 创建与 Runner 下载
-    create_called = []
-    monkeypatch.setattr(
-        PrefixManager,
-        "create_prefix",
-        lambda *args, **kwargs: create_called.append(True),
-    )
-
-    vm.name = "BGI Sample"
-    vm.path = str(exe)
-    vm.selectedPrefix = config.NATIVE_PREFIX_NAME
-
-    finished = []
-    vm.importFinished.connect(finished.append)
-    vm.startSingleOrBundleImport()
-    assert _wait_until(lambda: len(finished) == 1)
-
-    assert create_called == []
-    card = GameManager.get_game("BGI Sample")
-    assert card is not None
-    assert card.prefix == config.NATIVE_PREFIX_NAME
-    assert card.envvar.get("LANG") == "ja_JP.UTF-8"
-
-
-def test_import_center_single_path_local_meta_and_drop_routing(qapp, tmp_path):
-    # 准备包含 .vnmanager/meta.json 的单游戏目录
-    meta_dir, meta_exe = _create_game_dir(tmp_path, "PortableGame", "portable.exe")
-    LocalMetaStore.save(
-        meta_dir,
-        GameCard(
-            name="Portable Title",
-            path=str(meta_exe),
-            prefix=config.NATIVE_PREFIX_NAME,
-            vndb="v777",
-            envvar={"WINE_TEST": "1"},
-            arguments="--windowed",
-        ),
-    )
-
-    # 准备包含多个子游戏的文件夹
-    multi_root = tmp_path / "MultiGames"
-    _create_game_dir(multi_root, "SubOne")
-    _create_game_dir(multi_root, "SubTwo")
-
-    # 准备配置包 JSON
-    _, bundle_exe = _create_game_dir(tmp_path, "DropBundle")
-    bundle_json = tmp_path / "drop.json"
-    bundle_json.write_text(
+    _, exe3 = _create_game_dir(tmp_path, "CleanJsonGame", "play.exe")
+    clean_bundle = tmp_path / "clean_bundle.json"
+    clean_bundle.write_text(
         json.dumps(
             {
                 "game": {
-                    "name": "Dropped Bundle",
-                    "path": str(bundle_exe),
-                    "prefix": config.NATIVE_PREFIX_NAME,
+                    "name": "CleanJsonVN",
+                    "path": str(exe3),
+                    "vndb": "v1000",
                 }
             }
         ),
@@ -199,71 +156,33 @@ def test_import_center_single_path_local_meta_and_drop_routing(qapp, tmp_path):
     )
 
     vm = ImportCenterViewModel()
-
-    # 1. 拖入单个 .json -> bundle tab
-    assert vm.handleDroppedUrls([QUrl.fromLocalFile(str(bundle_json)).toString()]) is True
-    assert vm.activeTab == "bundle"
-    assert vm.name == "Dropped Bundle"
-
-    # 2. 拖入带 .vnmanager/meta.json 的单游戏目录 -> single tab 并自动回填
-    assert vm.handleDroppedUrls([str(meta_dir)]) is True
-    assert vm.activeTab == "single"
-    assert vm.name == "Portable Title"
-    assert vm.path == str(meta_exe)
-    assert vm.vndb == "v777"
-    assert vm.selectedPrefix == config.NATIVE_PREFIX_NAME
-
-    # 3. 拖入含多个子游戏的目录 -> folder tab 填充批量列表
-    assert vm.handleDroppedUrls([str(multi_root)]) is True
-    assert vm.activeTab == "folder"
-    assert vm.batchCount == 2
-    assert vm.batchSelectedCount == 2
-
-    # 4. 拖入多个独立文件路径 -> folder tab
-    assert vm.handleDroppedUrls([str(meta_exe), str(bundle_exe)]) is True
-    assert vm.activeTab == "folder"
-    assert vm.batchCount == 2
-
-
-def test_import_center_batch_selection_and_atomic_import(qapp, tmp_path):
-    folder = tmp_path / "AdHocFolder"
-    _create_game_dir(folder, "BatchOne")
-    _create_game_dir(folder, "BatchTwo")
-
-    vm = ImportCenterViewModel()
-    vm.autoFetchMetadata = False
-    vm.saveLocalMeta = False
-
-    assert vm.scanAdHocFolder(str(folder)) is True
-    assert vm.opened is True
-    assert vm.activeTab == "folder"
-    assert vm.batchCount == 2
-    assert vm.batchSelectedCount == 2
-
-    # 批量套用默认 Prefix，取消勾选第一项，修改第二项名称
-    vm.applyBatchDefaultPrefix(config.NATIVE_PREFIX_NAME)
-    assert vm.batchDefaultPrefix == config.NATIVE_PREFIX_NAME
-
-    vm.setBatchItemSelected(0, False)
-    assert vm.batchSelectedCount == 1
-
-    model = vm.batchCandidates
-    first_name = model.data(model.index(0, 0), ImportCandidateListModel.CleanNameRole)
-    vm.setBatchItemName(1, "Renamed Second Game")
+    vm.batchDefaultPrefix = "SharedWine"
+    assert vm.addSingleExecutable(QUrl.fromLocalFile(str(exe1)).toString()) is True
+    assert vm.addBundleFile(QUrl.fromLocalFile(str(bundle_file)).toString()) is True
+    assert vm.addBundleFile(QUrl.fromLocalFile(str(clean_bundle)).toString()) is True
+    assert vm.batchCount == 3
+    assert vm.batchSelectedCount == 3
 
     finished = []
     vm.importFinished.connect(finished.append)
-
     vm.startBatchImport()
-    assert finished == [""]
-    assert vm.opened is False
+    assert _wait_until(lambda: len(finished) == 1 and vm.importing is False)
 
-    assert GameManager.get_game(first_name) is None
-    imported = GameManager.get_game("Renamed Second Game")
-    assert imported is not None
-    assert imported.prefix == config.NATIVE_PREFIX_NAME
+    saved_single = GameManager.get_game("SingleGame")
+    saved_risky = GameManager.get_game("JsonVN")
+    saved_clean = GameManager.get_game("CleanJsonVN")
+    assert saved_single is not None
+    # 高风险字段默认不放行，JsonVN 应被拦截在失败详情中
+    assert saved_risky is None
+    assert vm.importIssueCount == 1
+    assert saved_clean is not None
+    assert (tmp_path / "CleanJsonGame" / ".vnmanager" / "meta.json").is_file()
 
-    report = ScanResultRepository.get_result("adhoc_batch")
-    assert report is not None
-    assert report.success_count == 1
-    assert report.skipped_count == 1
+
+def test_import_center_remembers_last_prefix_on_recreate(qapp, tmp_path):
+    _seed_prefix("RememberedPfx")
+    vm1 = ImportCenterViewModel()
+    vm1.batchDefaultPrefix = "RememberedPfx"
+
+    vm2 = ImportCenterViewModel()
+    assert vm2.batchDefaultPrefix == "RememberedPfx"

@@ -247,7 +247,7 @@ ApplicationWindow {{
         # ImportCenterSheet 冒烟
         imp_sheet = win.findChild(QObject, "importCenterSheet")
         cancel_imp = win.findChild(QObject, "cancelImportCenterButton")
-        assert import_vm.openBundleFile(import_json.as_uri()) is True
+        assert import_vm.addBundleFile(import_json.as_uri()) is True
         assert _wait_until(lambda: imp_sheet.property("opened") is True)
         QMetaObject.invokeMethod(cancel_imp, "click")
         assert _wait_until(lambda: imp_sheet.property("opened") is False)

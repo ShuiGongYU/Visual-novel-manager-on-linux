@@ -158,7 +158,7 @@ def create_main_window(
         log_manager=log_manager,
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
-    import_center = ImportCenterViewModel(console=console)
+    import_center = ImportCenterViewModel()
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()

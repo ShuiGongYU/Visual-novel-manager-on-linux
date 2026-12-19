@@ -611,6 +611,10 @@ ApplicationWindow {
                         }
                     }
                 }
+
+                LSidebarImportProgress {
+                    Layout.fillWidth: true
+                }
             }
         }
 

@@ -379,7 +379,7 @@ def _create_singletons():
         log_manager=log_manager,
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
-    import_center = ImportCenterViewModel(console=console)
+    import_center = ImportCenterViewModel()
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
@@ -1111,29 +1111,13 @@ def _capture(
     _wait_ms(120)
 
     # 导入面板（深色 + 浅色）
-    sample_import = Path(_TEMP_HOME) / "sample_import.json"
-    sample_import.write_text(
-        json.dumps(
-            {
-                "game": {
-                    "name": "Harmonia",
-                    "path": "/home/user/Games/Harmonia/harmonia.exe",
-                    "vndb": "v16510",
-                    "update_date": "2026-12-10 18:00:00",
-                    "envvar": {"WINEFSYNC": "1"},
-                    "gamescope": {"enabled": "true", "parameters": "-W 1920 -H 1080"},
-                },
-                "prefix": {
-                    "name": "proton-ge",
-                    "type": "proton",
-                    "runner": "GE-Proton9-20",
-                    "fonts": True,
-                },
-            }
-        ),
-        encoding="utf-8",
-    )
-    import_center.openBundleFile(sample_import.as_uri())
+    sample_library = Path(_TEMP_HOME) / "sample_library"
+    for title in ("Harmonia", "Starlight Diary", "Blue Hour", "Paper Moon"):
+        game_dir = sample_library / title
+        game_dir.mkdir(parents=True, exist_ok=True)
+        (game_dir / f"{title}.exe").write_bytes(b"MZ" + b"\0" * 64)
+    import_center.scanAdHocFolder(sample_library.as_uri())
+    _wait_ms(600)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
         _wait_ms(220)
