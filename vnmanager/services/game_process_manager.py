@@ -1,4 +1,5 @@
 import logging
+import time
 from core import config
 from typing import Callable
 from datetime import datetime
@@ -8,6 +9,7 @@ from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
+from core.launchers.launch_preflight import extract_launch_error_summary
 from core.launchers.launcher_factory import create_launcher
 from core.launchers.launcher_base_game import LauncherBaseGame
 
@@ -21,6 +23,7 @@ class GameProcessManager(QObject):
     # Signals to communicate with the UI
     game_started = Signal(str)
     game_stopped = Signal(str)
+    game_launch_crashed = Signal(str, str, int)
     gamesChanged = Signal()
     tracking_updated = Signal(str, dict)
 
@@ -34,9 +37,11 @@ class GameProcessManager(QObject):
     def __init__(self):
         super().__init__()
         self.active_runners = {}
+        self.runner_start_times: dict[str, float] = {}
         self.runners_logs = {}
         self.active_trackers = {}
         self._active_sync_workers = {}
+        self._crashed_exits: set[str] = set()
 
         # Polling loop to check if games were closed
         self.monitor_timer = QTimer(self)
@@ -66,6 +71,8 @@ class GameProcessManager(QObject):
             runner = create_launcher(name)
             if runner.run():
                 self.active_runners[name] = runner
+                self.runner_start_times[name] = time.monotonic()
+                self._crashed_exits.discard(name)
                 logger.debug(f"Started {name}. Total running: {len(self.active_runners)}")
 
                 # Initialize Time tracking if enabled
@@ -160,15 +167,31 @@ class GameProcessManager(QObject):
         for name in finished_games:
             logging.debug(f"[Game {name} exited. Cleaning up...]")
             runner = self.active_runners.pop(name, None)
-            if runner:
-              for hook in self._exit_hooks:
+            start_time = self.runner_start_times.pop(name, None)
+            if not runner:
+                continue
+
+            log_text = runner.get_full_log()
+            process = getattr(runner, "process", None)
+            returncode = getattr(process, "returncode", None)
+            elapsed = (time.monotonic() - start_time) if start_time is not None else float("inf")
+            crash_summary = extract_launch_error_summary(log_text, returncode, elapsed)
+            if crash_summary:
+                self._crashed_exits.add(name)
+                logger.warning("游戏 '%s' 启动后异常退出: %s", name, crash_summary)
+            else:
+                self._crashed_exits.discard(name)
+
+            for hook in self._exit_hooks:
                 try:
                     hook(name, runner)
                 except Exception as e:
                     logger.error(f"Exit hook {hook.__name__} failed for {name}: {e}")
 
-                # Notify UI
-                self.game_stopped.emit(name)
+            self.game_stopped.emit(name)
+            if crash_summary:
+                self.game_launch_crashed.emit(name, crash_summary, int(returncode or 0))
+            self._crashed_exits.discard(name)
 
     ### Post exit methods
 
@@ -184,6 +207,10 @@ class GameProcessManager(QObject):
         self.stop_tracking(name)
 
     def _update_game_metadata(self, name, runner):
+        # 启动秒退时不污染最近游玩时间与游玩状态
+        if name in self._crashed_exits:
+            logger.info("跳过异常秒退游戏 '%s' 的游玩记录更新", name)
+            return
         game = GameManager.get_game(name)
         if game:
             SavedataManager.try_auto_detect_savedata(name, game)
@@ -194,6 +221,9 @@ class GameProcessManager(QObject):
             self.gamesChanged.emit()
 
     def _sync_savedata_and_tracking(self, name, runner):
+        if name in self._crashed_exits:
+            logger.info("跳过异常秒退游戏 '%s' 的退出后云同步", name)
+            return
         game = GameManager.get_game(name)
         if game and game.gdrive:
             SavedataSyncService.get_instance().start_gdrive_sync(name, game.to_dict())

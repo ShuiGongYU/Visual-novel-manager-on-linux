@@ -35,9 +35,12 @@ Item {
     property string _pendingShortcutGame: ""
     property string _pendingFailureId: ""
     property string _pendingFailureMessage: ""
+    property string _pendingPreflightId: ""
+    property string _pendingPreflightMessage: ""
     property string _syncStepText: ""
     property string _errorTitle: ""
     property string _errorMessage: ""
+    property string _errorLogGameName: ""
     property string _prefixWarningTitle: ""
     property string _prefixWarningMessage: ""
 
@@ -1085,6 +1088,57 @@ Item {
         }
     }
 
+    // 启动前环境预检警告
+    LDialog {
+        id: preflightWarningDialog
+        objectName: "preflightWarningDialog"
+        parent: root.overlayParent ? root.overlayParent : root
+        backgroundItem: root.dialogBackground
+        sourceItem: root.backdropSource
+        closePolicy: Popup.NoAutoClose
+        implicitWidth: Math.max(Theme.space3xl * 13, preflightBtns.implicitWidth + leftPadding + rightPadding)
+        title: qsTr("Launch Pre-check Warning")
+
+        ColumnLayout {
+            width: preflightWarningDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: root._pendingPreflightMessage
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            RowLayout {
+                id: preflightBtns
+                Layout.fillWidth: true
+                spacing: Theme.spaceMd
+
+                Item { Layout.fillWidth: true }
+
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: {
+                        preflightWarningDialog.close()
+                        LibraryViewModel.answerPreflightWarning(root._pendingPreflightId, false)
+                    }
+                }
+
+                LButton {
+                    variant: "prominent"
+                    text: qsTr("Launch Anyway")
+                    onClicked: {
+                        preflightWarningDialog.close()
+                        LibraryViewModel.answerPreflightWarning(root._pendingPreflightId, true)
+                    }
+                }
+            }
+        }
+    }
+
     // 通用错误提示框
     LDialog {
         id: libraryErrorDialog
@@ -1092,7 +1146,7 @@ Item {
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Theme.space3xl * 12
+        implicitWidth: Theme.space3xl * 13
         title: root._errorTitle
 
         ColumnLayout {
@@ -1109,7 +1163,21 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
+                spacing: Theme.spaceMd
+
                 Item { Layout.fillWidth: true }
+
+                LButton {
+                    visible: root._errorLogGameName !== ""
+                    variant: "bordered"
+                    text: qsTr("View Logs")
+                    onClicked: {
+                        var targetGame = root._errorLogGameName
+                        libraryErrorDialog.accept()
+                        LibraryViewModel.openLogs(targetGame)
+                    }
+                }
+
                 LButton {
                     variant: "prominent"
                     text: qsTr("OK")
@@ -1189,6 +1257,14 @@ Item {
         function onErrorOccurred(title, message) {
             root._errorTitle = title
             root._errorMessage = message
+            root._errorLogGameName = ""
+            libraryErrorDialog.open()
+        }
+
+        function onLaunchCrashOccurred(gameName, title, message) {
+            root._errorTitle = title
+            root._errorMessage = message
+            root._errorLogGameName = gameName
             libraryErrorDialog.open()
         }
 
@@ -1202,6 +1278,12 @@ Item {
             root._pendingFailureId = requestId
             root._pendingFailureMessage = message
             syncFailureDialog.open()
+        }
+
+        function onPreflightWarningPrompt(requestId, _gameName, message) {
+            root._pendingPreflightId = requestId
+            root._pendingPreflightMessage = message
+            preflightWarningDialog.open()
         }
 
         function onConflictPrompt(requestId, gameName, conflicts) {

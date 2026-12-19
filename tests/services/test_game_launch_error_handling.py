@@ -1,0 +1,122 @@
+import time
+from types import SimpleNamespace
+
+from services.game_process_manager import GameProcessManager
+from services.game_session_service import GameSessionService
+
+
+class _FakeRunner:
+    def __init__(self, log_text: str, returncode: int):
+        self._log_text = log_text
+        self.logs = [log_text]
+        self.process = SimpleNamespace(returncode=returncode)
+        self.game = SimpleNamespace(exit_script="")
+
+    def is_running(self) -> bool:
+        return False
+
+    def get_full_log(self) -> str:
+        return self._log_text
+
+
+def test_process_manager_quick_crash_skips_metadata_and_emits_once(monkeypatch):
+    mgr = GameProcessManager()
+    name = "TestCrashGame"
+    mgr.active_runners[name] = _FakeRunner('wine: failed to open "bad.exe"', returncode=1)
+    mgr.runner_start_times[name] = time.monotonic() - 0.5
+
+    metadata_updated = []
+    monkeypatch.setattr("services.game_process_manager.GameManager.get_game", lambda _n: metadata_updated.append(_n))
+
+    stopped = []
+    crashed = []
+    mgr.game_stopped.connect(stopped.append)
+    mgr.game_launch_crashed.connect(lambda n, msg, rc: crashed.append((n, msg, rc)))
+
+    mgr._check_active_runners()
+
+    assert stopped == [name]
+    assert len(crashed) == 1
+    assert crashed[0][0] == name
+    assert "failed to open" in crashed[0][1]
+    assert crashed[0][2] == 1
+    assert mgr.runners_logs[name] == 'wine: failed to open "bad.exe"'
+    assert metadata_updated == []
+
+
+def test_process_manager_normal_exit_updates_metadata_and_emits_once(monkeypatch):
+    mgr = GameProcessManager()
+    name = "TestNormalGame"
+    mgr.active_runners[name] = _FakeRunner("clean exit", returncode=0)
+    mgr.runner_start_times[name] = time.monotonic() - 30.0
+
+    fake_game = SimpleNamespace(
+        last_played="",
+        status="not_started",
+        gdrive=False,
+        to_dict=lambda: {"status": "playing"},
+    )
+    updated_calls = []
+    monkeypatch.setattr("services.game_process_manager.GameManager.get_game", lambda _n: fake_game)
+    monkeypatch.setattr("services.game_process_manager.GameManager.update_game", lambda n, d: updated_calls.append((n, d)))
+    monkeypatch.setattr("services.game_process_manager.SavedataManager.try_auto_detect_savedata", lambda _n, _g: None)
+
+    stopped = []
+    crashed = []
+    mgr.game_stopped.connect(stopped.append)
+    mgr.game_launch_crashed.connect(lambda n, msg, rc: crashed.append((n, msg, rc)))
+
+    mgr._check_active_runners()
+
+    assert stopped == [name]
+    assert crashed == []
+    assert fake_game.status == "playing"
+    assert fake_game.last_played != ""
+    assert len(updated_calls) == 1
+
+
+def test_session_service_preflight_warning_requires_confirmation(monkeypatch, tmp_path):
+    game_dir = tmp_path / "Fate／hollow ataraxia"
+    game_dir.mkdir()
+    exe = game_dir / "FateFD.exe"
+    exe.write_bytes(b"MZ")
+    runner = tmp_path / "wine-runner"
+    runner.mkdir()
+
+    fake_game = SimpleNamespace(
+        name="Fate",
+        path=str(exe),
+        prefix="wine",
+        envvar={"LANG": "ja_JP.UTF-8"},
+        gdrive=False,
+    )
+    monkeypatch.setattr("services.game_session_service.GameManager.get_game", lambda _n: fake_game)
+    monkeypatch.setattr(
+        "services.game_session_service.PrefixManager.resolve_prefix_info",
+        lambda _p: {"type": "wine", "runner": str(runner)},
+    )
+    monkeypatch.setattr(
+        "core.launchers.launch_preflight.get_system_locales",
+        lambda: {"c", "cutf8", "enusutf8"},
+    )
+
+    started = []
+    svc = GameSessionService()
+    monkeypatch.setattr(svc._process_manager, "start_game", lambda n, _s: started.append(n))
+
+    prompts = []
+    svc.preflight_warning_prompt.connect(lambda rid, n, msg: prompts.append((rid, n, msg)))
+
+    svc._execute_launch("Fate")
+    assert started == []
+    assert len(prompts) == 1
+
+    # 取消不启动
+    svc.answer_preflight_warning(prompts[0][0], False)
+    assert started == []
+
+    # 再次确认继续启动
+    svc._execute_launch("Fate")
+    assert len(prompts) == 2
+    svc.answer_preflight_warning(prompts[1][0], True)
+    assert started == ["Fate"]
