@@ -1,5 +1,6 @@
 module components
 CrossFade 1.0 CrossFade.qml
+LAddGameMenu 1.0 LAddGameMenu.qml
 LAmbientBackdrop 1.0 LAmbientBackdrop.qml
 LAutocompleteField 1.0 LAutocompleteField.qml
 LBadge 1.0 LBadge.qml

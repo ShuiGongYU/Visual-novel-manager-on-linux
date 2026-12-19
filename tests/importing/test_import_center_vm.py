@@ -253,3 +253,15 @@ def test_import_center_drop_scans_in_background_and_skips_import_while_scanning(
     assert vm.handleDroppedUrls([str(solo_exe)]) is True
     assert _wait_until(lambda: not vm.scanning)
     assert vm.batchCount == 1
+
+
+def test_import_center_open_folder_import_opens_and_requests_picker(qapp, tmp_path):
+    vm = ImportCenterViewModel()
+    picker_requests = []
+    vm.folderPickerRequested.connect(lambda: picker_requests.append(True))
+
+    vm.openFolderImport()
+
+    assert vm.opened is True
+    assert picker_requests == [True]
+    vm.close()

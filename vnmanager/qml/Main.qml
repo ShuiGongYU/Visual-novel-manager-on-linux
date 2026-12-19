@@ -776,12 +776,13 @@ ApplicationWindow {
                     }
 
                     LButton {
+                        id: addGameButton
                         objectName: "addGameButton"
                         variant: "prominent"
                         iconName: "plus"
                         text: floatingToolbar._tight ? "" : qsTr("Add Game")
                         tooltipText: floatingToolbar._tight ? qsTr("Add Game") : ""
-                        onClicked: GameEditor.startCreate()
+                        onClicked: addGameMenu.openAt(addGameButton, 0, addGameButton.height)
                     }
                 }
 
@@ -817,6 +818,11 @@ ApplicationWindow {
                     targetWindow: root
                 }
             }
+        }
+
+        LAddGameMenu {
+            id: addGameMenu
+            sourceItem: backdropHost
         }
 
         LMenu {

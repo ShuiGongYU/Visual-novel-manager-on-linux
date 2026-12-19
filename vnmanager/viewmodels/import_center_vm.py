@@ -278,6 +278,7 @@ class ImportCenterViewModel(QObject):
     scanProgressChanged = Signal()
     errorOccurred = Signal(str, str)
     importFinished = Signal(str)
+    folderPickerRequested = Signal()
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -640,6 +641,12 @@ class ImportCenterViewModel(QObject):
         self._batch_model.refresh_all_statuses()
         self.batchChanged.emit()
         self._set_opened(True)
+
+    @Slot()
+    def openFolderImport(self) -> None:
+        """打开导入弹窗并请求弹出文件夹选择器。"""
+        self.openCenter()
+        self.folderPickerRequested.emit()
 
     @Slot()
     def close(self) -> None:

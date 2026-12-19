@@ -34,6 +34,10 @@ LSheet {
     Connections {
         target: ImportCenter
 
+        function onFolderPickerRequested() {
+            adHocFolderDialog.open()
+        }
+
         function onOpenedChanged() {
             if (ImportCenter.opened && !root.opened)
                 root.open()

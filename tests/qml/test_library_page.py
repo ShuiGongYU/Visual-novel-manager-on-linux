@@ -451,3 +451,35 @@ def test_main_sidebar_developer_and_all_games_fill_menus(
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_library_page_add_game_menu_folder_item_requests_picker(qapp, qml_create, shell_fakes):
+    win = qml_create(
+        f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 900
+    height: 640
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+    )
+    assert QTest.qWaitForWindowExposed(win)
+    page = win.findChild(QObject, "pageLoader").property("item")
+    folder_item = page.findChild(QObject, "addGameFromFolderItem")
+    manual_item = page.findChild(QObject, "addGameManuallyItem")
+    assert folder_item is not None
+    assert manual_item is not None
+
+    requests = []
+    shell_fakes["import_center"].folderPickerRequested.connect(lambda: requests.append(True))
+    QMetaObject.invokeMethod(folder_item, "click")
+    assert _wait_until(lambda: requests == [True])
+    assert shell_fakes["import_center"].opened is True

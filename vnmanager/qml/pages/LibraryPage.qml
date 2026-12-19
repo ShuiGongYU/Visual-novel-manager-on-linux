@@ -357,10 +357,12 @@ Item {
                 }
 
                 LButton {
+                    id: emptyAddGameButton
+                    objectName: "emptyLibraryAddGameButton"
                     variant: "prominent"
                     iconName: "plus"
                     text: qsTr("Add Game")
-                    onClicked: GameEditor.startCreate()
+                    onClicked: addGameMenu.openAt(emptyAddGameButton, 0, emptyAddGameButton.height)
                 }
             }
         }
@@ -584,6 +586,11 @@ Item {
     }
 
     // 游戏右键菜单（严格对照旧 GameListItem.contextMenuEvent 顺序）
+    LAddGameMenu {
+        id: addGameMenu
+        sourceItem: root.backdropSource
+    }
+
     LMenu {
         id: gameMenu
         objectName: "gameContextMenu"
