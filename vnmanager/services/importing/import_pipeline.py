@@ -197,8 +197,8 @@ class GameImportPipeline:
 
     @staticmethod
     def trigger_auto_metadata(card: GameCard, root_dir: str = "", save_local_meta: bool = True) -> None:
-        """触发异步 VNDB 元数据补全，并在更新后按需回写本地 .vnmanager/meta.json。"""
-        if not card.vndb or card.cover_path:
+        """触发异步元数据补全，并在更新后按需回写本地 .vnmanager/meta.json。"""
+        if (not card.vndb and not card.bangumi) or card.cover_path:
             return
 
         service = GameMetadataService.get_instance()
@@ -210,7 +210,16 @@ class GameImportPipeline:
                 service=service,
             )
 
-        service.fetch_vndb(card.name, card.vndb, card.cover_path)
+        if card.vndb and not card.bangumi:
+            service.fetch_vndb(card.name, card.vndb, card.cover_path)
+            return
+
+        source_ids: dict[str, str] = {}
+        if card.vndb:
+            source_ids["vndb"] = card.vndb
+        if card.bangumi:
+            source_ids["bangumi"] = card.bangumi
+        service.fetch_metadata(card.name, source_ids=source_ids, current_cover_path=card.cover_path)
 
     @staticmethod
     def _download_candidate_assets(
@@ -316,9 +325,10 @@ class GameImportPipeline:
                     logger.warning("写入本地元数据失败 %s: %s", root_path, exc)
 
         if opts.auto_fetch_metadata:
-            if card.vndb and not card.cover_path:
+            if (card.vndb or card.bangumi) and not card.cover_path:
                 cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
-            elif not card.vndb:
+            need_match, _ = AutoMatchService.plan_metadata_completion(card)
+            if need_match:
                 AutoMatchService.get_instance().enqueue_cards(
                     [(card, candidate.root_dir)],
                     save_local_meta=opts.save_local_meta,
@@ -391,13 +401,14 @@ class GameImportPipeline:
         def _on_registered() -> None:
             if opts.auto_fetch_metadata and registered_holder:
                 card = registered_holder[0]
-                if card.vndb and not card.cover_path:
+                if (card.vndb or card.bangumi) and not card.cover_path:
                     cls.trigger_auto_metadata(
                         card,
                         staged_candidate.root_dir,
                         save_local_meta=opts.save_local_meta,
                     )
-                elif not card.vndb:
+                need_match, _ = AutoMatchService.plan_metadata_completion(card)
+                if need_match:
                     AutoMatchService.get_instance().enqueue_cards(
                         [(card, staged_candidate.root_dir)],
                         save_local_meta=opts.save_local_meta,

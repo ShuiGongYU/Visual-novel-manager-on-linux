@@ -4,10 +4,12 @@ import logging
 import threading
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import QCoreApplication, QObject, Signal
 
+from core.game_manager import GameManager
 from core.importing.models import (
     EnvironmentMode,
     ImportCandidate,
@@ -23,6 +25,7 @@ from services.importing.import_pipeline import (
     ImportOptions,
 )
 from services.managed_thread import ManagedThread
+from services.metadata.auto_match_service import AutoMatchService
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +129,17 @@ class _BatchImportWorker(ManagedThread):
                 conflict_kind, existing_name = GameImportPipeline.check_conflict(cand)
                 if conflict_kind == ImportConflictKind.PATH_EXISTS:
                     msg = self._tr("Executable path already exists in library.")
+                    if self.options.auto_fetch_metadata and existing_name:
+                        existing_card = GameManager.get_game(existing_name)
+                        need_match, need_cover = AutoMatchService.plan_metadata_completion(existing_card)
+                        if existing_card is not None and (need_match or need_cover):
+                            meta_root = cand.root_dir or (
+                                str(Path(existing_card.path).parent) if existing_card.path else ""
+                            )
+                            imported_for_metadata.append((existing_card, meta_root))
+                            msg = self._tr(
+                                "Executable path already exists in library (queued for metadata completion)."
+                            )
                     result_items.append(
                         ScanResultItem(
                             path=item_path,
@@ -184,8 +198,10 @@ class _BatchImportWorker(ManagedThread):
                     # 后台线程内禁用直接联网触发，入库后回主线程统一触发元数据拉取
                     worker_opts = replace(self.options, auto_fetch_metadata=False)
                     card = GameImportPipeline.register_game_atomic(cand, worker_opts)
-                    if self.options.auto_fetch_metadata and card.vndb and not card.cover_path:
-                        imported_for_metadata.append((card, cand.root_dir))
+                    if self.options.auto_fetch_metadata:
+                        need_match, need_cover = AutoMatchService.plan_metadata_completion(card)
+                        if need_match or need_cover:
+                            imported_for_metadata.append((card, cand.root_dir))
                     result_items.append(
                         ScanResultItem(
                             path=item_path,
@@ -341,10 +357,20 @@ class BatchImportService(QObject):
         self._set_running(False)
 
         if self._active_options.auto_fetch_metadata:
+            auto_match_targets: list[tuple[Any, str]] = []
             for card, root_dir in imported_for_metadata:
-                GameImportPipeline.trigger_auto_metadata(
-                    card,
-                    root_dir,
+                need_match, need_cover = AutoMatchService.plan_metadata_completion(card)
+                if need_match:
+                    auto_match_targets.append((card, root_dir))
+                elif need_cover:
+                    GameImportPipeline.trigger_auto_metadata(
+                        card,
+                        root_dir,
+                        save_local_meta=self._active_options.save_local_meta,
+                    )
+            if auto_match_targets:
+                AutoMatchService.get_instance().enqueue_cards(
+                    auto_match_targets,
                     save_local_meta=self._active_options.save_local_meta,
                 )
 

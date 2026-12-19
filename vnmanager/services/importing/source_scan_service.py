@@ -4,9 +4,12 @@ import logging
 import threading
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import QCoreApplication, QObject, Signal, Slot
+
+from core.game_manager import GameManager
 
 from core.importing.models import (
     EnvironmentMode,
@@ -100,13 +103,25 @@ class _SourceScanWorker(ManagedThread):
                     index=conflict_index,
                 )
                 if conflict_kind == ImportConflictKind.PATH_EXISTS:
+                    msg = SourceScanService._tr("Executable path already exists in library.")
+                    if self.auto_import and self.options.auto_fetch_metadata and existing_name:
+                        existing_card = GameManager.get_game(existing_name)
+                        need_match, need_cover = AutoMatchService.plan_metadata_completion(existing_card)
+                        if existing_card is not None and (need_match or need_cover):
+                            meta_root = candidate.root_dir or (
+                                str(Path(existing_card.path).parent) if existing_card.path else ""
+                            )
+                            imported_for_metadata.append((existing_card, meta_root))
+                            msg = SourceScanService._tr(
+                                "Executable path already exists in library (queued for metadata completion)."
+                            )
                     items.append(
                         ScanResultItem(
                             path=item_path,
                             status=ScanItemStatus.ALREADY_EXISTS,
                             game_name=candidate.clean_name,
                             related_game_name=existing_name,
-                            message="Executable path already exists in library.",
+                            message=msg,
                         )
                     )
                     self.progress_changed.emit(candidate.root_dir or item_path, idx + 1, total)
@@ -183,8 +198,10 @@ class _SourceScanWorker(ManagedThread):
                     worker_opts = replace(self.options, auto_fetch_metadata=False)
                     card = GameImportPipeline.register_game_atomic(candidate, worker_opts)
                     self.candidate_found.emit(candidate)
-                    if self.options.auto_fetch_metadata and (not card.cover_path or not card.vndb):
-                        imported_for_metadata.append((card, candidate.root_dir))
+                    if self.options.auto_fetch_metadata:
+                        need_match, need_cover = AutoMatchService.plan_metadata_completion(card)
+                        if need_match or need_cover:
+                            imported_for_metadata.append((card, candidate.root_dir))
                     items.append(
                         ScanResultItem(
                             path=item_path,
@@ -343,15 +360,15 @@ class SourceScanService(QObject):
 
         auto_match_targets: list[tuple[Any, str]] = []
         for card, root_dir in imported_for_metadata:
-            if card.vndb:
-                if not card.cover_path:
-                    GameImportPipeline.trigger_auto_metadata(
-                        card,
-                        root_dir,
-                        save_local_meta=self._active_options.save_local_meta,
-                    )
-            else:
+            need_match, need_cover = AutoMatchService.plan_metadata_completion(card)
+            if need_match:
                 auto_match_targets.append((card, root_dir))
+            elif need_cover:
+                GameImportPipeline.trigger_auto_metadata(
+                    card,
+                    root_dir,
+                    save_local_meta=self._active_options.save_local_meta,
+                )
 
         if auto_match_targets:
             AutoMatchService.get_instance().enqueue_cards(

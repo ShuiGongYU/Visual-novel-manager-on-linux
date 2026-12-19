@@ -6,11 +6,13 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 from core import config
 from core.game_manager import GameManager
 from core.importing.local_meta import LocalMetaStore
-from core.importing.models import EnvironmentMode, EnvironmentPlan, GameSource, ImportCandidate, SourceType
+from core.importing.models import EnvironmentMode, EnvironmentPlan, GameSource, ImportCandidate, ScanItemStatus, SourceType
 from core.importing.repositories import SourceRepository
 from core.metadata.models import MetadataRecord
+from core.settings_manager import SettingsManager
 from core.vndb_manager import VndbSearchError, VndbTitleSearchResult
 from services.game_metadata_service import GameMetadataService
+from services.importing.batch_import_service import BatchImportService
 from services.importing.import_pipeline import GameImportPipeline, ImportOptions
 from services.importing.source_scan_service import SourceScanService
 from services.metadata.auto_match_service import AutoMatchService, AutoMatchTarget
@@ -80,6 +82,7 @@ def test_auto_match_service_rate_limit_retry_and_writeback(qapp, tmp_path):
     fake_meta = _FakeMetadataService()
     svc = AutoMatchService(
         search_fn=_search,
+        read_options_fn=lambda: (True, False, ""),
         metadata_service=fake_meta,
         sleep_fn=_sleep,
         monotonic_fn=_monotonic,
@@ -153,6 +156,7 @@ def test_auto_match_service_cancel_leaves_no_partial_write(qapp, tmp_path):
     fake_meta = _FakeMetadataService()
     svc = AutoMatchService(
         search_fn=_search,
+        read_options_fn=lambda: (True, False, ""),
         metadata_service=fake_meta,
         min_interval=0.0,
     )
@@ -182,11 +186,11 @@ def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypa
         skipped = Signal(str)
         finished = Signal()
 
-        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False):
+        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
             queued_calls.append([(c.name, save_local_meta) for c, _ in items])
             return len(queued_calls[-1])
 
-        def enqueue_names(self, names, *, save_local_meta=True, overwrite_vndb=False):
+        def enqueue_names(self, names, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
             queued_calls.append([(n, overwrite_vndb) for n in names])
             return len(queued_calls[-1])
 
@@ -279,3 +283,181 @@ def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypa
     assert len(toasts) == 1
     assert toasts[0][1] == "warning"
     assert failed == [("AtomicVN", toasts[0][0])]
+
+
+def test_dual_source_auto_match_rate_limit_and_bangumi_toggle(qapp, tmp_path):
+    exe = tmp_path / "clannad.exe"
+    exe.write_bytes(b"exe")
+    GameManager.add_game(str(exe), "CLANNAD", config.NATIVE_PREFIX_NAME, "")
+    # 已有手动 bangumi ID，不应被普通补匹配覆盖
+    GameManager.add_game(str(exe), "PartialGame", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("PartialGame", {"bangumi": "999"})
+
+    fake_clock = [0.0]
+    request_times: list[float] = []
+    bgm_calls: list[tuple[str, str]] = []
+    options_state = [True, True, "secret-token"]
+
+    class _DualFakeMeta(QObject):
+        metadata_updated = Signal(str)
+
+        def __init__(self) -> None:
+            super().__init__()
+            self.fetch_calls: list[tuple[str, dict[str, str], str]] = []
+
+        def fetch_metadata(self, name: str, source_ids=None, current_cover_path: str = "") -> None:
+            self.fetch_calls.append((name, dict(source_ids or {}), current_cover_path))
+            self.metadata_updated.emit(name)
+
+    def _monotonic() -> float:
+        return fake_clock[0]
+
+    def _sleep(sec: float) -> None:
+        fake_clock[0] += sec
+
+    def _vndb_search(name: str) -> VndbTitleSearchResult:
+        request_times.append(fake_clock[0])
+        return VndbTitleSearchResult(
+            results=[{"id": "v4", "title": name, "alttitle": "", "titles": []}],
+            error=VndbSearchError.NONE,
+        )
+
+    def _bgm_search(name: str, token: str) -> VndbTitleSearchResult:
+        request_times.append(fake_clock[0])
+        bgm_calls.append((name, token))
+        return VndbTitleSearchResult(
+            results=[{"id": "13", "name": name, "name_cn": ""}],
+            error=VndbSearchError.NONE,
+        )
+
+    fake_meta = _DualFakeMeta()
+    svc = AutoMatchService(
+        vndb_search_fn=_vndb_search,
+        bangumi_search_fn=_bgm_search,
+        read_options_fn=lambda: tuple(options_state),
+        metadata_service=fake_meta,
+        sleep_fn=_sleep,
+        monotonic_fn=_monotonic,
+        min_interval=1.0,
+    )
+
+    done = []
+    svc.finished.connect(lambda: done.append(True))
+    svc.enqueue_names(["CLANNAD", "PartialGame"])
+    assert _wait_until(lambda: len(done) == 1)
+
+    # 双源各请求之间间隔 >= 1.0 秒
+    assert len(request_times) == 3  # CLANNAD(vndb+bgm) + PartialGame(vndb only)
+    for prev_t, next_t in zip(request_times, request_times[1:]):
+        assert next_t - prev_t >= 1.0 - 1e-6
+
+    c1 = GameManager.get_game("CLANNAD")
+    assert c1.vndb == "v4"
+    assert c1.bangumi == "13"
+    assert bgm_calls == [("CLANNAD", "secret-token")]
+
+    # PartialGame 只补缺失的 vndb，不覆盖已有 bangumi="999"
+    c2 = GameManager.get_game("PartialGame")
+    assert c2.vndb == "v4"
+    assert c2.bangumi == "999"
+    assert fake_meta.fetch_calls[-1][1] == {"vndb": "v4", "bangumi": "999"}
+
+    # 关闭 bangumi_enabled 后跳过 Bangumi 查询
+    GameManager.add_game(str(exe), "NoBgmGame", config.NATIVE_PREFIX_NAME, "")
+    options_state[1] = False
+    bgm_calls.clear()
+    done.clear()
+    svc.enqueue_names(["NoBgmGame"])
+    assert _wait_until(lambda: len(done) == 1)
+    assert bgm_calls == []
+    assert GameManager.get_game("NoBgmGame").vndb == "v4"
+    assert GameManager.get_game("NoBgmGame").bangumi == ""
+
+
+def test_duplicate_import_path_exists_queues_missing_metadata(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(AutoMatchService, "_instance", None)
+    queued: list[list[str]] = []
+
+    class _SpyAutoMatch(QObject):
+        progress = Signal(int, int)
+        matched = Signal(str, str)
+        skipped = Signal(str)
+        finished = Signal()
+
+        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
+            queued.append([c.name for c, _ in items])
+            return len(queued[-1])
+
+    monkeypatch.setattr(AutoMatchService, "get_instance", classmethod(lambda cls: _SpyAutoMatch()))
+    SettingsManager().set(
+        config.USER_CONF_METADATA,
+        {
+            config.USER_CONF_METADATA_VNDB_ENABLED: True,
+            config.USER_CONF_METADATA_BANGUMI_ENABLED: True,
+        },
+    )
+
+    lib = tmp_path / "dup_lib"
+    g1 = lib / "MissingIds"
+    g2 = lib / "CompleteIds"
+    g1.mkdir(parents=True)
+    g2.mkdir(parents=True)
+    exe1 = g1 / "game.exe"
+    exe2 = g2 / "game.exe"
+    exe1.write_bytes(b"exe")
+    exe2.write_bytes(b"exe")
+    cover = tmp_path / "cover.jpg"
+    cover.write_bytes(b"img")
+
+    GameManager.add_game(str(exe1), "MissingIds", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("MissingIds", {"bangumi": "13"})  # 仅缺 vndb
+    GameManager.add_game(str(exe2), "CompleteIds", config.NATIVE_PREFIX_NAME, "v4")
+    GameManager.update_game("CompleteIds", {"bangumi": "14", "cover_path": str(cover)})
+
+    # 1. BatchImportService 遇到 PATH_EXISTS
+    cand1 = ImportCandidate(
+        source_id="adhoc",
+        source_type=SourceType.LOCAL_FOLDER,
+        clean_name="MissingIds",
+        root_dir=str(g1),
+        executable_path=str(exe1),
+    )
+    cand2 = ImportCandidate(
+        source_id="adhoc",
+        source_type=SourceType.LOCAL_FOLDER,
+        clean_name="CompleteIds",
+        root_dir=str(g2),
+        executable_path=str(exe2),
+    )
+    batch_svc = BatchImportService()
+    batch_results = []
+    batch_svc.importCompleted.connect(lambda res, _cancelled: batch_results.append(res))
+    assert batch_svc.start_import(
+        [(cand1, True), (cand2, True)],
+        prefix_name=config.NATIVE_PREFIX_NAME,
+        options=ImportOptions(auto_fetch_metadata=True),
+    )
+    assert _wait_until(lambda: len(batch_results) == 1)
+    assert queued[-1] == ["MissingIds"]
+    by_name = {item.game_name: item for item in batch_results[0].items}
+    assert by_name["MissingIds"].status == ScanItemStatus.ALREADY_EXISTS
+    assert "metadata completion" in by_name["MissingIds"].message
+    assert by_name["CompleteIds"].status == ScanItemStatus.ALREADY_EXISTS
+    assert "metadata completion" not in by_name["CompleteIds"].message
+
+    # 2. SourceScanService 遇到 PATH_EXISTS
+    queued.clear()
+    src = GameSource(
+        id="src-dup",
+        name="Dup",
+        path=str(lib),
+        source_type=SourceType.LOCAL_FOLDER,
+        default_prefix=config.NATIVE_PREFIX_NAME,
+    )
+    SourceRepository.upsert_source(src)
+    scan_svc = SourceScanService()
+    scan_results = []
+    scan_svc.scanCompleted.connect(scan_results.append)
+    scan_svc.scan_source(src, auto_import=True, default_options=ImportOptions(auto_fetch_metadata=True))
+    assert _wait_until(lambda: len(scan_results) == 1)
+    assert queued[-1] == ["MissingIds"]
