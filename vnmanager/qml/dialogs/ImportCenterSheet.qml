@@ -51,6 +51,7 @@ LSheet {
             objectName: "scanAdHocFolderButton"
             variant: "bordered"
             iconName: "folder"
+            enabled: !ImportCenter.scanning
             text: qsTr("Scan Folder...")
             onClicked: adHocFolderDialog.open()
         }
@@ -88,6 +89,67 @@ LSheet {
         font: Theme.footnote
         color: Theme.secondaryLabel
         elide: Text.ElideMiddle
+    }
+
+    // 后台扫描进度
+    ColumnLayout {
+        id: adhocScanProgressPanel
+        objectName: "adhocScanProgressPanel"
+        Layout.fillWidth: true
+        visible: ImportCenter.scanning || adhocScanOpacity.value > 0.01
+        opacity: adhocScanOpacity.value
+        spacing: Theme.spaceXs
+
+        SpringValue {
+            id: adhocScanOpacity
+            preset: Motion.fade
+            target: ImportCenter.scanning ? 1 : 0
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spaceSm
+
+            LProgressBar {
+                Layout.fillWidth: true
+                indeterminate: true
+            }
+
+            Text {
+                text: qsTr("Dirs: %1").arg(ImportCenter.scanVisitedDirs)
+                font: Theme.numeric
+                color: Theme.secondaryLabel
+            }
+
+            Text {
+                text: qsTr("Found: %1").arg(ImportCenter.scanFoundCount)
+                font: Theme.numeric
+                color: Theme.secondaryLabel
+            }
+
+            Text {
+                text: qsTr("%1s").arg(ImportCenter.scanElapsedSeconds)
+                font: Theme.numeric
+                color: Theme.secondaryLabel
+            }
+
+            LButton {
+                objectName: "cancelAdHocScanButton"
+                variant: "plain"
+                destructive: true
+                text: qsTr("Cancel")
+                onClicked: ImportCenter.cancelAdHocScan()
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            visible: ImportCenter.scanCurrentDir !== ""
+            text: ImportCenter.scanCurrentDir
+            font: Theme.footnote
+            color: Theme.tertiaryLabel
+            elide: Text.ElideMiddle
+        }
     }
 
     // 错误提示横幅
@@ -184,7 +246,7 @@ LSheet {
 
         ColumnLayout {
             anchors.centerIn: parent
-            visible: ImportCenter.batchCount === 0
+            visible: ImportCenter.batchCount === 0 && !ImportCenter.scanning
             spacing: Theme.spaceSm
 
             LIcon {
@@ -256,7 +318,7 @@ LSheet {
         LButton {
             objectName: "startBatchImportButton"
             variant: "primary"
-            enabled: ImportCenter.batchSelectedCount > 0 && ImportCenter.batchDefaultPrefix !== "" && !ImportCenter.importing
+            enabled: !ImportCenter.scanning && ImportCenter.batchSelectedCount > 0 && ImportCenter.batchDefaultPrefix !== "" && !ImportCenter.importing
             text: ImportCenter.batchSelectedCount > 0
                 ? qsTr("Import Selected (%1)").arg(ImportCenter.batchSelectedCount)
                 : qsTr("Import Selected")

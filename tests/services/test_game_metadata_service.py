@@ -4,13 +4,14 @@ from PySide6.QtCore import QObject, Signal
 
 from core import config
 from core.game_manager import GameManager
+from core.metadata.models import MetadataRecord
 from core.steamgrid_manager import SteamGridDbManager
 from services.game_metadata_service import GameMetadataService
 from services.workers import steamgrid_workers
 
 
 class _FakeWorker(QObject):
-    finished = Signal(str, list)
+    finished = Signal(str, object)
     cover_ready = Signal(str, str, str)
 
     def __init__(self, *args, **kwargs):
@@ -38,7 +39,7 @@ def test_metadata_service_fetch_vndb_updates_json_and_replaces_inflight(
         workers.append(w)
         return w
 
-    monkeypatch.setattr("services.game_metadata_service.VndbWorker", _make_worker)
+    monkeypatch.setattr("services.game_metadata_service.MetadataAggregateWorker", _make_worker)
 
     cover_old = tmp_path / "old.jpg"
     cover_new = tmp_path / "new.jpg"
@@ -59,7 +60,10 @@ def test_metadata_service_fetch_vndb_updates_json_and_replaces_inflight(
     # 旧任务返回应被丢弃，不改 JSON 也不发信号
     first.finished.emit(
         "CLANNAD",
-        [{"id": "v4", "titles": [{"lang": "ja", "title": "旧タイトル"}], "target_path": str(cover_old)}],
+        {
+            "record": MetadataRecord(source="vndb", id="v4", original_title="旧タイトル"),
+            "cover_path": str(cover_old),
+        },
     )
     assert updated == []
     assert GameManager.get_game("CLANNAD").ogtitle == ""
@@ -67,20 +71,23 @@ def test_metadata_service_fetch_vndb_updates_json_and_replaces_inflight(
     # 新任务返回后写回 ogtitle、developers 与 cover_path 并通知
     second.finished.emit(
         "CLANNAD",
-        [
-            {
-                "id": "v5",
-                "titles": [{"lang": "ja", "title": "クラナド"}],
-                "developers": [{"name": "Key"}, {"name": "Visual Arts"}],
-                "target_path": str(cover_new),
-            }
-        ],
+        {
+            "record": MetadataRecord(
+                source="vndb",
+                id="v5",
+                original_title="クラナド",
+                developers=["Key", "Visual Arts"],
+                source_ids={"vndb": "v5", "bangumi": "13"},
+            ),
+            "cover_path": str(cover_new),
+        },
     )
     assert updated == ["CLANNAD"]
     card = GameManager.get_game("CLANNAD")
     assert card.ogtitle == "クラナド"
     assert card.developers == ["Key", "Visual Arts"]
     assert card.cover_path == str(cover_new)
+    assert card.bangumi == "13"
 
 
 def test_metadata_service_sgdb_api_key_and_cover_writeback(

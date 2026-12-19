@@ -13,7 +13,7 @@ SettingsPageBase {
     objectName: "generalSettingsPage"
 
     readonly property var _features: AppSettings.features
-    readonly property var _nameSources: ["vndb", "sgdb", "none"]
+    readonly property var _nameSources: ["vndb", "bangumi", "ymgal", "sgdb", "none"]
     readonly property var _logLevels: ["DEBUG", "INFO", "ERROR"]
     readonly property var _themeModes: ["system", "light", "dark"]
     readonly property var _accentKeys: ["blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"]
@@ -128,6 +128,7 @@ SettingsPageBase {
 
         LToolTip {
             visible: swatch.hovered
+            sourceItem: root.backdropSource
             text: swatch.accentKey
         }
     }
@@ -199,6 +200,7 @@ SettingsPageBase {
 
                 LToolTip {
                     visible: parent.hovered
+                    sourceItem: root.backdropSource
                     text: qsTr("Open the linux-rt-upscaler configuration interface")
                 }
             }
@@ -230,6 +232,7 @@ SettingsPageBase {
 
                             LToolTip {
                                 visible: parent.hovered
+                                sourceItem: root.backdropSource
                                 text: modelData.text
                             }
                         }
@@ -284,6 +287,7 @@ SettingsPageBase {
 
                 LToolTip {
                     visible: parent.hovered
+                    sourceItem: root.backdropSource
                     text: qsTr("Open SteamGridDB API settings in browser")
                 }
             }
@@ -293,7 +297,7 @@ SettingsPageBase {
             label: qsTr("Name autocomplete")
             LSegmented {
                 objectName: "nameAutocompleteSegmented"
-                model: [qsTr("VNDB"), qsTr("SteamGridDB"), qsTr("None")]
+                model: [qsTr("VNDB"), qsTr("Bangumi"), qsTr("Ymgal"), qsTr("SteamGridDB"), qsTr("None")]
                 currentIndex: Math.max(0, root._nameSources.indexOf(String(root.v("name_autocomplete"))))
                 onActivated: function(idx) { AppSettings.setValue("name_autocomplete", root._nameSources[idx]) }
             }
@@ -391,6 +395,26 @@ SettingsPageBase {
                 objectName: "reduceTransparencySwitch"
                 checked: ThemeController.reduceTransparency
                 onToggled: ThemeController.reduceTransparency = checked
+            }
+        }
+
+        LFormRow {
+            label: qsTr("Ambient background glow")
+            LSwitch {
+                objectName: "ambientGlowSwitch"
+                enabled: !ThemeController.reduceTransparency
+                checked: ThemeController.ambientGlow
+                onToggled: ThemeController.ambientGlow = checked
+            }
+        }
+
+        LFormRow {
+            label: qsTr("Dynamic glass optics")
+            LSwitch {
+                objectName: "liquidOpticsSwitch"
+                enabled: !ThemeController.reduceTransparency && !ThemeController.reduceMotion
+                checked: ThemeController.liquidOptics
+                onToggled: ThemeController.liquidOptics = checked
             }
         }
 

@@ -3,14 +3,18 @@ from typing import Any, Optional
 
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 
+from core import config
+from core.settings_manager import SettingsManager
 from core.steamgrid_manager import SteamGridDbManager
 from core.system_utils import SystemUtils
+from services.metadata.workers import MetadataSearchWorker
+from services.settings_service import SettingsService
 from services.workers.steamgrid_workers import SgdbAutocompleteWorker
 from services.workers.vndb_workers import VndbSearchWorker
 
 logger = logging.getLogger(__name__)
 
-_VALID_SOURCES = ("vndb", "sgdb", "none")
+_VALID_SOURCES = ("vndb", "bangumi", "ymgal", "sgdb", "none")
 
 
 class NameSuggestionProvider(QObject):
@@ -94,8 +98,10 @@ class NameSuggestionProvider(QObject):
         self._set_results([])
 
     def _min_length(self, text: str) -> int:
-        if self._source == "vndb":
-            return 1 if SystemUtils.contains_japanese(text) else 3
+        if self._source in ("vndb", "bangumi", "ymgal"):
+            if SystemUtils.contains_japanese(text) or any("\u4e00" <= ch <= "\u9fff" for ch in text):
+                return 1
+            return 3
         return 3
 
     def _try_local_filter(self, text: str) -> Optional[list[dict[str, Any]]]:
@@ -121,6 +127,17 @@ class NameSuggestionProvider(QObject):
                     game
                     for game in self._cached_raw
                     if text_lower in str(game.get("name", "")).lower()
+                ]
+            return None
+
+        if self._source in ("bangumi", "ymgal"):
+            if text_lower.startswith(cached_lower) and self._cached_raw:
+                return [
+                    item
+                    for item in self._cached_raw
+                    if text_lower in str(item.get("title", "")).lower()
+                    or text_lower in str(item.get("original_title", "")).lower()
+                    or text_lower in str(item.get("cn_title", "")).lower()
                 ]
             return None
 
@@ -220,6 +237,33 @@ class NameSuggestionProvider(QObject):
 
         if self._source == "sgdb":
             worker = SgdbAutocompleteWorker(search_term)
+            self._current_worker = worker
+            worker.results_ready.connect(
+                lambda term, res, w=worker: self._on_sgdb_results(w, term, res)
+            )
+            worker.finished.connect(lambda w=worker: self._retired_workers.discard(w))
+            worker.start()
+        elif self._source in ("bangumi", "ymgal"):
+            settings = SettingsManager()
+            bgm_token = str(
+                SettingsService.read(
+                    settings,
+                    f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TOKEN}",
+                )
+                or ""
+            )
+            timeout_sec = int(
+                SettingsService.read(
+                    settings,
+                    f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TIMEOUT}",
+                )
+            )
+            worker = MetadataSearchWorker(
+                self._source,
+                search_term,
+                bangumi_token=bgm_token,
+                timeout_seconds=timeout_sec,
+            )
             self._current_worker = worker
             worker.results_ready.connect(
                 lambda term, res, w=worker: self._on_sgdb_results(w, term, res)

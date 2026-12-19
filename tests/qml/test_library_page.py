@@ -112,9 +112,14 @@ ApplicationWindow {{
     assert GameManager.get_game("CLANNAD") is None
 
 
-def test_main_sidebar_syncs_library_filter_and_title(qapp, qml_create, shell_fakes):
+def test_main_sidebar_syncs_library_filter_and_title(qapp, qml_create, shell_fakes, tmp_path):
+    from core.importing import GameSource, SourceRepository
+
     lib = shell_fakes["library_vm"]
-    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Playing", "Planned"])
+    src_dir = tmp_path / "vn_lib"
+    src_dir.mkdir()
+    SourceRepository.upsert_source(GameSource(id="src-vn", name="VN Lib", path=str(src_dir)))
+    fid = lib.createFolder("Favorites")
     lib.refresh()
 
     main_win = qml_create(QML_DIR / "Main.qml")
@@ -132,11 +137,14 @@ def test_main_sidebar_syncs_library_filter_and_title(qapp, qml_create, shell_fak
     lib.setFilter("status", "playing")
     assert _wait_until(lambda: title_text.property("text") == "Playing")
 
-    lib.setFilter("tag", "Playing")
-    assert _wait_until(lambda: title_text.property("text") == "Playing")
+    lib.setFilter("source", "src-vn")
+    assert _wait_until(lambda: title_text.property("text") == "VN Lib")
 
-    lib.setFilter("untagged")
-    assert _wait_until(lambda: title_text.property("text") == "Untagged")
+    lib.setFilter("ungrouped")
+    assert _wait_until(lambda: title_text.property("text") == "Ungrouped")
+
+    lib.setFilter("folder", fid)
+    assert _wait_until(lambda: title_text.property("text") == "Favorites")
 
     lib.setFilter("developer", "Key")
     assert _wait_until(lambda: title_text.property("text") == "Key")
@@ -145,16 +153,17 @@ def test_main_sidebar_syncs_library_filter_and_title(qapp, qml_create, shell_fak
     assert _wait_until(lambda: title_text.property("text") == "All Games")
 
 
-def test_main_sidebar_collapse_counts_and_tag_context_menus(qapp, qml_engine, qml_create, shell_fakes):
+def test_main_sidebar_collapse_counts_and_folder_context_menus(qapp, qml_engine, qml_create, shell_fakes):
     lib = shell_fakes["library_vm"]
-    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Drama", "Pure"])
     GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
     GameManager.update_game(
         "CLANNAD",
-        {"status": "completed", "tags": ["Drama", "Pure"], "developers": ["Key"]},
+        {"status": "completed", "developers": ["Key"]},
     )
     GameManager.add_game("/games/b.exe", "Subahibi", config.NATIVE_PREFIX_NAME, "v5")
-    GameManager.update_game("Subahibi", {"status": "playing", "tags": ["Drama"]})
+    GameManager.update_game("Subahibi", {"status": "playing"})
+    fid = lib.createFolder("Drama")
+    lib.addGameToFolder("CLANNAD", fid)
     lib.refresh()
 
     warnings = []
@@ -178,70 +187,76 @@ def test_main_sidebar_collapse_counts_and_tag_context_menus(qapp, qml_engine, qm
             lambda: next(g for g in lib.sidebarGroups if g["id"] == "status")["expanded"] is False
         )
 
-        # 右键 tags 分组头 -> 新建标签
-        tags_group_menu = main_win.findChild(QObject, "sidebarTagsGroupContextMenu")
-        new_tag_item = main_win.findChild(QObject, "sidebarNewTagItem")
-        new_tag_sheet = main_win.findChild(QObject, "newSidebarTagSheet")
-        new_tag_input = main_win.findChild(QObject, "newSidebarTagInput")
-        new_tag_btn = main_win.findChild(QObject, "newSidebarTagAcceptButton")
-        assert all(
-            x is not None for x in (tags_group_menu, new_tag_item, new_tag_sheet, new_tag_input, new_tag_btn)
-        )
-
-        # 开发商分组头在 Stage 2 不应弹出标签分组菜单
-        nav_rail.groupContextMenuRequested.emit("developers", {"id": "developers"}, 20, 20)
-        qapp.processEvents()
-        assert tags_group_menu.property("opened") is False
-
-        nav_rail.groupContextMenuRequested.emit("tags", {"id": "tags"}, 20, 20)
-        assert _wait_until(lambda: tags_group_menu.property("opened") is True)
-        QMetaObject.invokeMethod(new_tag_item, "click")
-        assert _wait_until(lambda: new_tag_sheet.property("opened") is True)
-        new_tag_input.setProperty("text", "Nakige")
-        QMetaObject.invokeMethod(new_tag_btn, "click")
-        assert _wait_until(lambda: new_tag_sheet.property("opened") is False)
-        assert "Nakige" in lib.allTags
-
-        # 右键标签项 -> 下移 / 重命名 / 删除（仅删标签不删游戏）
-        tag_menu = main_win.findChild(QObject, "sidebarTagContextMenu")
-        move_down_item = main_win.findChild(QObject, "sidebarTagMoveDownItem")
-        rename_item = main_win.findChild(QObject, "sidebarTagRenameItem")
-        delete_item = main_win.findChild(QObject, "sidebarTagDeleteItem")
-        rename_sheet = main_win.findChild(QObject, "renameTagSheet")
-        rename_input = main_win.findChild(QObject, "renameTagInput")
-        rename_btn = main_win.findChild(QObject, "renameTagAcceptButton")
-        delete_dlg = main_win.findChild(QObject, "deleteTagConfirmDialog")
+        # 右键 folders 分组头 -> 新建文件夹
+        folders_group_menu = main_win.findChild(QObject, "sidebarFoldersGroupContextMenu")
+        new_folder_item = main_win.findChild(QObject, "sidebarNewFolderItem")
+        new_folder_sheet = main_win.findChild(QObject, "newSidebarFolderSheet")
+        new_folder_input = main_win.findChild(QObject, "newSidebarFolderInput")
+        new_folder_btn = main_win.findChild(QObject, "newSidebarFolderAcceptButton")
         assert all(
             x is not None
-            for x in (tag_menu, move_down_item, rename_item, delete_item, rename_sheet, rename_input, rename_btn, delete_dlg)
+            for x in (folders_group_menu, new_folder_item, new_folder_sheet, new_folder_input, new_folder_btn)
+        )
+
+        # 目录或开发商分组头不应弹出文件夹分组菜单
+        nav_rail.groupContextMenuRequested.emit("sources", {"id": "sources"}, 20, 20)
+        qapp.processEvents()
+        assert folders_group_menu.property("opened") is False
+
+        nav_rail.groupContextMenuRequested.emit("folders", {"id": "folders"}, 20, 20)
+        assert _wait_until(lambda: folders_group_menu.property("opened") is True)
+        QMetaObject.invokeMethod(new_folder_item, "click")
+        assert _wait_until(lambda: new_folder_sheet.property("opened") is True)
+        new_folder_input.setProperty("text", "Nakige")
+        QMetaObject.invokeMethod(new_folder_btn, "click")
+        assert _wait_until(lambda: new_folder_sheet.property("opened") is False)
+        assert any(
+            it["text"] == "Nakige"
+            for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
+        )
+
+        # 右键文件夹项 -> 重命名 / 删除（仅删文件夹不删游戏）
+        folder_menu = main_win.findChild(QObject, "sidebarFolderContextMenu")
+        rename_item = main_win.findChild(QObject, "sidebarFolderRenameItem")
+        delete_item = main_win.findChild(QObject, "sidebarFolderDeleteItem")
+        rename_sheet = main_win.findChild(QObject, "renameFolderSheet")
+        rename_input = main_win.findChild(QObject, "renameFolderInput")
+        rename_btn = main_win.findChild(QObject, "renameFolderAcceptButton")
+        delete_dlg = main_win.findChild(QObject, "deleteFolderConfirmDialog")
+        assert all(
+            x is not None
+            for x in (folder_menu, rename_item, delete_item, rename_sheet, rename_input, rename_btn, delete_dlg)
         )
 
         nav_rail.itemContextMenuRequested.emit(
-            0, {"filterKind": "tag", "filterValue": "Drama", "canMoveUp": False, "canMoveDown": True}, 20, 20
+            0, {"filterKind": "folder", "filterValue": fid, "text": "Drama"}, 20, 20
         )
-        assert _wait_until(lambda: tag_menu.property("opened") is True)
-        QMetaObject.invokeMethod(move_down_item, "click")
-        assert _wait_until(lambda: lib.allTags.index("Drama") == 1)
-
-        nav_rail.itemContextMenuRequested.emit(
-            0, {"filterKind": "tag", "filterValue": "Drama", "canMoveUp": True, "canMoveDown": True}, 20, 20
-        )
-        assert _wait_until(lambda: tag_menu.property("opened") is True)
+        assert _wait_until(lambda: folder_menu.property("opened") is True)
         QMetaObject.invokeMethod(rename_item, "click")
         assert _wait_until(lambda: rename_sheet.property("opened") is True)
         rename_input.setProperty("text", "KeyDrama")
         QMetaObject.invokeMethod(rename_btn, "click")
-        assert _wait_until(lambda: "KeyDrama" in lib.allTags and "Drama" not in lib.allTags)
+        assert _wait_until(
+            lambda: any(
+                it["text"] == "KeyDrama"
+                for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
+            )
+        )
 
         nav_rail.itemContextMenuRequested.emit(
-            0, {"filterKind": "tag", "filterValue": "KeyDrama", "canMoveUp": True, "canMoveDown": True}, 20, 20
+            0, {"filterKind": "folder", "filterValue": fid, "text": "KeyDrama"}, 20, 20
         )
-        assert _wait_until(lambda: tag_menu.property("opened") is True)
+        assert _wait_until(lambda: folder_menu.property("opened") is True)
         QMetaObject.invokeMethod(delete_item, "click")
         assert _wait_until(lambda: delete_dlg.property("opened") is True)
         QMetaObject.invokeMethod(delete_dlg, "accept")
         delete_dlg.confirmed.emit()
-        assert _wait_until(lambda: "KeyDrama" not in lib.allTags)
+        assert _wait_until(
+            lambda: all(
+                it["filterValue"] != fid
+                for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
+            )
+        )
         assert GameManager.get_game("CLANNAD") is not None
         assert GameManager.get_game("Subahibi") is not None
         assert warnings == []
@@ -249,9 +264,10 @@ def test_main_sidebar_collapse_counts_and_tag_context_menus(qapp, qml_engine, qm
         qml_engine.warnings.disconnect(conn)
 
 
-def test_library_page_status_and_multitag_context_menus(qapp, qml_create, shell_fakes):
+def test_library_page_status_and_folder_context_menus(qapp, qml_create, shell_fakes):
     lib = shell_fakes["library_vm"]
-    SettingsManager().set(config.USER_CONF_SAVED_LABELS, ["Drama", "Pure"])
+    fid_1 = lib.createFolder("Drama")
+    fid_2 = lib.createFolder("Pure")
     GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "")
     lib.refresh()
 
@@ -280,8 +296,8 @@ ApplicationWindow {{
     grid = page.findChild(QObject, "flatGridView")
     menu = page.findChild(QObject, "gameContextMenu")
     playing_item = page.findChild(QObject, "menuStatusPlayingItem")
-    tags_submenu = page.findChild(QObject, "tagsSubMenu")
-    assert all(x is not None for x in (grid, menu, playing_item, tags_submenu))
+    folders_submenu = page.findChild(QObject, "foldersSubMenu")
+    assert all(x is not None for x in (grid, menu, playing_item, folders_submenu))
 
     page.openGameContextMenu("CLANNAD", grid, 20, 20)
     assert _wait_until(lambda: menu.property("opened") is True)
@@ -289,26 +305,103 @@ ApplicationWindow {{
     QMetaObject.invokeMethod(playing_item, "click")
     assert _wait_until(lambda: GameManager.get_game("CLANNAD").status == "playing")
 
-    # 校验标签子菜单勾选式多选可叠加标签
+    # 校验「加入文件夹」子菜单可多选切换并支持末项新建
     page.openGameContextMenu("CLANNAD", grid, 20, 20)
     assert _wait_until(lambda: menu.property("opened") is True)
-    QMetaObject.invokeMethod(tags_submenu, "open")
-    assert _wait_until(lambda: tags_submenu.property("opened") is True)
-    list_view = tags_submenu.property("contentItem")
+    QMetaObject.invokeMethod(folders_submenu, "open")
+    assert _wait_until(lambda: folders_submenu.property("opened") is True)
+    list_view = folders_submenu.property("contentItem")
     content_parent = list_view.property("contentItem")
     assert _wait_until(
         lambda: any(c.property("text") == "Drama" for c in content_parent.childItems())
         and any(c.property("text") == "Pure" for c in content_parent.childItems())
     )
-    tag_items = {
+    folder_items = {
         c.property("text"): c
         for c in content_parent.childItems()
         if c.property("text") in ("Drama", "Pure")
     }
-    QMetaObject.invokeMethod(tag_items["Drama"], "click")
-    assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == ["Drama"])
-    QMetaObject.invokeMethod(tag_items["Pure"], "click")
-    assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == ["Drama", "Pure"])
+    QMetaObject.invokeMethod(folder_items["Drama"], "click")
+    assert _wait_until(lambda: lib.foldersOfGame("CLANNAD") == [fid_1])
+    QMetaObject.invokeMethod(folder_items["Pure"], "click")
+    assert _wait_until(lambda: lib.foldersOfGame("CLANNAD") == [fid_1, fid_2])
+
+
+def _find_visual_child(root_item, object_name: str):
+    if root_item is None:
+        return None
+    if root_item.objectName() == object_name:
+        return root_item
+    if hasattr(root_item, "childItems"):
+        for child in root_item.childItems():
+            found = _find_visual_child(child, object_name)
+            if found is not None:
+                return found
+    return None
+
+
+def test_library_drag_game_to_sidebar_folder_and_invalid_drop(qapp, qml_engine, qml_create, shell_fakes):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+
+    lib = shell_fakes["library_vm"]
+    fid = lib.createFolder("Favorites")
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "")
+    lib.refresh()
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        main_win = qml_create(QML_DIR / "Main.qml")
+        assert QTest.qWaitForWindowExposed(main_win)
+        main_win.requestActivate()
+        assert QTest.qWaitForWindowActive(main_win)
+
+        root_item = main_win.contentItem()
+        assert _wait_until(lambda: _find_visual_child(root_item, "flatGridView") is not None, timeout_ms=3000)
+        assert _wait_until(lambda: _find_visual_child(root_item, f"folderDropArea_{fid}") is not None, timeout_ms=3000)
+        assert _wait_until(lambda: _find_visual_child(root_item, "gameDragProxy") is not None, timeout_ms=3000)
+        grid = _find_visual_child(root_item, "flatGridView")
+        drop_area = _find_visual_child(root_item, f"folderDropArea_{fid}")
+        drag_proxy = _find_visual_child(root_item, "gameDragProxy")
+        assert all(x is not None for x in (grid, drop_area, drag_proxy))
+
+        # 找到网格中的第一个卡片并计算窗口坐标
+        assert _wait_until(lambda: len(grid.property("contentItem").childItems()) > 0)
+        card_item = next(
+            c for c in grid.property("contentItem").childItems()
+            if c.property("name") == "CLANNAD"
+        )
+        start_pt = card_item.mapToScene(QPointF(card_item.width() / 2, card_item.height() / 2)).toPoint()
+        drop_pt = drop_area.mapToScene(QPointF(drop_area.width() / 2, drop_area.height() / 2)).toPoint()
+
+        # 1. 无效区域松手：超越阈值后在空白处释放，不应加入文件夹，代理弹回并淡出
+        QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=start_pt)
+        QTest.mouseMove(main_win, QPoint(start_pt.x() + 24, start_pt.y() + 24))
+        assert _wait_until(lambda: drag_proxy.property("dragging") is True)
+        QTest.mouseRelease(main_win, Qt.MouseButton.LeftButton, pos=QPoint(start_pt.x() + 30, start_pt.y() + 30))
+        assert _wait_until(lambda: drag_proxy.property("dragging") is False)
+        assert _wait_until(lambda: drag_proxy.property("visible") is False, timeout_ms=1500)
+        assert lib.foldersOfGame("CLANNAD") == []
+
+        # 等待超过系统双击间隔，避免二次按下被识别为双击
+        QTest.qWait(450)
+
+        # 2. 拖到侧栏文件夹行释放：应加入文件夹且更新计数
+        QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=start_pt)
+        QTest.mouseMove(main_win, QPoint(start_pt.x() + 24, start_pt.y()))
+        assert _wait_until(lambda: drag_proxy.property("dragging") is True)
+        QTest.mouseMove(main_win, drop_pt)
+        assert _wait_until(lambda: drop_area.property("containsDrag") is True)
+        QTest.mouseRelease(main_win, Qt.MouseButton.LeftButton, pos=drop_pt)
+        assert _wait_until(lambda: lib.foldersOfGame("CLANNAD") == [fid])
+        folder_entry = next(
+            it for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
+            if it["filterValue"] == fid
+        )
+        assert folder_entry["count"] == 1
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
 
 
 def test_main_sidebar_developer_and_all_games_fill_menus(

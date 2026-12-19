@@ -59,24 +59,42 @@ Popup {
     x: parent ? (parent.width - width - Theme.floatInset) : 0
     y: topOffset
 
+    property bool _active: false
+
+    // 关闭时通过 PauseAnimation 保活，让右侧抽屉完整滑出屏幕
+    exit: Transition {
+        PauseAnimation { duration: Motion.exitDurationSheet }
+    }
+
     SpringValue {
         id: slideSpring
         objectName: "slideSpring"
         preset: Motion.sheet
         value: root.drawerWidth + Theme.spaceXl
-        target: root.opened ? 0 : (root.drawerWidth + Theme.spaceXl)
+        target: root._active ? 0 : (root.drawerWidth + Theme.spaceXl)
     }
 
     onAboutToShow: {
-        slideSpring.value = root.drawerWidth + Theme.spaceXl
-        slideSpring.velocity = 0
+        if (!visible) {
+            slideSpring.jump(root.drawerWidth + Theme.spaceXl)
+        }
+        _active = true
+    }
+
+    onAboutToHide: {
+        _active = false
+    }
+
+    onClosed: {
+        _active = false
     }
 
     background: LGlass {
         level: "thick"
         radius: Theme.radiusSheet
         sourceItem: root.sourceItem
-        active: root.opened
+        active: root._active
+        captureSyncValue: slideSpring.value + widthSpring.value + root.x + root.y
         transform: Translate {
             x: slideSpring.value
         }
@@ -152,6 +170,7 @@ Popup {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
+            clip: true
         }
     }
 }

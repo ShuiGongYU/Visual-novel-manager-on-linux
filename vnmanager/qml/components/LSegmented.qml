@@ -71,6 +71,8 @@ Control {
     background: Rectangle {
         radius: Theme.radiusCapsule
         color: Theme.secondaryFill
+        border.width: Theme.borderWidth
+        border.color: Theme.separator
 
         Rectangle {
             anchors.fill: parent
@@ -84,10 +86,16 @@ Control {
     }
 
     contentItem: Item {
+        id: segContent
         implicitWidth: segRow.implicitWidth
         implicitHeight: segRow.implicitHeight
 
+        readonly property real _stretchRatio: Theme.liquidOptics
+            ? Math.min(0.06, Math.abs(pillX.velocity) / 4500.0)
+            : 0.0
+
         Rectangle {
+            id: pillShadow
             x: pillX.value
             y: Theme.borderWidth
             width: pillW.value
@@ -95,6 +103,12 @@ Control {
             radius: Theme.radiusCapsule
             color: Theme.thumbShadow
             visible: itemRepeater.count > 0 && width > 0
+            transform: Scale {
+                origin.x: pillShadow.width / 2
+                origin.y: pillShadow.height / 2
+                xScale: 1.0 + segContent._stretchRatio
+                yScale: 1.0 - segContent._stretchRatio * 0.6
+            }
         }
 
         Rectangle {
@@ -105,7 +119,26 @@ Control {
             height: parent.height
             radius: Theme.radiusCapsule
             color: Theme.segmentedThumb
+            border.width: Theme.borderWidth
+            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.06)
             visible: itemRepeater.count > 0 && width > 0
+            transform: Scale {
+                origin.x: pill.width / 2
+                origin.y: pill.height / 2
+                xScale: 1.0 + segContent._stretchRatio
+                yScale: 1.0 - segContent._stretchRatio * 0.6
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: Theme.borderWidth
+                radius: Theme.radiusCapsule
+                visible: !Theme.reduceTransparency
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.85) }
+                    GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0.0) }
+                }
+            }
         }
 
         Row {

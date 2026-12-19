@@ -68,6 +68,7 @@ def test_import_center_scan_existing_disabled_and_background_import(
 
     assert vm.scanAdHocFolder(QUrl.fromLocalFile(str(lib_root)).toString()) is True
     assert vm.opened is True
+    assert _wait_until(lambda: not vm.scanning)
     assert vm.batchCount == 3
     assert vm.batchSelectableCount == 2
     assert vm.batchSelectedCount == 2
@@ -186,3 +187,69 @@ def test_import_center_remembers_last_prefix_on_recreate(qapp, tmp_path):
 
     vm2 = ImportCenterViewModel()
     assert vm2.batchDefaultPrefix == "RememberedPfx"
+
+
+def test_import_center_incremental_append_keeps_rows_and_close_cancels_scan(
+    qapp, tmp_path, monkeypatch
+):
+    from core.importing.models import ImportCandidate, SourceType
+    from services.importing.import_pipeline import ImportConflictKind
+
+    vm = ImportCenterViewModel()
+    model = vm.batchCandidates
+
+    def _candidate(name: str) -> ImportCandidate:
+        return ImportCandidate(
+            source_id="adhoc",
+            source_type=SourceType.LOCAL_FOLDER,
+            root_dir=str(tmp_path / name),
+            executable_path=str(tmp_path / name / "game.exe"),
+            raw_name=name,
+            clean_name=name,
+        )
+
+    c1, c2 = _candidate("ZGame"), _candidate("AGame")
+    assert model.append_candidates([(c1, str(ImportConflictKind.NONE), "")]) == 1
+    assert model.set_selected(0, False) is True
+
+    # 追加不重排已有行，已有勾选状态保持；重复路径被忽略
+    assert model.append_candidates([(c2, str(ImportConflictKind.NONE), "")]) == 1
+    assert model.append_candidates([(c1, str(ImportConflictKind.NONE), "")]) == 0
+    assert model.rowCount() == 2
+    assert model.data(model.index(0, 0), ImportCandidateListModel.CleanNameRole) == "ZGame"
+    assert model.data(model.index(0, 0), ImportCandidateListModel.SelectedRole) is False
+
+    # 扫描结束后统一按名称排序
+    model.sort_after_scan()
+    assert model.data(model.index(0, 0), ImportCandidateListModel.CleanNameRole) == "AGame"
+
+    cancel_calls = []
+    monkeypatch.setattr(vm._adhoc_scan_service, "cancel", lambda: cancel_calls.append(True))
+    vm._set_scanning(True)
+    vm._set_opened(True)
+    vm.close()
+    assert cancel_calls == [True]
+    assert vm.opened is False
+    vm._set_scanning(False)
+
+
+def test_import_center_drop_scans_in_background_and_skips_import_while_scanning(
+    qapp, tmp_path
+):
+    multi_root = tmp_path / "Multi"
+    _create_game_dir(multi_root, "DropOne")
+    _create_game_dir(multi_root, "DropTwo")
+    _, solo_exe = _create_game_dir(tmp_path, "Solo", "solo.exe")
+
+    vm = ImportCenterViewModel()
+    assert vm.handleDroppedUrls([str(multi_root)]) is True
+    assert vm.scanning is True
+    vm.startBatchImport()
+    assert vm.importing is False
+    assert _wait_until(lambda: not vm.scanning)
+    assert vm.batchCount == 2
+    assert vm.batchSelectedCount == 2
+
+    assert vm.handleDroppedUrls([str(solo_exe)]) is True
+    assert _wait_until(lambda: not vm.scanning)
+    assert vm.batchCount == 1

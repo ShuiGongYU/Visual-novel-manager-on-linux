@@ -7,23 +7,44 @@ ToolTip {
     id: root
 
     property Item sourceItem: null
+    property bool _active: false
 
     padding: Theme.spaceSm
+
+    exit: Transition {
+        PauseAnimation { duration: Motion.exitDurationQuick }
+    }
 
     SpringValue {
         id: fadeSpring
         preset: Motion.fade
         value: 0
-        target: root.visible ? 1 : 0
+        target: root._active ? 1 : 0
     }
 
+    onAboutToShow: {
+        if (!visible) {
+            fadeSpring.jump(0)
+        }
+        _active = true
+    }
+
+    onAboutToHide: {
+        _active = false
+    }
+
+    onClosed: {
+        _active = false
+    }
+
+    scale: Motion.reduceMotion ? 1.0 : (0.97 + 0.03 * fadeSpring.value)
     opacity: fadeSpring.value
 
     background: LGlass {
         level: "thin"
         radius: Theme.radiusSmall
         sourceItem: root.sourceItem
-        active: root.visible
+        active: root._active
     }
 
     contentItem: Text {

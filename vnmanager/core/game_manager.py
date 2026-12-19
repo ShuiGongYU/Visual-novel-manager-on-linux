@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from core import config
+from core.events import Event
 import json
 import logging
 from datetime import datetime
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 class GameManager:
     GAME_FILE = config.GAMES_DATA
+    game_renamed = Event()
+    game_deleted = Event()
 
     @staticmethod
     def add_game(exe, name, prefix, vndb):
@@ -74,6 +77,7 @@ class GameManager:
                 del games_dict[name]
                 GameManager._save_data(games_dict)
                 logging.info(f"Game '{name}' has been removed from the library.")
+                GameManager.game_deleted.emit(name)
                 return True
             else:
                 logging.error(f"Game '{name}' not found. Nothing to delete.")
@@ -132,6 +136,8 @@ class GameManager:
         current_card.update_date = datetime.today().strftime('%Y-%m-%d %H:%M:%S')
         raw_data[new_name] = current_card.to_dict()
         GameManager._save_data(raw_data)
+        if new_name != original_name:
+            GameManager.game_renamed.emit(original_name, new_name)
         logging.info(f"Successfully updated '{new_name}'.")
 
     @staticmethod

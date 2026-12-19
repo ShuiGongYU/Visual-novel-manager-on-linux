@@ -23,6 +23,8 @@ from core.settings_manager import SettingsManager
 from services.game_metadata_service import GameMetadataService
 from services.importing.asset_downloader import AssetDownloader
 from services.importing.environment_executor import EnvironmentExecutor
+from services.metadata.auto_match_service import AutoMatchService
+from services.metadata.local_meta_sync import connect_local_meta_sync
 from services.task_queue import TaskQueue
 
 logger = logging.getLogger(__name__)
@@ -43,6 +45,15 @@ class ImportConflictKind(StrEnum):
     PATH_EXISTS = "path_exists"
     VNDB_EXISTS = "vndb_exists"
     NAME_ONLY = "name_only"
+
+
+@dataclass(frozen=True)
+class ConflictIndex:
+    """预计算的游戏库冲突索引，避免对每个候选重复遍历与 resolve。"""
+
+    exe_paths: dict[str, str]
+    vndb_ids: dict[str, str]
+    names: set[str]
 
 
 @dataclass
@@ -109,25 +120,45 @@ class GameImportPipeline:
 
         return ""
 
-    @staticmethod
-    def check_conflict(candidate: ImportCandidate) -> tuple[str, str]:
-        """按路径 -> VNDB -> 名称三级优先级判定是否与现有库冲突。"""
+    @classmethod
+    def build_conflict_index(cls) -> ConflictIndex:
+        """一次性读取现有游戏库并预计算标准化路径与 VNDB 索引。"""
         existing_games = GameManager.list_games()
+        exe_paths: dict[str, str] = {}
+        vndb_ids: dict[str, str] = {}
+        names: set[str] = set()
+
+        for existing_name, card in existing_games.items():
+            names.add(existing_name)
+            if card.path:
+                norm_exe = normalize_path(card.path)
+                if norm_exe:
+                    exe_paths.setdefault(norm_exe, existing_name)
+            vndb_val = str(card.vndb or "").strip().lower()
+            if vndb_val:
+                vndb_ids.setdefault(vndb_val, existing_name)
+
+        return ConflictIndex(exe_paths=exe_paths, vndb_ids=vndb_ids, names=names)
+
+    @classmethod
+    def check_conflict(
+        cls,
+        candidate: ImportCandidate,
+        index: Optional[ConflictIndex] = None,
+    ) -> tuple[str, str]:
+        """按路径 -> VNDB -> 名称三级优先级判定是否与现有库冲突。"""
+        idx = index if index is not None else cls.build_conflict_index()
 
         candidate_exe = normalize_path(candidate.executable_path) if candidate.executable_path else ""
-        if candidate_exe:
-            for existing_name, card in existing_games.items():
-                if card.path and normalize_path(card.path) == candidate_exe:
-                    return (ImportConflictKind.PATH_EXISTS, existing_name)
+        if candidate_exe and candidate_exe in idx.exe_paths:
+            return (ImportConflictKind.PATH_EXISTS, idx.exe_paths[candidate_exe])
 
         candidate_vndb = str(candidate.vndb_id or candidate.game_data.get("vndb") or "").strip().lower()
-        if candidate_vndb:
-            for existing_name, card in existing_games.items():
-                if str(card.vndb or "").strip().lower() == candidate_vndb:
-                    return (ImportConflictKind.VNDB_EXISTS, existing_name)
+        if candidate_vndb and candidate_vndb in idx.vndb_ids:
+            return (ImportConflictKind.VNDB_EXISTS, idx.vndb_ids[candidate_vndb])
 
         clean_name = str(candidate.clean_name or "").strip()
-        if clean_name and clean_name in existing_games:
+        if clean_name and clean_name in idx.names:
             return (ImportConflictKind.NAME_ONLY, clean_name)
 
         return (ImportConflictKind.NONE, "")
@@ -171,31 +202,13 @@ class GameImportPipeline:
             return
 
         service = GameMetadataService.get_instance()
-        if save_local_meta and root_dir and Path(root_dir).is_dir():
-            target_name = card.name
-            target_prefix = card.prefix
-            target_root = Path(root_dir)
-
-            def _on_meta_updated(updated_name: str) -> None:
-                if updated_name != target_name:
-                    return
-                try:
-                    service.metadata_updated.disconnect(_on_meta_updated)
-                except (RuntimeError, TypeError):
-                    pass
-                updated_card = GameManager.get_game(target_name)
-                if updated_card is None or not target_root.is_dir():
-                    return
-                prefix_info = PrefixManager.resolve_prefix_info(target_prefix) if target_prefix else None
-                try:
-                    LocalMetaStore.save(target_root, updated_card, prefix_info=prefix_info)
-                except Exception as exc:
-                    logger.warning("元数据更新后回写本地元数据失败 %s: %s", target_root, exc)
-
-            try:
-                service.metadata_updated.connect(_on_meta_updated)
-            except (AttributeError, RuntimeError, TypeError):
-                pass
+        if save_local_meta and root_dir:
+            connect_local_meta_sync(
+                card.name,
+                card.prefix,
+                root_dir,
+                service=service,
+            )
 
         service.fetch_vndb(card.name, card.vndb, card.cover_path)
 
@@ -302,8 +315,14 @@ class GameImportPipeline:
                 except Exception as exc:
                     logger.warning("写入本地元数据失败 %s: %s", root_path, exc)
 
-        if opts.auto_fetch_metadata and card.vndb and not card.cover_path:
-            cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
+        if opts.auto_fetch_metadata:
+            if card.vndb and not card.cover_path:
+                cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
+            elif not card.vndb:
+                AutoMatchService.get_instance().enqueue_cards(
+                    [(card, candidate.root_dir)],
+                    save_local_meta=opts.save_local_meta,
+                )
 
         return card
 
@@ -376,6 +395,11 @@ class GameImportPipeline:
                     cls.trigger_auto_metadata(
                         card,
                         staged_candidate.root_dir,
+                        save_local_meta=opts.save_local_meta,
+                    )
+                elif not card.vndb:
+                    AutoMatchService.get_instance().enqueue_cards(
+                        [(card, staged_candidate.root_dir)],
                         save_local_meta=opts.save_local_meta,
                     )
 

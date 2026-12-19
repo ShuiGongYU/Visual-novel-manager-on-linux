@@ -5,6 +5,7 @@ import logging
 import os
 from collections import deque
 from pathlib import Path
+from typing import Callable, Optional
 
 from core.importing.executable_detector import EXECUTABLE_EXTENSIONS, ExecutableDetector
 from core.importing.models import GameSource, ImportCandidate, ScanItemStatus, ScanResultItem
@@ -13,6 +14,23 @@ from core.importing.scanners.base import build_directory_candidate, normalize_pa
 logger = logging.getLogger(__name__)
 
 _GLOB_CHARS = ("*", "?", "[")
+MAX_SCAN_DEPTH = 6
+DEFAULT_EXCLUDED_DIR_NAMES = frozenset({
+    ".vnmanager",
+    ".lvnm",
+    "$recycle.bin",
+    "system volume information",
+    "lost+found",
+})
+DEFAULT_EXCLUDED_DIR_PREFIXES = (".trash-",)
+
+
+def is_default_excluded_dir(name: str) -> bool:
+    """判断目录名是否属于默认跳过的系统或内部目录。"""
+    lowered = name.lower()
+    if lowered in DEFAULT_EXCLUDED_DIR_NAMES:
+        return True
+    return lowered.startswith(DEFAULT_EXCLUDED_DIR_PREFIXES)
 
 
 def _entry_matches(entry_name: str, is_file: bool, pattern: str, ignore_blacklisted_exe: bool = False) -> bool:
@@ -38,6 +56,8 @@ def _entry_matches(entry_name: str, is_file: bool, pattern: str, ignore_blacklis
 
 class LocalFolderScanner:
     """广度优先扫描本地游戏库目录并产出待导入候选项。"""
+
+    MAX_SCAN_DEPTH = MAX_SCAN_DEPTH
 
     @staticmethod
     def _matches_game_root(dir_entries: list[tuple[str, bool]], source: GameSource) -> bool:
@@ -65,6 +85,11 @@ class LocalFolderScanner:
     def scan_with_issues(
         source: GameSource,
         sub_source_paths: set[str] | None = None,
+        *,
+        cancel_check: Optional[Callable[[], bool]] = None,
+        progress_callback: Optional[Callable[[str, int, int], None]] = None,
+        candidate_callback: Optional[Callable[[ImportCandidate], None]] = None,
+        max_depth: int = MAX_SCAN_DEPTH,
     ) -> tuple[list[ImportCandidate], list[ScanResultItem]]:
         issues: list[ScanResultItem] = []
         candidates: list[ImportCandidate] = []
@@ -90,11 +115,20 @@ class LocalFolderScanner:
         queue: deque[tuple[Path, int]] = deque([(root, 0)])
 
         while queue:
+            if cancel_check is not None and cancel_check():
+                break
+
             current_dir, depth = queue.popleft()
+            if depth > max_depth:
+                continue
+
             norm_current = normalize_path(current_dir)
             if not norm_current or norm_current in visited or norm_current in excluded:
                 continue
             visited.add(norm_current)
+
+            if progress_callback is not None:
+                progress_callback(str(current_dir), len(visited), len(candidates))
 
             try:
                 names = sorted(os.listdir(current_dir), key=str.lower)
@@ -111,8 +145,12 @@ class LocalFolderScanner:
 
             dir_entries: list[tuple[str, bool]] = []
             subdirs: list[Path] = []
+            cancelled = False
             for name in names:
-                if name in {".vnmanager", ".lvnm"}:
+                if cancel_check is not None and cancel_check():
+                    cancelled = True
+                    break
+                if is_default_excluded_dir(name):
                     continue
                 entry_path = current_dir / name
                 try:
@@ -124,7 +162,12 @@ class LocalFolderScanner:
                 if is_dir:
                     subdirs.append(entry_path)
 
+            if cancelled:
+                break
+
             if LocalFolderScanner._matches_game_root(dir_entries, source):
+                if cancel_check is not None and cancel_check():
+                    break
                 candidate = build_directory_candidate(
                     root_dir=current_dir,
                     source_id=source.id,
@@ -132,10 +175,14 @@ class LocalFolderScanner:
                     default_prefix=source.default_prefix,
                 )
                 candidates.append(candidate)
+                if candidate_callback is not None:
+                    candidate_callback(candidate)
+                if progress_callback is not None:
+                    progress_callback(str(current_dir), len(visited), len(candidates))
                 # 认定为游戏根目录后不再深入其子目录
                 continue
 
-            if source.scan_subfolders or depth == 0:
+            if (source.scan_subfolders or depth == 0) and depth < max_depth:
                 for subdir in subdirs:
                     norm_sub = normalize_path(subdir)
                     if norm_sub and norm_sub not in visited and norm_sub not in excluded:
@@ -144,6 +191,21 @@ class LocalFolderScanner:
         return (candidates, issues)
 
     @staticmethod
-    def scan(source: GameSource, sub_source_paths: set[str] | None = None) -> list[ImportCandidate]:
-        candidates, _ = LocalFolderScanner.scan_with_issues(source, sub_source_paths=sub_source_paths)
+    def scan(
+        source: GameSource,
+        sub_source_paths: set[str] | None = None,
+        *,
+        cancel_check: Optional[Callable[[], bool]] = None,
+        progress_callback: Optional[Callable[[str, int, int], None]] = None,
+        candidate_callback: Optional[Callable[[ImportCandidate], None]] = None,
+        max_depth: int = MAX_SCAN_DEPTH,
+    ) -> list[ImportCandidate]:
+        candidates, _ = LocalFolderScanner.scan_with_issues(
+            source,
+            sub_source_paths=sub_source_paths,
+            cancel_check=cancel_check,
+            progress_callback=progress_callback,
+            candidate_callback=candidate_callback,
+            max_depth=max_depth,
+        )
         return candidates

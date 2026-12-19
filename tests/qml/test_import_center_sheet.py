@@ -101,6 +101,7 @@ def test_main_simplified_import_sheet_and_sidebar_progress(
 
         assert import_center.scanAdHocFolder(QUrl.fromLocalFile(str(batch_root)).toString()) is True
         assert _wait_until(lambda: sheet.property("opened") is True)
+        assert _wait_until(lambda: not import_center.scanning)
         assert import_center.batchCount == 3
         assert import_center.batchSelectedCount == 2
 

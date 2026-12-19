@@ -45,16 +45,6 @@ LDrawer {
         var clean = (rawText || "").trim()
         if (clean === "" || GameEditor.originalName === "")
             return
-        var exists = false
-        var all = LibraryViewModel.allTags || []
-        for (var i = 0; i < all.length; ++i) {
-            if (String(all[i]) === clean) {
-                exists = true
-                break
-            }
-        }
-        if (!exists)
-            LibraryViewModel.addTag(clean)
         if (root._selectedTags.indexOf(clean) < 0)
             LibraryViewModel.toggleGameTag(GameEditor.originalName, clean)
         tagAddField.text = ""
@@ -594,6 +584,7 @@ LDrawer {
                         LComboBox {
                             id: prefixCombo
                             objectName: "inspectorPrefixCombo"
+                            sourceItem: scrollArea
                             Layout.preferredWidth: GameEditor.features.prefixes
                                 ? (Theme.space3xl * 5 + Theme.spaceXs)
                                 : (Theme.space3xl * 6 + Theme.spaceMd)
@@ -619,16 +610,28 @@ LDrawer {
 
                     LFormRow {
                         label: qsTr("VNDB:")
-                        LTextField {
-                            id: metadataIdField
-                            objectName: "inspectorMetadataIdField"
-                            Layout.preferredWidth: Theme.space3xl * 6 + Theme.spaceMd
-                            placeholderText: "v11 or sgdb12345"
-                            onTextEdited: {
-                                GameEditor.metadataId = text
-                                GameEditor.textEdited()
+                        RowLayout {
+                            spacing: Theme.spaceXs
+
+                            LTextField {
+                                id: metadataIdField
+                                objectName: "inspectorMetadataIdField"
+                                Layout.preferredWidth: Theme.space3xl * 6 + Theme.spaceMd
+                                placeholderText: "v11 or sgdb12345"
+                                onTextEdited: {
+                                    GameEditor.metadataId = text
+                                    GameEditor.textEdited()
+                                }
+                                onEditingFinished: GameEditor.editingFinished()
                             }
-                            onEditingFinished: GameEditor.editingFinished()
+
+                            LIconButton {
+                                objectName: "inspectorRematchButton"
+                                iconName: "search"
+                                tooltipText: qsTr("Re-match from VNDB by title")
+                                enabled: GameEditor.originalName !== ""
+                                onClicked: LibraryViewModel.rematch(GameEditor.originalName)
+                            }
                         }
                     }
 
@@ -848,6 +851,7 @@ LDrawer {
 
     ImageManagerPanel {
         anchors.fill: parent
+        backdropSource: root.sourceItem
     }
     }
 

@@ -11,6 +11,7 @@ ColumnLayout {
     objectName: "imageManagerPanel"
 
     readonly property var imagesVm: GameEditor.images
+    property Item backdropSource: null
     property int tabIndex: 0
 
     spacing: Theme.spaceMd
@@ -195,6 +196,7 @@ ColumnLayout {
             LAutocompleteField {
                 id: vndbSearchField
                 objectName: "imageVndbSearchField"
+                sourceItem: root.backdropSource
                 Layout.fillWidth: true
                 model: root.imagesVm.vndbSuggestions.results
                 loading: root.imagesVm.vndbSuggestions.loading
@@ -264,6 +266,7 @@ ColumnLayout {
                         }
 
                         LComboBox {
+                            sourceItem: root.backdropSource
                             Layout.fillWidth: true
                             model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
                             currentIndex: Number(modelData.role || 0)
@@ -291,6 +294,7 @@ ColumnLayout {
             LAutocompleteField {
                 id: sgdbSearchField
                 objectName: "imageSgdbSearchField"
+                sourceItem: root.backdropSource
                 Layout.fillWidth: true
                 model: root.imagesVm.sgdbSuggestions.results
                 loading: root.imagesVm.sgdbSuggestions.loading
@@ -370,6 +374,7 @@ ColumnLayout {
                         }
 
                         LComboBox {
+                            sourceItem: root.backdropSource
                             Layout.fillWidth: true
                             model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
                             currentIndex: Number(modelData.role || 0)

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
+import QtQuick.Effects
 import QtQuick.Layouts
 import theme 1.0
 import components 1.0
@@ -28,7 +29,7 @@ Item {
     property bool _sectionCanMoveUp: false
     property bool _sectionCanMoveDown: false
     property string _pendingDeleteName: ""
-    property string _pendingLabelGame: ""
+    property string _pendingFolderGame: ""
     property string _pendingExportGame: ""
     property bool _exportFromInspector: false
     property string _pendingShortcutGame: ""
@@ -48,29 +49,31 @@ Item {
     function openGameContextMenu(name, anchorItem, mx, my) {
         _menuGameName = name
         _menuState = LibraryViewModel.menuStateFor(name)
-        _rebuildLabelSubmenu()
+        _rebuildFolderSubmenu()
         _syncWineSubmenu()
-        gameMenu.popup(anchorItem, mx, my)
+        gameMenu.openAt(anchorItem, mx, my)
     }
 
-    function _rebuildLabelSubmenu() {
-        while (labelSubMenu.count > 2) {
-            var oldItem = labelSubMenu.takeItem(0)
+    function _rebuildFolderSubmenu() {
+        while (folderSubMenu.count > 2) {
+            var oldItem = folderSubMenu.takeItem(0)
             if (oldItem)
                 oldItem.destroy()
         }
-        var labels = _menuState.allTags || []
-        var cur = _menuState.tags || []
-        for (var i = 0; i < labels.length; i++) {
-            var lbl = String(labels[i])
+        var folders = _menuState.allFolders || []
+        var cur = _menuState.folders || []
+        for (var i = 0; i < folders.length; i++) {
+            var f = folders[i]
+            var fid = String(f.id || "")
+            var fname = String(f.name || "")
             // 传入 null 父对象再交给 insertItem 接管，避免未挂入场景的 QML 警告
-            var created = labelMenuItemFactory.createObject(null, {
-                objectName: "menuTagItem",
-                text: lbl,
-                checked: cur.indexOf(lbl) >= 0,
-                labelValue: lbl
+            var created = folderMenuItemFactory.createObject(null, {
+                objectName: "menuFolderItem",
+                text: fname,
+                checked: cur.indexOf(fid) >= 0,
+                folderId: fid
             })
-            labelSubMenu.insertItem(i, created)
+            folderSubMenu.insertItem(i, created)
         }
     }
 
@@ -195,8 +198,56 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: Qt.PointingHandCursor
+                cursorShape: cardMouse._dragStarted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+                property real _pressX: 0
+                property real _pressY: 0
+                property bool _dragStarted: false
+                property bool _ignoreNextClick: false
+                readonly property real _dragThreshold: Math.max(Theme.spaceSm, Qt.styleHints.startDragDistance)
+
+                onPressed: function(mouse) {
+                    if (mouse.button === Qt.LeftButton) {
+                        _pressX = mouse.x
+                        _pressY = mouse.y
+                        _dragStarted = false
+                        _ignoreNextClick = false
+                    }
+                }
+                onPositionChanged: function(mouse) {
+                    if (!(mouse.buttons & Qt.LeftButton))
+                        return
+                    var layer = dragOverlayProxy.parent
+                    if (!layer)
+                        return
+                    var pt = cardMouse.mapToItem(layer, mouse.x, mouse.y)
+                    if (!_dragStarted) {
+                        if (Math.hypot(mouse.x - _pressX, mouse.y - _pressY) >= _dragThreshold) {
+                            _dragStarted = true
+                            _ignoreNextClick = true
+                            var originPt = cardFrame.mapToItem(layer, cardFrame.width / 2, cardFrame.height / 2)
+                            dragOverlayProxy.beginDrag(cellRoot.name, cellRoot.coverUrl, pt.x, pt.y, originPt.x, originPt.y)
+                        }
+                    } else {
+                        dragOverlayProxy.moveDrag(pt.x, pt.y)
+                    }
+                }
+                onReleased: function(mouse) {
+                    if (_dragStarted) {
+                        dragOverlayProxy.endDrag()
+                        _dragStarted = false
+                    }
+                }
+                onCanceled: {
+                    if (_dragStarted) {
+                        dragOverlayProxy.endDrag()
+                        _dragStarted = false
+                    }
+                }
                 onClicked: function(mouse) {
+                    if (_ignoreNextClick) {
+                        _ignoreNextClick = false
+                        return
+                    }
                     LibraryViewModel.selectedName = cellRoot.name
                     if (mouse.button === Qt.RightButton) {
                         root.openGameContextMenu(cellRoot.name, cardFrame, mouse.x, mouse.y)
@@ -206,6 +257,8 @@ Item {
                     }
                 }
                 onDoubleClicked: function(mouse) {
+                    if (_ignoreNextClick)
+                        return
                     if (mouse.button === Qt.LeftButton)
                         LibraryViewModel.launch(cellRoot.name)
                 }
@@ -373,12 +426,160 @@ Item {
         }
     }
 
+    // 跨区域拖拽缩略封面代理（SpringValue 驱动拖起缩放、飞入文件夹与无效区弹回）
+    Item {
+        id: dragOverlayProxy
+        objectName: "gameDragProxy"
+        parent: root.overlayParent ? root.overlayParent : root
+        z: 999
+        width: Theme.space3xl * 2.5
+        height: Math.round(width * 1.4)
+        visible: dragging || proxyOpacity.value > 0.01
+        x: proxyX.value
+        y: proxyY.value
+        scale: proxyScale.value
+        opacity: proxyOpacity.value
+
+        property string gameName: ""
+        property url coverUrl: ""
+        property string initialChar: ""
+        property bool dragging: false
+        property bool _dropAccepted: false
+        property real _originX: 0
+        property real _originY: 0
+
+        Drag.active: dragging
+        Drag.keys: ["vnmanager/game"]
+        Drag.hotSpot.x: width / 2
+        Drag.hotSpot.y: height / 2
+
+        SpringValue {
+            id: proxyX
+            preset: Motion.momentum
+            value: 0
+            target: 0
+        }
+
+        SpringValue {
+            id: proxyY
+            preset: Motion.momentum
+            value: 0
+            target: 0
+        }
+
+        SpringValue {
+            id: proxyScale
+            preset: Motion.quick
+            value: 1.0
+            target: 1.0
+        }
+
+        SpringValue {
+            id: proxyOpacity
+            preset: Motion.fade
+            value: 0.0
+            target: 0.0
+        }
+
+        function beginDrag(name, cover, startX, startY, originX, originY) {
+            gameName = name
+            coverUrl = cover
+            initialChar = name.length > 0 ? name.charAt(0).toUpperCase() : "?"
+            _originX = originX
+            _originY = originY
+            _dropAccepted = false
+            dragging = true
+            proxyX.jump(startX - width / 2)
+            proxyY.jump(startY - height / 2)
+            proxyScale.jump(1.0)
+            proxyScale.target = Motion.reduceMotion ? 1.0 : 1.04
+            proxyOpacity.jump(0.85)
+            proxyOpacity.target = 1.0
+        }
+
+        function moveDrag(px, py) {
+            proxyX.jump(px - width / 2)
+            proxyY.jump(py - height / 2)
+        }
+
+        function acceptDropAt(centerX, centerY) {
+            _dropAccepted = true
+            dragging = false
+            if (Motion.reduceMotion) {
+                proxyOpacity.target = 0.0
+            } else {
+                proxyX.preset = Motion.quick
+                proxyY.preset = Motion.quick
+                proxyX.target = centerX - width / 2
+                proxyY.target = centerY - height / 2
+                proxyScale.target = 0.25
+                proxyOpacity.target = 0.0
+            }
+        }
+
+        function endDrag() {
+            if (!dragging)
+                return
+            Drag.drop()
+            if (!_dropAccepted) {
+                dragging = false
+                if (Motion.reduceMotion) {
+                    proxyOpacity.target = 0.0
+                } else {
+                    proxyX.preset = Motion.momentum
+                    proxyY.preset = Motion.momentum
+                    proxyX.target = _originX - width / 2
+                    proxyY.target = _originY - height / 2
+                    proxyScale.target = 1.0
+                    proxyOpacity.target = 0.0
+                }
+            }
+        }
+
+        Rectangle {
+            id: proxyCardBg
+            anchors.fill: parent
+            radius: Theme.radiusCard
+            color: Theme.contentBackground
+            border.width: Theme.focusRingWidth
+            border.color: Theme.accent
+            clip: true
+
+            Text {
+                anchors.centerIn: parent
+                visible: proxyCoverImg.status !== Image.Ready
+                text: dragOverlayProxy.initialChar
+                font: Theme.largeTitle
+                color: Theme.secondaryLabel
+            }
+
+            Image {
+                id: proxyCoverImg
+                anchors.fill: parent
+                source: dragOverlayProxy.coverUrl
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                visible: status === Image.Ready
+            }
+        }
+
+        MultiEffect {
+            source: proxyCardBg
+            anchors.fill: proxyCardBg
+            visible: !Theme.reduceTransparency
+            shadowEnabled: true
+            shadowColor: Theme.cardShadow
+            shadowBlur: 0.4
+            shadowVerticalOffset: Theme.spaceXs
+        }
+    }
+
     Component {
-        id: labelMenuItemFactory
+        id: folderMenuItemFactory
         LMenuItem {
-            property string labelValue: ""
+            property string folderId: ""
             checkable: true
-            onTriggered: LibraryViewModel.toggleGameTag(root._menuGameName, labelValue)
+            onTriggered: LibraryViewModel.toggleGameFolder(root._menuGameName, folderId)
         }
     }
 
@@ -494,21 +695,25 @@ Item {
         }
 
         LMenu {
-            id: labelSubMenu
-            objectName: "tagsSubMenu"
-            title: qsTr("Tags")
+            id: folderSubMenu
+            objectName: "foldersSubMenu"
+            title: qsTr("Add to Folder")
             sourceItem: root.backdropSource
 
-            LMenuSeparator {}
+            LMenuSeparator {
+                visible: (root._menuState.allFolders || []).length > 0
+                height: visible ? implicitHeight : 0
+            }
 
             LMenuItem {
-                objectName: "menuAddNewTagItem"
+                objectName: "menuNewFolderItem"
                 iconName: "plus"
-                text: qsTr("Add new tag...")
+                text: qsTr("New Folder...")
                 onTriggered: {
-                    root._pendingLabelGame = root._menuGameName
-                    newLabelInput.text = ""
-                    addLabelSheet.open()
+                    root._pendingFolderGame = root._menuGameName
+                    newFolderInput.text = ""
+                    addFolderSheet.open()
+                    newFolderInput.forceActiveFocus()
                 }
             }
         }
@@ -642,22 +847,23 @@ Item {
         }
     }
 
-    // 新增标签面板
+    // 新增文件夹面板
     LSheet {
-        id: addLabelSheet
-        objectName: "addLabelSheet"
+        id: addFolderSheet
+        objectName: "addFolderSheet"
         parent: root.overlayParent ? root.overlayParent : root
         sourceItem: root.backdropSource
-        title: qsTr("Add New Tag")
+        title: qsTr("New Folder")
 
         LFormSection {
             Layout.fillWidth: true
             LFormRow {
-                label: qsTr("Tag")
+                label: qsTr("Folder")
                 LTextField {
-                    id: newLabelInput
-                    placeholderText: qsTr("Enter tag name...")
-                    onAccepted: acceptLabelBtn.clicked()
+                    id: newFolderInput
+                    objectName: "addFolderInput"
+                    placeholderText: qsTr("Enter folder name...")
+                    onAccepted: if (acceptFolderBtn.enabled) acceptFolderBtn.clicked()
                 }
             }
         }
@@ -667,18 +873,21 @@ Item {
             LButton {
                 variant: "bordered"
                 text: qsTr("Cancel")
-                onClicked: addLabelSheet.close()
+                onClicked: addFolderSheet.close()
             },
             LButton {
-                id: acceptLabelBtn
+                id: acceptFolderBtn
+                objectName: "addFolderAcceptButton"
                 variant: "prominent"
                 text: qsTr("Accept")
+                enabled: newFolderInput.text.trim() !== ""
                 onClicked: {
-                    var name = newLabelInput.text.trim()
-                    if (LibraryViewModel.addTag(name)) {
-                        if (root._pendingLabelGame !== "")
-                            LibraryViewModel.toggleGameTag(root._pendingLabelGame, name)
-                        addLabelSheet.close()
+                    var name = newFolderInput.text.trim()
+                    var fid = LibraryViewModel.createFolder(name)
+                    if (fid !== "") {
+                        if (root._pendingFolderGame !== "")
+                            LibraryViewModel.addGameToFolder(root._pendingFolderGame, fid)
+                        addFolderSheet.close()
                     }
                 }
             }

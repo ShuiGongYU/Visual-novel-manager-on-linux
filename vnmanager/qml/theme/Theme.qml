@@ -9,6 +9,9 @@ QtObject {
     readonly property bool dark: ThemeController.dark
     readonly property string accentKey: ThemeController.accent
     readonly property bool reduceTransparency: ThemeController.reduceTransparency
+    readonly property bool ambientGlow: ThemeController.ambientGlow && !reduceTransparency
+    readonly property bool liquidOptics: ThemeController.liquidOptics && !reduceTransparency && !Motion.reduceMotion
+    readonly property real ambientGlowOpacity: dark ? 0.14 : 0.09
 
     // 亮暗切换弹簧插值，避免色彩瞬间跳变
     readonly property SpringValue _darkSpring: SpringValue {
@@ -90,33 +93,51 @@ QtObject {
     readonly property color warningSubtle: Qt.rgba(warning.r, warning.g, warning.b, dark ? 0.22 : 0.14)
     readonly property color dangerSubtle: Qt.rgba(danger.r, danger.g, danger.b, dark ? 0.22 : 0.14)
 
-    // 玻璃材质三档令牌
+    // 玻璃材质三档令牌（含 SDF 折射与镜面高光参数）
     readonly property var glassThick: ({
         background: reduceTransparency
             ? _mix("#ECECEC", "#242426")
-            : _mix(Qt.rgba(0.96, 0.96, 0.97, 0.78), Qt.rgba(0.14, 0.14, 0.15, 0.78)),
-        blurRadius: reduceTransparency ? 0 : 40,
+            : _mix(Qt.rgba(0.98, 0.98, 0.99, 0.58), Qt.rgba(0.13, 0.13, 0.15, 0.62)),
+        blurRadius: reduceTransparency ? 0 : 28,
         shadowRadius: 24,
-        shadowOpacity: dark ? 0.45 : 0.18,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.75), Qt.rgba(1, 1, 1, 0.14))
+        shadowOpacity: dark ? 0.42 : 0.14,
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.95), Qt.rgba(1, 1, 1, 0.38)),
+        bezelWidth: 28,
+        refractStrength: 18,
+        dispersion: 0.12,
+        rimOpacity: dark ? 0.85 : 0.95,
+        saturationBoost: 1.16,
+        brightnessBoost: dark ? 1.04 : 1.03
     })
     readonly property var glassRegular: ({
         background: reduceTransparency
             ? _mix("#FFFFFF", "#2A2A2D")
-            : _mix(Qt.rgba(1, 1, 1, 0.72), Qt.rgba(0.17, 0.17, 0.18, 0.72)),
-        blurRadius: reduceTransparency ? 0 : 28,
+            : _mix(Qt.rgba(0.99, 0.99, 1.0, 0.52), Qt.rgba(0.16, 0.16, 0.18, 0.56)),
+        blurRadius: reduceTransparency ? 0 : 20,
         shadowRadius: 16,
-        shadowOpacity: dark ? 0.38 : 0.14,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.70), Qt.rgba(1, 1, 1, 0.12))
+        shadowOpacity: dark ? 0.36 : 0.12,
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.92), Qt.rgba(1, 1, 1, 0.34)),
+        bezelWidth: 22,
+        refractStrength: 15,
+        dispersion: 0.14,
+        rimOpacity: dark ? 0.82 : 0.92,
+        saturationBoost: 1.18,
+        brightnessBoost: dark ? 1.05 : 1.04
     })
     readonly property var glassThin: ({
         background: reduceTransparency
             ? _mix("#F5F5F7", "#303034")
-            : _mix(Qt.rgba(1, 1, 1, 0.65), Qt.rgba(0.19, 0.19, 0.21, 0.65)),
-        blurRadius: reduceTransparency ? 0 : 16,
-        shadowRadius: 10,
+            : _mix(Qt.rgba(1.0, 1.0, 1.0, 0.44), Qt.rgba(0.19, 0.19, 0.22, 0.48)),
+        blurRadius: reduceTransparency ? 0 : 12,
+        shadowRadius: 12,
         shadowOpacity: dark ? 0.30 : 0.10,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.60), Qt.rgba(1, 1, 1, 0.10))
+        highlight: _mix(Qt.rgba(1, 1, 1, 0.95), Qt.rgba(1, 1, 1, 0.36)),
+        bezelWidth: 18,
+        refractStrength: 13,
+        dispersion: 0.16,
+        rimOpacity: dark ? 0.85 : 0.95,
+        saturationBoost: 1.20,
+        brightnessBoost: dark ? 1.06 : 1.05
     })
 
     // 圆角令牌与同心圆角计算

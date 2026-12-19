@@ -103,6 +103,8 @@ class GameCard:
     path: str
     prefix: str
     vndb: str
+    bangumi: str = ""
+    ymgal: str = ""
     umu_gameid: str = "umu-default"
     umu_store: str = "none"
     cover_path: str = ""
@@ -133,6 +135,9 @@ class GameCard:
     gdrive: bool = False
 
     def __post_init__(self) -> None:
+        self.vndb = str(self.vndb or "").strip()
+        self.bangumi = str(self.bangumi or "").strip()
+        self.ymgal = str(self.ymgal or "").strip()
         if self.status not in VALID_STATUSES:
             self.status = "not_started"
         self.tags = normalize_str_list(self.tags)
@@ -165,6 +170,8 @@ class GameCard:
         temp_data["tags"] = raw_tags
 
         temp_data["developers"] = normalize_str_list(temp_data.get("developers"))
+        temp_data["bangumi"] = str(temp_data.get("bangumi") or "")
+        temp_data["ymgal"] = str(temp_data.get("ymgal") or "")
 
         raw_status = temp_data.get("status")
         last_played_val = str(temp_data.get("last_played") or "").strip()

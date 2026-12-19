@@ -3,6 +3,11 @@
 Notable changes for each release are listed below, newest first.
 
 ## [Unreleased]
+
+## [v1.0.0-beta.2]
+- Fixed the import center freezing when scanning large or slow drives (NTFS/exFAT). Folder scans and drag-and-drop now run in the background with live progress and a cancel button, candidates appear as they are found, scan depth is limited to 6 levels, recycle bins and system folders are skipped, and executables on drives without real permission bits are detected by extension only.
+- New metadata sources: **Bangumi** and **Ymgal (月幕)** alongside VNDB. Sources are queried in parallel, mismatched results are dropped by title similarity, and fields are merged by a configurable per-field priority. A new **Metadata** settings page controls source toggles, field priority, timeout and an optional Bangumi token. Games and portable `.vnmanager/meta.json` now store `bangumi` and `ymgal` IDs (older data stays compatible).
+- Reworked the visual material, window controls and motion system (Liquid Glass).
 - Renamed application to **VN Manager** (`vn-manager` binary/package `vn-manager-git`, Flatpak/desktop ID `io.github.shuigongyu.vnmanager`, updated icon set, and repository links moved to `ShuiGongYU/Visual-novel-manager-on-linux`).
 - Reworked the library sidebar with collapsible **Play Status**, **Tags** (multi-tag support), and **Developers** categories, flat All Games grid, and inspector status/tags/developer editing with batch VNDB developer fill.
 - Automatic data and config migration on startup: moves `~/.local/share/lvnm` to `~/.local/share/vn-manager` (falling back to `~/.local/share/lvnm` if moving fails), renames the Google Drive `LVNM` root folder to `VN Manager`, migrates `.lvnm_savedata_location.json` and `.lvnm_sources` to `.vnmanager_*`, and uninstalls the legacy `lvnm-window-tracker@linux-vn-manager-lvnm` GNOME extension when installing the updated one.

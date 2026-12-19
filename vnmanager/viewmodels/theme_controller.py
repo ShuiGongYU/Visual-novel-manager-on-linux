@@ -19,6 +19,8 @@ class ThemeController(QObject):
     accentColorChanged = Signal()
     reduceMotionChanged = Signal()
     reduceTransparencyChanged = Signal()
+    ambientGlowChanged = Signal()
+    liquidOpticsChanged = Signal()
 
     def __init__(
         self,
@@ -34,6 +36,8 @@ class ThemeController(QObject):
         self._accent: str = config.DEFAULT_THEME_ACCENT
         self._reduce_motion: bool = config.DEFAULT_REDUCE_MOTION
         self._reduce_transparency: bool = config.DEFAULT_REDUCE_TRANSPARENCY
+        self._ambient_glow: bool = config.DEFAULT_AMBIENT_GLOW
+        self._liquid_optics: bool = config.DEFAULT_LIQUID_OPTICS
         self._system_dark: bool = False
 
         self._load_initial()
@@ -59,6 +63,20 @@ class ThemeController(QObject):
         )
         self._reduce_transparency = self._validate_bool(
             raw_transparency, "减少透明度", config.DEFAULT_REDUCE_TRANSPARENCY
+        )
+
+        raw_ambient = self._settings.get(
+            config.USER_CONF_AMBIENT_GLOW, config.DEFAULT_AMBIENT_GLOW
+        )
+        self._ambient_glow = self._validate_bool(
+            raw_ambient, "动态氛围背景光", config.DEFAULT_AMBIENT_GLOW
+        )
+
+        raw_optics = self._settings.get(
+            config.USER_CONF_LIQUID_OPTICS, config.DEFAULT_LIQUID_OPTICS
+        )
+        self._liquid_optics = self._validate_bool(
+            raw_optics, "实时光学交互", config.DEFAULT_LIQUID_OPTICS
         )
 
     def _bind_system_color_scheme(self) -> None:
@@ -188,4 +206,44 @@ class ThemeController(QObject):
         get_reduce_transparency,
         set_reduce_transparency,
         notify=reduceTransparencyChanged,
+    )
+
+    def get_ambient_glow(self) -> bool:
+        return self._ambient_glow
+
+    def set_ambient_glow(self, value: bool) -> None:
+        validated = self._validate_bool(
+            value, "动态氛围背景光", config.DEFAULT_AMBIENT_GLOW
+        )
+        changed = validated != self._ambient_glow
+        self._ambient_glow = validated
+        self._save_setting(config.USER_CONF_AMBIENT_GLOW, validated)
+        if changed:
+            self.ambientGlowChanged.emit()
+
+    ambientGlow = Property(
+        bool,
+        get_ambient_glow,
+        set_ambient_glow,
+        notify=ambientGlowChanged,
+    )
+
+    def get_liquid_optics(self) -> bool:
+        return self._liquid_optics
+
+    def set_liquid_optics(self, value: bool) -> None:
+        validated = self._validate_bool(
+            value, "实时光学交互", config.DEFAULT_LIQUID_OPTICS
+        )
+        changed = validated != self._liquid_optics
+        self._liquid_optics = validated
+        self._save_setting(config.USER_CONF_LIQUID_OPTICS, validated)
+        if changed:
+            self.liquidOpticsChanged.emit()
+
+    liquidOptics = Property(
+        bool,
+        get_liquid_optics,
+        set_liquid_optics,
+        notify=liquidOpticsChanged,
     )

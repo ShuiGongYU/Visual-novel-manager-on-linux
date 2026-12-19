@@ -21,6 +21,7 @@ from core.importing.scanners.base import build_reuse_environment_plan, normalize
 from core.importing.scanners.folder_scanner import LocalFolderScanner
 from services.importing.import_pipeline import GameImportPipeline, ImportConflictKind, ImportOptions
 from services.managed_thread import ManagedThread
+from services.metadata.auto_match_service import AutoMatchService
 
 logger = logging.getLogger(__name__)
 
@@ -75,11 +76,13 @@ class _SourceScanWorker(ManagedThread):
             candidates, issues = LocalFolderScanner.scan_with_issues(
                 self.source,
                 sub_source_paths=sub_paths,
+                cancel_check=self._is_cancelled,
             )
             if self._is_cancelled():
                 self.cancelled.emit()
                 return
 
+            conflict_index = GameImportPipeline.build_conflict_index()
             items: list[ScanResultItem] = list(issues)
             imported_for_metadata: list[tuple[Any, str]] = []
             total = len(candidates)
@@ -92,7 +95,10 @@ class _SourceScanWorker(ManagedThread):
                 item_path = candidate.executable_path or candidate.root_dir
                 self.progress_changed.emit(candidate.root_dir or item_path, idx, total)
 
-                conflict_kind, existing_name = GameImportPipeline.check_conflict(candidate)
+                conflict_kind, existing_name = GameImportPipeline.check_conflict(
+                    candidate,
+                    index=conflict_index,
+                )
                 if conflict_kind == ImportConflictKind.PATH_EXISTS:
                     items.append(
                         ScanResultItem(
@@ -177,7 +183,7 @@ class _SourceScanWorker(ManagedThread):
                     worker_opts = replace(self.options, auto_fetch_metadata=False)
                     card = GameImportPipeline.register_game_atomic(candidate, worker_opts)
                     self.candidate_found.emit(candidate)
-                    if self.options.auto_fetch_metadata and card.vndb and not card.cover_path:
+                    if self.options.auto_fetch_metadata and (not card.cover_path or not card.vndb):
                         imported_for_metadata.append((card, candidate.root_dir))
                     items.append(
                         ScanResultItem(
@@ -335,10 +341,21 @@ class SourceScanService(QObject):
             self.scanFailed.emit(str(exc))
             return
 
+        auto_match_targets: list[tuple[Any, str]] = []
         for card, root_dir in imported_for_metadata:
-            GameImportPipeline.trigger_auto_metadata(
-                card,
-                root_dir,
+            if card.vndb:
+                if not card.cover_path:
+                    GameImportPipeline.trigger_auto_metadata(
+                        card,
+                        root_dir,
+                        save_local_meta=self._active_options.save_local_meta,
+                    )
+            else:
+                auto_match_targets.append((card, root_dir))
+
+        if auto_match_targets:
+            AutoMatchService.get_instance().enqueue_cards(
+                auto_match_targets,
                 save_local_meta=self._active_options.save_local_meta,
             )
 

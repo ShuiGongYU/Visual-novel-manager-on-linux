@@ -171,21 +171,37 @@ FocusScope {
         readonly property int _rowHeight: root.compact ? (Theme.controlHeightMd + Theme.spaceXs) : (70 + Theme.spaceSm * 2)
         implicitHeight: Math.min(Theme.space3xl * 9, suggestionList.count * _rowHeight) + topPadding + bottomPadding
 
+        property bool _active: false
+
+        exit: Transition {
+            PauseAnimation { duration: Motion.exitDurationQuick }
+        }
+
         SpringValue {
             id: openSpring
             preset: Motion.quick
             value: 0
-            target: suggestionPopup.opened ? 1 : 0
+            target: suggestionPopup._active ? 1 : 0
         }
 
         onAboutToShow: {
-            openSpring.value = 0
-            openSpring.velocity = 0
+            if (!visible) {
+                openSpring.jump(0)
+            }
+            _active = true
+        }
+
+        onAboutToHide: {
+            _active = false
+        }
+
+        onClosed: {
+            _active = false
         }
 
         onOpened: bgGlass.updateCaptureRect()
 
-        scale: 0.96 + 0.04 * openSpring.value
+        scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * openSpring.value)
         opacity: openSpring.value
 
         background: LGlass {
@@ -193,14 +209,14 @@ FocusScope {
             level: "regular"
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem
-            active: suggestionPopup.opened
+            active: suggestionPopup._active
         }
 
         contentItem: ListView {
             id: suggestionList
             objectName: "autocompleteList"
             clip: true
-            model: suggestionPopup.opened ? root.model : []
+            model: suggestionPopup.visible ? root.model : []
             currentIndex: root.highlightedIndex
             ScrollBar.vertical: LScrollBar {}
 

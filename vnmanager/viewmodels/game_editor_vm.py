@@ -221,7 +221,7 @@ class GameEditorViewModel(QObject):
     @staticmethod
     def _configured_autocomplete_source() -> str:
         source = SettingsManager().get(config.USER_CONF_NAME_AUTOCOMPLETE, "vndb")
-        return source if source in ("vndb", "sgdb", "none") else "vndb"
+        return source if source in ("vndb", "bangumi", "ymgal", "sgdb", "none") else "vndb"
 
     def _on_suggestion_api_key_missing(self) -> None:
         self.errorOccurred.emit(
@@ -981,10 +981,20 @@ class GameEditorViewModel(QObject):
             return
         chosen = items[index]
         data = chosen.get("data") or {}
-        if self._name_suggestions.get_source() == "sgdb":
+        source = self._name_suggestions.get_source()
+        if source == "sgdb":
             title = str(data.get("name") or chosen.get("title") or "")
             raw_id = data.get("id")
             meta_id = f"sgdb{raw_id}" if raw_id is not None else ""
+        elif source in ("bangumi", "ymgal"):
+            title = str(data.get("title") or chosen.get("title") or "")
+            raw_id = str(data.get("id") or chosen.get("id") or "").strip()
+            if self._current_card is not None and raw_id:
+                if source == "bangumi":
+                    self._current_card.bangumi = raw_id
+                else:
+                    self._current_card.ymgal = raw_id
+            meta_id = ""
         else:
             title = str(data.get("title") or chosen.get("title") or "")
             meta_id = str(data.get("id") or chosen.get("id") or "")
