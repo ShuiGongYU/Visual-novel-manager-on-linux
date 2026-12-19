@@ -187,6 +187,9 @@ def create_main_window(
     gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)
     game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
+    game_editor.modeChanged.connect(
+        lambda: library_vm.clearPendingNewGameFolder() if game_editor.mode == "" else None
+    )
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.deleted.connect(lambda *_: prefixes_vm.refresh())
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
@@ -212,6 +215,8 @@ def create_main_window(
             scan_result.openForSource(source_id)
 
     import_center.importFinished.connect(_on_import_finished)
+    import_center.sourcesChanged.connect(library_sources.refresh)
+    import_center.sourcesChanged.connect(library_vm.refresh)
     library_sources.previewReady.connect(import_center.loadPreviewFromSource)
     library_sources.scanCompleted.connect(_on_source_scan_completed)
     scan_result.itemResolved.connect(library_vm.refresh)

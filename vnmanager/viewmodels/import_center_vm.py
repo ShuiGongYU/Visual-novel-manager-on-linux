@@ -279,6 +279,9 @@ class ImportCenterViewModel(QObject):
     errorOccurred = Signal(str, str)
     importFinished = Signal(str)
     folderPickerRequested = Signal()
+    libraryPickerRequested = Signal()
+    sourcesChanged = Signal()
+    toastRequested = Signal(str, str)
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -647,6 +650,49 @@ class ImportCenterViewModel(QObject):
         """打开导入弹窗并请求弹出文件夹选择器。"""
         self.openCenter()
         self.folderPickerRequested.emit()
+
+    @Slot()
+    def openAddLibrary(self) -> None:
+        """请求弹出目录选择器以添加游戏库并扫描。"""
+        self.libraryPickerRequested.emit()
+
+    @Slot(str, result=bool)
+    def addLibraryAndScan(self, folder_url: str) -> bool:
+        """将选中目录登记为常驻游戏库（去重复用），随后打开导入弹窗并扫描。"""
+        local = self._to_local_path(folder_url)
+        if not local or not Path(local).is_dir():
+            self.errorOccurred.emit(
+                self._tr("Add Game Library"),
+                self._tr("Selected folder does not exist."),
+            )
+            return False
+
+        norm_folder = normalize_path(local)
+        try:
+            source, created = SourceRepository.ensure_local_folder(norm_folder)
+        except (OSError, ValueError) as exc:
+            logger.error("登记游戏库目录失败: %s", exc)
+            self.errorOccurred.emit(
+                self._tr("Add Game Library"),
+                str(exc),
+            )
+            return False
+
+        if created:
+            self.sourcesChanged.emit()
+            self.toastRequested.emit(
+                self._tr("Added game library \"%1\"").replace("%1", source.name),
+                "success",
+            )
+        else:
+            self.toastRequested.emit(
+                self._tr("Game library \"%1\" already exists, scanning folder…").replace(
+                    "%1", source.name
+                ),
+                "info",
+            )
+
+        return self.scanAdHocFolder(source.path)
 
     @Slot()
     def close(self) -> None:

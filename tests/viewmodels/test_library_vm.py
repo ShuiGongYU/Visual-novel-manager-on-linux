@@ -459,3 +459,59 @@ def test_extract_cover_accent_color_and_fallbacks(tmp_path):
     assert gray_img.save(str(gray_path))
     assert _extract_cover_accent(str(gray_path)).alpha() == 0
     assert _extract_cover_accent(str(tmp_path / "missing.png")).alpha() == 0
+
+
+def test_library_vm_folder_reorder_picker_and_pending_new_game(qapp, monkeypatch):
+    _reset_singletons(monkeypatch)
+    GameManager.add_game("/games/a.exe", "Alpha", config.NATIVE_PREFIX_NAME, "")
+    GameManager.add_game("/games/b.exe", "Beta", config.NATIVE_PREFIX_NAME, "")
+    GameManager.add_game("/games/g.exe", "Gamma", config.NATIVE_PREFIX_NAME, "")
+
+    vm = LibraryViewModel()
+    f1 = vm.createFolder("First")
+    f2 = vm.createFolder("Second")
+    f3 = vm.createFolder("Third")
+    vm.addGameToFolder("Alpha", f1)
+
+    # 上移/下移禁用边界与重排
+    items = _group_by_id(vm, "folders")["items"]
+    assert [(it["filterValue"], it["canMoveUp"], it["canMoveDown"]) for it in items] == [
+        (f1, False, True),
+        (f2, True, True),
+        (f3, True, False),
+    ]
+    assert vm.moveFolder(f1, -1) is False
+    assert vm.moveFolder(f1, 1) is True
+    assert [it["filterValue"] for it in _group_by_id(vm, "folders")["items"]] == [f2, f1, f3]
+    assert vm.reorderFolder(f3, 0) is True
+    assert [it["filterValue"] for it in _group_by_id(vm, "folders")["items"]] == [f3, f2, f1]
+
+    # 选择面板：预勾选、搜索过滤、切换与提交
+    vm.openFolderPicker(f1)
+    picker = vm.folderPickerModel
+    assert picker.rowCount() == 3
+    assert picker.data(picker.index(0, 0), picker.CheckedRole) is True
+    assert picker.data(picker.index(1, 0), picker.CheckedRole) is False
+
+    vm.setFolderPickerSearch("gam")
+    assert picker.rowCount() == 1
+    assert picker.data(picker.index(0, 0), picker.NameRole) == "Gamma"
+    vm.toggleFolderPickerRow(0)
+    vm.setFolderPickerSearch("")
+    assert picker.rowCount() == 3
+    assert vm.commitFolderPicker() is True
+    assert vm.foldersOfGame("Alpha") == [f1]
+    assert vm.foldersOfGame("Gamma") == [f1]
+
+    # 待归入文件夹：新建保存自动加入；取消或编辑模式不加入
+    vm.setPendingNewGameFolder(f2)
+    GameManager.add_game("/games/d.exe", "Delta", config.NATIVE_PREFIX_NAME, "")
+    vm.onGameSaved("", "Delta")
+    assert vm.foldersOfGame("Delta") == [f2]
+
+    vm.setPendingNewGameFolder(f3)
+    vm.clearPendingNewGameFolder()
+    GameManager.add_game("/games/e.exe", "Epsilon", config.NATIVE_PREFIX_NAME, "")
+    vm.onGameSaved("", "Epsilon")
+    assert vm.foldersOfGame("Epsilon") == []
+

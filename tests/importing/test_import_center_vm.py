@@ -265,3 +265,49 @@ def test_import_center_open_folder_import_opens_and_requests_picker(qapp, tmp_pa
     assert vm.opened is True
     assert picker_requests == [True]
     vm.close()
+
+
+def test_import_center_add_library_and_scan_registers_once_and_handles_errors(qapp, tmp_path):
+    from PySide6.QtCore import QUrl
+    from core.importing.repositories import SourceRepository
+
+    lib_dir = tmp_path / "MyLibrary"
+    (lib_dir / "GameA").mkdir(parents=True)
+    (lib_dir / "GameA" / "game.exe").write_bytes(b"exe")
+
+    vm = ImportCenterViewModel()
+    source_signals = []
+    toasts = []
+    errors = []
+    picker_requests = []
+    vm.sourcesChanged.connect(lambda: source_signals.append(True))
+    vm.toastRequested.connect(lambda text, kind: toasts.append((text, kind)))
+    vm.errorOccurred.connect(lambda title, msg: errors.append((title, msg)))
+    vm.libraryPickerRequested.connect(lambda: picker_requests.append(True))
+
+    vm.openAddLibrary()
+    assert picker_requests == [True]
+
+    # 1. 不存在的目录给出错误提示且不登记
+    assert vm.addLibraryAndScan(QUrl.fromLocalFile(str(tmp_path / "missing")).toString()) is False
+    assert len(errors) == 1
+    assert SourceRepository.list_sources() == []
+
+    # 2. 首次添加登记常驻目录并扫描
+    folder_url = QUrl.fromLocalFile(str(lib_dir)).toString()
+    assert vm.addLibraryAndScan(folder_url) is True
+    assert _wait_until(lambda: not vm.scanning)
+    sources = SourceRepository.list_sources()
+    assert len(sources) == 1
+    assert sources[0].name == "MyLibrary"
+    assert len(source_signals) == 1
+    assert toasts[-1][1] == "success"
+    assert vm.batchCount == 1
+
+    # 3. 再次选择同目录不重复登记，复用并提示 info
+    assert vm.addLibraryAndScan(str(lib_dir) + "/") is True
+    assert _wait_until(lambda: not vm.scanning)
+    assert len(SourceRepository.list_sources()) == 1
+    assert len(source_signals) == 1
+    assert toasts[-1][1] == "info"
+    vm.close()

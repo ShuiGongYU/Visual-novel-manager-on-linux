@@ -310,31 +310,28 @@ class LibrarySourcesViewModel(QObject):
             return False
 
         norm_path = normalize_path(local)
-        existing = SourceRepository.list_sources()
-        for src in existing:
-            if normalize_path(src.path) == norm_path:
-                self.errorOccurred.emit(
-                    self._tr("Add Source"),
-                    self._tr("This folder has already been added as a source."),
-                )
-                return False
+        try:
+            _, created = SourceRepository.ensure_local_folder(
+                norm_path,
+                name=name,
+                default_prefix=default_prefix,
+                scan_subfolders=scan_subfolders,
+                auto_scan_on_start=auto_scan_on_start,
+                save_local_meta=save_local_meta,
+                removable=removable,
+            )
+        except (OSError, ValueError) as exc:
+            logger.error("添加游戏导入源失败: %s", exc)
+            self.errorOccurred.emit(self._tr("Add Source"), str(exc))
+            return False
 
-        existing_ids = {src.id for src in existing}
-        source_id = self._generate_source_id(existing_ids)
-        clean_name = str(name or "").strip() or Path(norm_path).name or norm_path
+        if not created:
+            self.errorOccurred.emit(
+                self._tr("Add Source"),
+                self._tr("This folder has already been added as a source."),
+            )
+            return False
 
-        source = GameSource(
-            id=source_id,
-            name=clean_name,
-            path=norm_path,
-            source_type=SourceType.LOCAL_FOLDER,
-            scan_subfolders=bool(scan_subfolders),
-            default_prefix=str(default_prefix or "").strip(),
-            auto_scan_on_start=bool(auto_scan_on_start),
-            save_local_meta=bool(save_local_meta),
-            removable=bool(removable),
-        )
-        SourceRepository.upsert_source(source)
         self.refresh()
         return True
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import (
+    QAbstractListModel,
     QCoreApplication,
     QModelIndex,
     QObject,
@@ -171,6 +172,93 @@ class GameProxyModel(QSortFilterProxyModel):
         return left.name.lower() < right.name.lower()
 
 
+class FolderGamePickerModel(QAbstractListModel):
+    """文件夹成员选择面板列表模型：支持名称搜索过滤与多选勾选。"""
+
+    NameRole = Qt.ItemDataRole.UserRole + 1
+    PrefixRole = Qt.ItemDataRole.UserRole + 2
+    CheckedRole = Qt.ItemDataRole.UserRole + 3
+
+    def __init__(self, parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        self._all_entries: list[tuple[str, str]] = []
+        self._checked_names: set[str] = set()
+        self._search_query = ""
+        self._visible_indices: list[int] = []
+
+    def rowCount(
+        self,
+        parent: QModelIndex | QPersistentModelIndex = QModelIndex(),
+    ) -> int:
+        if parent.isValid():
+            return 0
+        return len(self._visible_indices)
+
+    def roleNames(self) -> dict[int, bytes]:
+        return {
+            self.NameRole: b"name",
+            self.PrefixRole: b"prefix",
+            self.CheckedRole: b"checked",
+        }
+
+    def data(
+        self,
+        index: QModelIndex | QPersistentModelIndex,
+        role: int = Qt.ItemDataRole.DisplayRole,
+    ) -> Any:
+        if not index.isValid():
+            return None
+        row = index.row()
+        if row < 0 or row >= len(self._visible_indices):
+            return None
+        name, prefix = self._all_entries[self._visible_indices[row]]
+        if role in (self.NameRole, Qt.ItemDataRole.DisplayRole):
+            return name
+        if role == self.PrefixRole:
+            return prefix
+        if role == self.CheckedRole:
+            return name in self._checked_names
+        return None
+
+    def _rebuild_visible(self) -> None:
+        self.beginResetModel()
+        if not self._search_query:
+            self._visible_indices = list(range(len(self._all_entries)))
+        else:
+            q = self._search_query
+            self._visible_indices = [
+                i for i, (name, _) in enumerate(self._all_entries) if q in name.lower()
+            ]
+        self.endResetModel()
+
+    def load(self, entries: list[tuple[str, str]], checked_names: set[str]) -> None:
+        self._all_entries = sorted(entries, key=lambda item: item[0].lower())
+        self._checked_names = set(checked_names)
+        self._search_query = ""
+        self._rebuild_visible()
+
+    def set_search(self, query: str) -> None:
+        normalized = (query or "").strip().lower()
+        if normalized == self._search_query:
+            return
+        self._search_query = normalized
+        self._rebuild_visible()
+
+    def toggle_row(self, row: int) -> None:
+        if row < 0 or row >= len(self._visible_indices):
+            return
+        name, _ = self._all_entries[self._visible_indices[row]]
+        if name in self._checked_names:
+            self._checked_names.remove(name)
+        else:
+            self._checked_names.add(name)
+        idx = self.index(row, 0)
+        self.dataChanged.emit(idx, idx, [self.CheckedRole])
+
+    def selected_names(self) -> list[str]:
+        return [name for name, _ in self._all_entries if name in self._checked_names]
+
+
 _COVER_ACCENT_CACHE: dict[str, QColor] = {}
 
 
@@ -281,6 +369,9 @@ class LibraryViewModel(QObject):
 
         self._list_model = GameListModel(self)
         self._proxy = GameProxyModel(self._list_model, parent=self)
+        self._folder_picker_model = FolderGamePickerModel(self)
+        self._folder_picker_id = ""
+        self._pending_new_game_folder_id = ""
 
         self._search_text = ""
         self._debounced_query = ""
@@ -366,6 +457,11 @@ class LibraryViewModel(QObject):
         return self._proxy
 
     model = Property(QObject, get_model, constant=True)
+
+    def get_folder_picker_model(self) -> FolderGamePickerModel:
+        return self._folder_picker_model
+
+    folderPickerModel = Property(QObject, get_folder_picker_model, constant=True)
 
     def get_total_count(self) -> int:
         return self._list_model.rowCount()
@@ -676,8 +772,10 @@ class LibraryViewModel(QObject):
                 "text": f["name"],
                 "icon": "folder",
                 "count": len(folder_games_map.get(f["id"], set())),
+                "canMoveUp": idx > 0,
+                "canMoveDown": idx < len(folders) - 1,
             }
-            for f in folders
+            for idx, f in enumerate(folders)
         ]
         groups.append(
             {
@@ -836,6 +934,74 @@ class LibraryViewModel(QObject):
     @Slot(str, result="QStringList")
     def foldersOfGame(self, game: str) -> list[str]:
         return self._folder_mgr.folders_of(game)
+
+    @Slot(str, int, result=bool)
+    def moveFolder(self, folder_id: str, offset: int) -> bool:
+        if not self._folder_mgr.move(folder_id, offset):
+            return False
+        self._rebuild_sidebar_groups()
+        return True
+
+    @Slot(str, int, result=bool)
+    def reorderFolder(self, folder_id: str, target_index: int) -> bool:
+        folders = self._folder_mgr.list_folders()
+        ids = [f["id"] for f in folders]
+        if folder_id not in ids or len(ids) <= 1:
+            return False
+        clamped = max(0, min(len(ids) - 1, int(target_index)))
+        cur_idx = ids.index(folder_id)
+        if cur_idx == clamped:
+            return False
+        ids.pop(cur_idx)
+        ids.insert(clamped, folder_id)
+        if not self._folder_mgr.reorder(ids):
+            return False
+        self._rebuild_sidebar_groups()
+        return True
+
+    @Slot(str)
+    def openFolderPicker(self, folder_id: str) -> None:
+        self._folder_picker_id = folder_id or ""
+        entries = [
+            (entry.name, entry.prefix)
+            for row in range(self._list_model.rowCount())
+            if (entry := self._list_model.item_at(row)) is not None
+        ]
+        folders = self._folder_mgr.list_folders()
+        target = next((f for f in folders if f["id"] == self._folder_picker_id), None)
+        checked = set(target["games"]) if target is not None else set()
+        self._folder_picker_model.load(entries, checked)
+
+    @Slot(str)
+    def setFolderPickerSearch(self, query: str) -> None:
+        self._folder_picker_model.set_search(query)
+
+    @Slot(int)
+    def toggleFolderPickerRow(self, row: int) -> None:
+        self._folder_picker_model.toggle_row(row)
+
+    @Slot(result=bool)
+    def commitFolderPicker(self) -> bool:
+        if not self._folder_picker_id:
+            return False
+        ok = self._folder_mgr.set_games(
+            self._folder_picker_id,
+            self._folder_picker_model.selected_names(),
+        )
+        self._folder_picker_id = ""
+        if not ok:
+            return False
+        self._rebuild_sidebar_groups()
+        self.countsChanged.emit()
+        return True
+
+    @Slot(str)
+    def setPendingNewGameFolder(self, folder_id: str) -> None:
+        self._pending_new_game_folder_id = str(folder_id or "").strip()
+
+    @Slot()
+    def clearPendingNewGameFolder(self) -> None:
+        self._pending_new_game_folder_id = ""
 
     @Slot(str, result="QVariantMap")
     def menuStateFor(self, name: str) -> dict[str, Any]:
@@ -1021,7 +1187,14 @@ class LibraryViewModel(QObject):
             self.errorOccurred.emit(self._tr("Error"), str(exc))
 
     @Slot(str, str)
-    def onGameSaved(self, _original_name: str, new_name: str) -> None:
+    def onGameSaved(self, original_name: str, new_name: str) -> None:
+        pending_folder = self._pending_new_game_folder_id
+        if original_name == "" and pending_folder and new_name:
+            self._pending_new_game_folder_id = ""
+            try:
+                self._folder_mgr.add_game(pending_folder, new_name)
+            except ValueError:
+                pass
         self.refresh()
         if new_name:
             self.set_selected_name(new_name)
