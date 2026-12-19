@@ -168,6 +168,57 @@ class FolderManager:
         self._save_folders(folders)
         return True
 
+    def set_games(self, folder_id: str, game_names: list[str]) -> bool:
+        if not isinstance(folder_id, str) or not folder_id:
+            return False
+        folders = self._load_folders()
+        target = next((f for f in folders if f["id"] == folder_id), None)
+        if target is None:
+            return False
+        cleaned = _dedupe_str_list(game_names)
+        if target["games"] == cleaned:
+            return True
+        target["games"] = cleaned
+        self._save_folders(folders)
+        return True
+
+    def move(self, folder_id: str, offset: int) -> bool:
+        if not isinstance(folder_id, str) or not folder_id or offset == 0:
+            return False
+        folders = self._load_folders()
+        idx = next((i for i, f in enumerate(folders) if f["id"] == folder_id), -1)
+        if idx < 0:
+            return False
+        new_idx = idx + int(offset)
+        if new_idx < 0 or new_idx >= len(folders):
+            return False
+        folders[idx], folders[new_idx] = folders[new_idx], folders[idx]
+        self._save_folders(folders)
+        return True
+
+    def reorder(self, ordered_ids: list[str]) -> bool:
+        if not isinstance(ordered_ids, list) or not ordered_ids:
+            return False
+        folders = self._load_folders()
+        if len(folders) <= 1:
+            return False
+        by_id = {f["id"]: f for f in folders}
+        reordered: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for fid in ordered_ids:
+            if isinstance(fid, str) and fid in by_id and fid not in seen:
+                seen.add(fid)
+                reordered.append(by_id[fid])
+        if not reordered:
+            return False
+        for folder in folders:
+            if folder["id"] not in seen:
+                reordered.append(folder)
+        if [f["id"] for f in reordered] == [f["id"] for f in folders]:
+            return False
+        self._save_folders(reordered)
+        return True
+
     def folders_of(self, game_name: str) -> list[str]:
         if not isinstance(game_name, str) or not game_name:
             return []

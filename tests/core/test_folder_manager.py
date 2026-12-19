@@ -116,3 +116,32 @@ def test_folder_corrupted_data_fallback_and_logging(caplog):
         {"id": "ok3", "name": "BadGames", "games": []},
     ]
     assert len(caplog.records) >= 5
+
+
+def test_folder_set_games_move_and_reorder():
+    mgr = FolderManager()
+    f1 = mgr.create("First")
+    f2 = mgr.create("Second")
+    f3 = mgr.create("Third")
+
+    # 批量设置成员去重保序，非法文件夹返回 False
+    assert mgr.set_games("missing", ["A"]) is False
+    assert mgr.set_games(f1["id"], ["GameB", "GameA", "GameB", ""]) is True
+    assert mgr.folders_of("GameA") == [f1["id"]]
+    assert next(f for f in mgr.list_folders() if f["id"] == f1["id"])["games"] == ["GameB", "GameA"]
+
+    # move 越界与非法 id 兜底
+    assert mgr.move("missing", 1) is False
+    assert mgr.move(f1["id"], 0) is False
+    assert mgr.move(f1["id"], -1) is False
+    assert mgr.move(f3["id"], 1) is False
+    assert mgr.move(f1["id"], 1) is True
+    assert [f["id"] for f in mgr.list_folders()] == [f2["id"], f1["id"], f3["id"]]
+
+    # reorder 重排、忽略非法 id 与无效输入兜底
+    assert mgr.reorder([]) is False
+    assert mgr.reorder(["unknown"]) is False
+    assert mgr.reorder([f2["id"], f1["id"], f3["id"]]) is False
+    assert mgr.reorder([f3["id"], "unknown", f1["id"]]) is True
+    assert [f["id"] for f in mgr.list_folders()] == [f3["id"], f1["id"], f2["id"]]
+

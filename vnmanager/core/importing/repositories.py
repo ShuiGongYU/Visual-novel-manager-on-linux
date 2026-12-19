@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
 from core import config
-from core.importing.models import GameSource, ScanResult
+from core.importing.models import GameSource, ScanResult, SourceType
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +110,57 @@ class SourceRepository:
             source.dont_scan_paths.append(normalized)
             SourceRepository.upsert_source(source)
         return True
+
+    @staticmethod
+    def find_by_path(path: str) -> Optional[GameSource]:
+        norm = _normalize_path(path)
+        if not norm:
+            return None
+        for src in SourceRepository.list_sources():
+            if _normalize_path(src.path) == norm:
+                return src
+        return None
+
+    @staticmethod
+    def ensure_local_folder(
+        path: str,
+        *,
+        name: str = "",
+        default_prefix: str = "",
+        scan_subfolders: bool = True,
+        auto_scan_on_start: bool = False,
+        save_local_meta: bool = True,
+        removable: bool = False,
+    ) -> tuple[GameSource, bool]:
+        """按规范化路径查找或创建本地文件夹导入源，返回 (source, created)。"""
+        norm = _normalize_path(path)
+        if not norm:
+            raise ValueError("Source path cannot be empty")
+        existing = SourceRepository.list_sources()
+        for src in existing:
+            if _normalize_path(src.path) == norm:
+                return src, False
+
+        existing_ids = {src.id for src in existing}
+        while True:
+            candidate_id = f"src-{uuid.uuid4().hex[:10]}"
+            if candidate_id not in existing_ids:
+                break
+
+        clean_name = str(name or "").strip() or Path(norm).name or norm
+        source = GameSource(
+            id=candidate_id,
+            name=clean_name,
+            path=norm,
+            source_type=SourceType.LOCAL_FOLDER,
+            scan_subfolders=bool(scan_subfolders),
+            default_prefix=str(default_prefix or "").strip(),
+            auto_scan_on_start=bool(auto_scan_on_start),
+            save_local_meta=bool(save_local_meta),
+            removable=bool(removable),
+        )
+        SourceRepository.upsert_source(source)
+        return source, True
 
 
 class ScanResultRepository:
