@@ -4,7 +4,7 @@ import logging
 import os
 import re
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
 logger = logging.getLogger(__name__)
@@ -12,11 +12,16 @@ logger = logging.getLogger(__name__)
 # 秒退判定窗口（秒）
 QUICK_EXIT_THRESHOLD_SECONDS = 5.0
 
+# 高置信度 Wine 致命启动错误，允许在退出码为 0 时判定启动崩溃
 _FATAL_LOG_PATTERNS = (
     re.compile(r"wine:\s*failed to open\b.*", re.IGNORECASE),
     re.compile(r"wine:\s*could not load\b.*", re.IGNORECASE),
     re.compile(r"wine:\s*cannot find\b.*", re.IGNORECASE),
     re.compile(r"wine:\s*bad exe format\b.*", re.IGNORECASE),
+)
+
+# 通用错误特征，仅在进程以非零退出码退出时用于提取关键日志行
+_NONZERO_LOG_PATTERNS = (
     re.compile(r"exec format error.*", re.IGNORECASE),
     re.compile(r"cannot execute binary file.*", re.IGNORECASE),
     re.compile(r"no such file or directory.*", re.IGNORECASE),
@@ -31,6 +36,16 @@ class LaunchIssue:
     severity: str  # "error" | "warning"
     message: str
     suggestion: str = ""
+    params: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LaunchCrashInfo:
+    elapsed_seconds: float
+    returncode: Optional[int]
+    log_line: str = ""
+    is_fatal_log: bool = False
+    is_failed_to_open: bool = False
 
 
 def _normalize_locale(value: str) -> str:
@@ -84,6 +99,7 @@ def _check_env_locales(
 
     issues: list[LaunchIssue] = []
     seen_missing: set[str] = set()
+    has_non_ascii = _has_non_ascii(game_path)
     for key in ("LC_ALL", "LANG"):
         raw = str(envvar.get(key, "") or "").strip()
         if not raw:
@@ -95,26 +111,29 @@ def _check_env_locales(
             continue
         seen_missing.add(raw)
 
-        if _has_non_ascii(game_path):
+        if has_non_ascii:
             msg = (
-                f"环境变量 {key}={raw} 对应的 locale 在系统中未安装，"
-                "且游戏路径包含非 ASCII 字符，Wine 可能退回 ASCII 导致无法打开文件。"
+                f"Locale '{raw}' from {key} is not installed, and the game path contains "
+                "non-ASCII characters. Wine may fall back to ASCII and fail to open the file."
             )
+            code = "missing_locale_non_ascii"
         else:
             msg = (
-                f"环境变量 {key}={raw} 对应的 locale 在系统中未安装，"
-                "程序可能退回 ASCII 并出现乱码或异常。"
+                f"Locale '{raw}' from {key} is not installed. "
+                "The application may fall back to ASCII and display garbled text."
             )
+            code = "missing_locale"
         suggestion = (
-            f"请在系统中生成 {raw}（例如在 /etc/locale.gen 取消注释后执行 sudo locale-gen），"
-            f"或在游戏设置中移除/更换 {key}。"
+            f"Generate '{raw}' on the system (uncomment it in /etc/locale.gen and run "
+            f"'sudo locale-gen'), or remove/change {key} in game settings."
         )
         issues.append(
             LaunchIssue(
-                code="missing_locale",
+                code=code,
                 severity="warning",
                 message=msg,
                 suggestion=suggestion,
+                params={"key": key, "value": raw},
             )
         )
     return issues
@@ -133,22 +152,26 @@ class LaunchPreflight:
         game_path = str(getattr(game_card, "path", "") or "").strip()
 
         if not game_path or not os.path.isfile(game_path):
+            display_path = game_path or "(empty)"
             issues.append(
                 LaunchIssue(
                     code="missing_executable",
                     severity="error",
-                    message=f"可执行文件不存在：{game_path or '(空)'}",
-                    suggestion="请在游戏设置中重新指定有效的主程序路径。",
+                    message=f"Executable not found: {display_path}",
+                    suggestion="Select a valid executable path in game settings.",
+                    params={"path": display_path},
                 )
             )
 
         if not prefix_info:
+            prefix_name = str(getattr(game_card, "prefix", "") or "")
             issues.append(
                 LaunchIssue(
                     code="missing_prefix",
                     severity="error",
-                    message=f"找不到 Prefix 配置：{getattr(game_card, 'prefix', '')}",
-                    suggestion="请在游戏设置中重新选择有效的 Prefix。",
+                    message=f"Prefix configuration not found: {prefix_name}",
+                    suggestion="Select a valid prefix in game settings.",
+                    params={"prefix": prefix_name},
                 )
             )
         else:
@@ -160,8 +183,9 @@ class LaunchPreflight:
                         LaunchIssue(
                             code="missing_runner",
                             severity="error",
-                            message=f"Runner 路径不存在：{runner}",
-                            suggestion="请在 Runner 管理中重新安装或为该 Prefix 更换 Runner。",
+                            message=f"Runner path not found: {runner}",
+                            suggestion="Reinstall the runner or choose another one for this prefix.",
+                            params={"runner": runner},
                         )
                     )
 
@@ -173,25 +197,80 @@ class LaunchPreflight:
 
 
 def format_preflight_issues(issues: Iterable[LaunchIssue]) -> str:
-    """将预检问题列表格式化为可读文本。"""
+    """将预检问题列表格式化为英文可读文本。"""
     parts: list[str] = []
     for issue in issues:
         if issue.suggestion:
-            parts.append(f"• {issue.message}\n  建议：{issue.suggestion}")
+            parts.append(f"• {issue.message}\n  Suggestion: {issue.suggestion}")
         else:
             parts.append(f"• {issue.message}")
     return "\n\n".join(parts)
 
 
-def _find_fatal_log_line(log_text: str) -> str:
+def _match_log_line(log_text: str, patterns: tuple[re.Pattern[str], ...]) -> str:
     for line in reversed(log_text.splitlines()):
         stripped = line.strip()
         if not stripped:
             continue
-        for pattern in _FATAL_LOG_PATTERNS:
+        for pattern in patterns:
             if pattern.search(stripped):
                 return stripped
     return ""
+
+
+def detect_launch_crash(
+    log_text: str,
+    returncode: Optional[int],
+    elapsed_seconds: float,
+    quick_exit_threshold: float = QUICK_EXIT_THRESHOLD_SECONDS,
+) -> Optional[LaunchCrashInfo]:
+    """若进程在启动后短时间内异常退出，返回结构化崩溃信息；正常退出返回 None。"""
+    if elapsed_seconds > quick_exit_threshold:
+        return None
+
+    text = log_text or ""
+    fatal_line = _match_log_line(text, _FATAL_LOG_PATTERNS)
+    has_nonzero_exit = returncode is not None and returncode != 0
+    if not has_nonzero_exit and not fatal_line:
+        return None
+
+    if fatal_line:
+        return LaunchCrashInfo(
+            elapsed_seconds=elapsed_seconds,
+            returncode=returncode,
+            log_line=fatal_line,
+            is_fatal_log=True,
+            is_failed_to_open="failed to open" in fatal_line.lower(),
+        )
+
+    matched_line = _match_log_line(text, _NONZERO_LOG_PATTERNS)
+    if not matched_line:
+        tail_lines = [line.strip() for line in text.splitlines() if line.strip()]
+        if tail_lines:
+            matched_line = tail_lines[-1]
+
+    return LaunchCrashInfo(
+        elapsed_seconds=elapsed_seconds,
+        returncode=returncode,
+        log_line=matched_line,
+        is_fatal_log=False,
+        is_failed_to_open=False,
+    )
+
+
+def format_launch_crash_summary(info: LaunchCrashInfo) -> str:
+    """将结构化崩溃信息格式化为英文可读摘要。"""
+    exit_label = f"exit code {info.returncode}" if info.returncode is not None else "abnormal exit"
+    details = [f"Process exited {info.elapsed_seconds:.1f}s after launch ({exit_label})."]
+
+    if info.log_line:
+        label = "Key log" if info.is_fatal_log else "Last log"
+        details.append(f"{label}: {info.log_line}")
+        if info.is_failed_to_open:
+            details.append(
+                "Hint: verify the executable path and ensure the configured locale is installed."
+            )
+    return "\n".join(details)
 
 
 def extract_launch_error_summary(
@@ -200,26 +279,13 @@ def extract_launch_error_summary(
     elapsed_seconds: float,
     quick_exit_threshold: float = QUICK_EXIT_THRESHOLD_SECONDS,
 ) -> Optional[str]:
-    """若进程在启动后短时间内异常退出，返回可读错误摘要；正常退出返回 None。"""
-    if elapsed_seconds > quick_exit_threshold:
+    """若进程在启动后短时间内异常退出，返回英文可读错误摘要；正常退出返回 None。"""
+    info = detect_launch_crash(
+        log_text,
+        returncode,
+        elapsed_seconds,
+        quick_exit_threshold=quick_exit_threshold,
+    )
+    if info is None:
         return None
-
-    fatal_line = _find_fatal_log_line(log_text or "")
-    has_nonzero_exit = returncode is not None and returncode != 0
-    if not has_nonzero_exit and not fatal_line:
-        return None
-
-    details: list[str] = []
-    exit_label = f"退出码 {returncode}" if returncode is not None else "异常退出"
-    details.append(f"进程在启动后 {elapsed_seconds:.1f} 秒内退出（{exit_label}）。")
-
-    if fatal_line:
-        details.append(f"关键日志：{fatal_line}")
-        if "failed to open" in fatal_line.lower():
-            details.append("提示：请检查可执行文件路径是否有效，以及系统是否安装了配置的 locale。")
-    else:
-        tail_lines = [line.strip() for line in (log_text or "").splitlines() if line.strip()]
-        if tail_lines:
-            details.append(f"最后日志：{tail_lines[-1]}")
-
-    return "\n".join(details)
+    return format_launch_crash_summary(info)

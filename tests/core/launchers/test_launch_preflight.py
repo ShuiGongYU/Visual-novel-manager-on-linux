@@ -2,6 +2,7 @@ from types import SimpleNamespace
 
 from core.launchers.launch_preflight import (
     LaunchPreflight,
+    detect_launch_crash,
     extract_launch_error_summary,
     format_preflight_issues,
 )
@@ -52,10 +53,11 @@ def test_preflight_warns_on_missing_locale_with_non_ascii_path(tmp_path):
         available_locales=["C", "C.utf8", "en_US.utf8", "zh_CN.utf8"],
     )
     assert len(issues) == 1
-    assert issues[0].code == "missing_locale"
+    assert issues[0].code == "missing_locale_non_ascii"
     assert issues[0].severity == "warning"
-    assert "非 ASCII" in issues[0].message
+    assert "non-ASCII" in issues[0].message
     assert "locale-gen" in format_preflight_issues(issues)
+    assert issues[0].params == {"key": "LANG", "value": "ja_JP.UTF-8"}
 
 
 def test_preflight_accepts_installed_locale_case_insensitively(tmp_path):
@@ -80,13 +82,23 @@ def test_extract_launch_error_summary_detects_quick_wine_failure_even_zero_exit(
     summary = extract_launch_error_summary(log, returncode=0, elapsed_seconds=0.8)
     assert summary is not None
     assert "failed to open" in summary
-    assert "退出码 0" in summary
+    assert "exit code 0" in summary
+
+
+def test_detect_launch_crash_ignores_generic_no_such_file_on_zero_exit():
+    log = "fontconfig warning: /tmp/foo.conf: No such file or directory\n"
+    assert detect_launch_crash(log, returncode=0, elapsed_seconds=0.8) is None
+
+    crash = detect_launch_crash(log, returncode=1, elapsed_seconds=0.8)
+    assert crash is not None
+    assert crash.is_fatal_log is False
+    assert "No such file or directory" in crash.log_line
 
 
 def test_extract_launch_error_summary_detects_quick_nonzero_exit():
     summary = extract_launch_error_summary("some stderr line", returncode=127, elapsed_seconds=1.2)
     assert summary is not None
-    assert "退出码 127" in summary
+    assert "exit code 127" in summary
     assert "some stderr line" in summary
 
 

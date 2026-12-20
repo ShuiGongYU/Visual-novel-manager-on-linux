@@ -3,13 +3,13 @@ import time
 from core import config
 from typing import Callable
 from datetime import datetime
-from PySide6.QtCore import QObject, Signal, QTimer
+from PySide6.QtCore import QCoreApplication, QObject, Signal, QTimer
 from core.game_manager import GameManager
 from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
-from core.launchers.launch_preflight import extract_launch_error_summary
+from core.launchers.launch_preflight import detect_launch_crash
 from core.launchers.launcher_factory import create_launcher
 from core.launchers.launcher_base_game import LauncherBaseGame
 
@@ -42,6 +42,7 @@ class GameProcessManager(QObject):
         self.active_trackers = {}
         self._active_sync_workers = {}
         self._crashed_exits: set[str] = set()
+        self._user_stopped: set[str] = set()
 
         # Polling loop to check if games were closed
         self.monitor_timer = QTimer(self)
@@ -73,6 +74,7 @@ class GameProcessManager(QObject):
                 self.active_runners[name] = runner
                 self.runner_start_times[name] = time.monotonic()
                 self._crashed_exits.discard(name)
+                self._user_stopped.discard(name)
                 logger.debug(f"Started {name}. Total running: {len(self.active_runners)}")
 
                 # Initialize Time tracking if enabled
@@ -94,6 +96,7 @@ class GameProcessManager(QObject):
     def stop_game(self, name: str):
         runner = self.active_runners.get(name)
         if runner:
+            self._user_stopped.add(name)
             # Calculate how many games are running in the exact same prefix
             target_prefix_path = runner.prefix_info.get("path")
             prefix_count = sum(
@@ -171,11 +174,15 @@ class GameProcessManager(QObject):
             if not runner:
                 continue
 
+            user_stopped = name in self._user_stopped
+            self._user_stopped.discard(name)
+
             log_text = runner.get_full_log()
             process = getattr(runner, "process", None)
             returncode = getattr(process, "returncode", None)
             elapsed = (time.monotonic() - start_time) if start_time is not None else float("inf")
-            crash_summary = extract_launch_error_summary(log_text, returncode, elapsed)
+            crash_info = None if user_stopped else detect_launch_crash(log_text, returncode, elapsed)
+            crash_summary = self._format_crash_summary(crash_info) if crash_info else None
             if crash_summary:
                 self._crashed_exits.add(name)
                 logger.warning("游戏 '%s' 启动后异常退出: %s", name, crash_summary)
@@ -190,8 +197,42 @@ class GameProcessManager(QObject):
 
             self.game_stopped.emit(name)
             if crash_summary:
-                self.game_launch_crashed.emit(name, crash_summary, int(returncode or 0))
+                rc_value = -1 if returncode is None else int(returncode)
+                self.game_launch_crashed.emit(name, crash_summary, rc_value)
             self._crashed_exits.discard(name)
+
+    @staticmethod
+    def _format_crash_summary(crash_info) -> str:
+        if crash_info.returncode is not None:
+            exit_label = QCoreApplication.translate(
+                "GameProcessManager", "exit code %1"
+            ).replace("%1", str(crash_info.returncode))
+        else:
+            exit_label = QCoreApplication.translate("GameProcessManager", "abnormal exit")
+
+        details = [
+            QCoreApplication.translate(
+                "GameProcessManager",
+                "Process exited %1s after launch (%2).",
+            )
+            .replace("%1", f"{crash_info.elapsed_seconds:.1f}")
+            .replace("%2", exit_label)
+        ]
+
+        if crash_info.log_line:
+            if crash_info.is_fatal_log:
+                line_tpl = QCoreApplication.translate("GameProcessManager", "Key log: %1")
+            else:
+                line_tpl = QCoreApplication.translate("GameProcessManager", "Last log: %1")
+            details.append(line_tpl.replace("%1", crash_info.log_line))
+            if crash_info.is_failed_to_open:
+                details.append(
+                    QCoreApplication.translate(
+                        "GameProcessManager",
+                        "Hint: verify the executable path and ensure the configured locale is installed.",
+                    )
+                )
+        return "\n".join(details)
 
     ### Post exit methods
 

@@ -6,7 +6,7 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from core import config
 from core.game_manager import GameManager
-from core.launchers.launch_preflight import LaunchPreflight, format_preflight_issues
+from core.launchers.launch_preflight import LaunchIssue, LaunchPreflight
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from services.game_process_manager import GameProcessManager
@@ -77,7 +77,7 @@ class GameSessionService(QObject):
     def launch(self, name: str) -> None:
         if not name:
             return
-        if name in self._pipelines or self.is_running(name):
+        if name in self._pipelines or name in self._preflight_requests.values() or self.is_running(name):
             logger.info("游戏 '%s' 已在运行或启动管线进行中，忽略重复启动", name)
             return
 
@@ -213,20 +213,101 @@ class GameSessionService(QObject):
             issues = LaunchPreflight.check(game, prefix_info)
             errors = [i for i in issues if i.severity == "error"]
             if errors:
-                self.launch_failed.emit(name, format_preflight_issues(errors))
+                self.launch_failed.emit(name, self._format_preflight_issues(errors))
                 return
 
             warnings = [i for i in issues if i.severity == "warning"]
             if warnings:
                 request_id = uuid.uuid4().hex
                 self._preflight_requests[request_id] = name
-                self.preflight_warning_prompt.emit(request_id, name, format_preflight_issues(warnings))
+                self.preflight_warning_prompt.emit(
+                    request_id, name, self._format_preflight_issues(warnings)
+                )
                 return
 
             self._start_process(name)
         except Exception as exc:
             logger.error("执行游戏启动 '%s' 失败: %s", name, exc, exc_info=True)
             self.launch_failed.emit(name, str(exc))
+
+    @staticmethod
+    def _format_preflight_issues(issues: list[LaunchIssue]) -> str:
+        parts: list[str] = []
+        suggestion_tpl = QCoreApplication.translate("GameSessionService", "Suggestion: %1")
+        for issue in issues:
+            msg, suggestion = GameSessionService._translate_preflight_issue(issue)
+            if suggestion:
+                parts.append(f"• {msg}\n  {suggestion_tpl.replace('%1', suggestion)}")
+            else:
+                parts.append(f"• {msg}")
+        return "\n\n".join(parts)
+
+    @staticmethod
+    def _translate_preflight_issue(issue: LaunchIssue) -> tuple[str, str]:
+        p = issue.params
+        if issue.code == "missing_executable":
+            return (
+                QCoreApplication.translate("GameSessionService", "Executable not found: %1").replace(
+                    "%1", p.get("path", "")
+                ),
+                QCoreApplication.translate(
+                    "GameSessionService", "Select a valid executable path in game settings."
+                ),
+            )
+        if issue.code == "missing_prefix":
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService", "Prefix configuration not found: %1"
+                ).replace("%1", p.get("prefix", "")),
+                QCoreApplication.translate(
+                    "GameSessionService", "Select a valid prefix in game settings."
+                ),
+            )
+        if issue.code == "missing_runner":
+            return (
+                QCoreApplication.translate("GameSessionService", "Runner path not found: %1").replace(
+                    "%1", p.get("runner", "")
+                ),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Reinstall the runner or choose another one for this prefix.",
+                ),
+            )
+        if issue.code == "missing_locale_non_ascii":
+            key = p.get("key", "")
+            value = p.get("value", "")
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Locale '%1' from %2 is not installed, and the game path contains non-ASCII characters. Wine may fall back to ASCII and fail to open the file.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+            )
+        if issue.code == "missing_locale":
+            key = p.get("key", "")
+            value = p.get("value", "")
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Locale '%1' from %2 is not installed. The application may fall back to ASCII and display garbled text.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+            )
+        return issue.message, issue.suggestion
 
     def _start_process(self, name: str) -> None:
         try:
