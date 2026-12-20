@@ -340,9 +340,11 @@ class LibraryViewModel(QObject):
     logsRequested = Signal(str)
 
     errorOccurred = Signal(str, str)
+    launchCrashOccurred = Signal(str, str, str)
     toastRequested = Signal(str, str)
     desktopShortcutNeedsPath = Signal(str, str)
     failurePrompt = Signal(str, str)
+    preflightWarningPrompt = Signal(str, str, str)
     conflictPrompt = Signal(str, str, list)
     syncProgress = Signal(str, str)
     runtimeSetup = Signal(str, bool)
@@ -404,9 +406,11 @@ class LibraryViewModel(QObject):
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
 
         self._session.launch_requested_prompt.connect(self.failurePrompt)
+        self._session.preflight_warning_prompt.connect(self.preflightWarningPrompt)
         self._session.conflict_prompt.connect(self.conflictPrompt)
         self._session.sync_progress.connect(self.syncProgress)
         self._session.launch_failed.connect(self._on_launch_failed)
+        self._session.launch_crashed.connect(self._on_launch_crashed)
         self._session.runtime_setup.connect(self.runtimeSetup)
         self._session.background_sync_result.connect(self._on_background_sync_result)
 
@@ -1043,6 +1047,10 @@ class LibraryViewModel(QObject):
     def answerFailure(self, request_id: str, proceed: bool) -> None:
         self._session.answer_failure(request_id, proceed)
 
+    @Slot(str, bool)
+    def answerPreflightWarning(self, request_id: str, proceed: bool) -> None:
+        self._session.answer_preflight_warning(request_id, proceed)
+
     @Slot(str, str)
     def answerConflict(self, request_id: str, resolution: str) -> None:
         self._session.answer_conflict(request_id, resolution)
@@ -1360,6 +1368,10 @@ class LibraryViewModel(QObject):
 
     def _on_launch_failed(self, _name: str, error: str) -> None:
         self.errorOccurred.emit(self._tr("Error"), error)
+
+    def _on_launch_crashed(self, name: str, summary: str, _returncode: int) -> None:
+        title = self._tr("Launch Failed: %1").replace("%1", name)
+        self.launchCrashOccurred.emit(name, title, summary)
 
     def _on_background_sync_result(self, kind: str, name: str, ok: bool, message: str) -> None:
         if kind == "savedata":

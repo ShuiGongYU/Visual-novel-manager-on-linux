@@ -1,13 +1,15 @@
 import logging
+import time
 from core import config
 from typing import Callable
 from datetime import datetime
-from PySide6.QtCore import QObject, Signal, QTimer
+from PySide6.QtCore import QCoreApplication, QObject, Signal, QTimer
 from core.game_manager import GameManager
 from services.timetracker.tracking_controller import TrackingController
 from core.savedata_manager import SavedataManager
 from services.savedata_sync_service import SavedataSyncService
 from services.tracking_sync_service import TrackingSyncService
+from core.launchers.launch_preflight import detect_launch_crash
 from core.launchers.launcher_factory import create_launcher
 from core.launchers.launcher_base_game import LauncherBaseGame
 
@@ -21,6 +23,7 @@ class GameProcessManager(QObject):
     # Signals to communicate with the UI
     game_started = Signal(str)
     game_stopped = Signal(str)
+    game_launch_crashed = Signal(str, str, int)
     gamesChanged = Signal()
     tracking_updated = Signal(str, dict)
 
@@ -34,9 +37,12 @@ class GameProcessManager(QObject):
     def __init__(self):
         super().__init__()
         self.active_runners = {}
+        self.runner_start_times: dict[str, float] = {}
         self.runners_logs = {}
         self.active_trackers = {}
         self._active_sync_workers = {}
+        self._crashed_exits: set[str] = set()
+        self._user_stopped: set[str] = set()
 
         # Polling loop to check if games were closed
         self.monitor_timer = QTimer(self)
@@ -66,6 +72,9 @@ class GameProcessManager(QObject):
             runner = create_launcher(name)
             if runner.run():
                 self.active_runners[name] = runner
+                self.runner_start_times[name] = time.monotonic()
+                self._crashed_exits.discard(name)
+                self._user_stopped.discard(name)
                 logger.debug(f"Started {name}. Total running: {len(self.active_runners)}")
 
                 # Initialize Time tracking if enabled
@@ -87,6 +96,7 @@ class GameProcessManager(QObject):
     def stop_game(self, name: str):
         runner = self.active_runners.get(name)
         if runner:
+            self._user_stopped.add(name)
             # Calculate how many games are running in the exact same prefix
             target_prefix_path = runner.prefix_info.get("path")
             prefix_count = sum(
@@ -160,15 +170,69 @@ class GameProcessManager(QObject):
         for name in finished_games:
             logging.debug(f"[Game {name} exited. Cleaning up...]")
             runner = self.active_runners.pop(name, None)
-            if runner:
-              for hook in self._exit_hooks:
+            start_time = self.runner_start_times.pop(name, None)
+            if not runner:
+                continue
+
+            user_stopped = name in self._user_stopped
+            self._user_stopped.discard(name)
+
+            log_text = runner.get_full_log()
+            process = getattr(runner, "process", None)
+            returncode = getattr(process, "returncode", None)
+            elapsed = (time.monotonic() - start_time) if start_time is not None else float("inf")
+            crash_info = None if user_stopped else detect_launch_crash(log_text, returncode, elapsed)
+            crash_summary = self._format_crash_summary(crash_info) if crash_info else None
+            if crash_summary:
+                self._crashed_exits.add(name)
+                logger.warning("游戏 '%s' 启动后异常退出: %s", name, crash_summary)
+            else:
+                self._crashed_exits.discard(name)
+
+            for hook in self._exit_hooks:
                 try:
                     hook(name, runner)
                 except Exception as e:
                     logger.error(f"Exit hook {hook.__name__} failed for {name}: {e}")
 
-                # Notify UI
-                self.game_stopped.emit(name)
+            self.game_stopped.emit(name)
+            if crash_summary:
+                rc_value = -1 if returncode is None else int(returncode)
+                self.game_launch_crashed.emit(name, crash_summary, rc_value)
+            self._crashed_exits.discard(name)
+
+    @staticmethod
+    def _format_crash_summary(crash_info) -> str:
+        if crash_info.returncode is not None:
+            exit_label = QCoreApplication.translate(
+                "GameProcessManager", "exit code %1"
+            ).replace("%1", str(crash_info.returncode))
+        else:
+            exit_label = QCoreApplication.translate("GameProcessManager", "abnormal exit")
+
+        details = [
+            QCoreApplication.translate(
+                "GameProcessManager",
+                "Process exited %1s after launch (%2).",
+            )
+            .replace("%1", f"{crash_info.elapsed_seconds:.1f}")
+            .replace("%2", exit_label)
+        ]
+
+        if crash_info.log_line:
+            if crash_info.is_fatal_log:
+                line_tpl = QCoreApplication.translate("GameProcessManager", "Key log: %1")
+            else:
+                line_tpl = QCoreApplication.translate("GameProcessManager", "Last log: %1")
+            details.append(line_tpl.replace("%1", crash_info.log_line))
+            if crash_info.is_failed_to_open:
+                details.append(
+                    QCoreApplication.translate(
+                        "GameProcessManager",
+                        "Hint: verify the executable path and ensure the configured locale is installed.",
+                    )
+                )
+        return "\n".join(details)
 
     ### Post exit methods
 
@@ -184,6 +248,10 @@ class GameProcessManager(QObject):
         self.stop_tracking(name)
 
     def _update_game_metadata(self, name, runner):
+        # 启动秒退时不污染最近游玩时间与游玩状态
+        if name in self._crashed_exits:
+            logger.info("跳过异常秒退游戏 '%s' 的游玩记录更新", name)
+            return
         game = GameManager.get_game(name)
         if game:
             SavedataManager.try_auto_detect_savedata(name, game)
@@ -194,6 +262,9 @@ class GameProcessManager(QObject):
             self.gamesChanged.emit()
 
     def _sync_savedata_and_tracking(self, name, runner):
+        if name in self._crashed_exits:
+            logger.info("跳过异常秒退游戏 '%s' 的退出后云同步", name)
+            return
         game = GameManager.get_game(name)
         if game and game.gdrive:
             SavedataSyncService.get_instance().start_gdrive_sync(name, game.to_dict())

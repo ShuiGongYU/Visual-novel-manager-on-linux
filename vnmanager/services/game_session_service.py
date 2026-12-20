@@ -6,6 +6,8 @@ from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from core import config
 from core.game_manager import GameManager
+from core.launchers.launch_preflight import LaunchIssue, LaunchPreflight
+from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from services.game_process_manager import GameProcessManager
 from services.pregame_sync_pipeline import (
@@ -26,9 +28,11 @@ class GameSessionService(QObject):
     _instance: Optional["GameSessionService"] = None
 
     launch_requested_prompt = Signal(str, str)
+    preflight_warning_prompt = Signal(str, str, str)
     conflict_prompt = Signal(str, str, list)
     sync_progress = Signal(str, str)
     launch_failed = Signal(str, str)
+    launch_crashed = Signal(str, str, int)
     background_sync_result = Signal(str, str, bool, str)
     runtime_setup = Signal(str, bool)
 
@@ -44,11 +48,13 @@ class GameSessionService(QObject):
         self._pending_savedata_names: set[str] = set()
         self._pending_tracking_games: dict[str, object] = {}
         self._failure_requests: dict[str, tuple[str, Callable[[bool], None]]] = {}
+        self._preflight_requests: dict[str, str] = {}
         self._conflict_requests: dict[str, tuple[str, Callable[[str], None]]] = {}
         self._runtime_setups: set[str] = set()
 
         self._process_manager = GameProcessManager.get_instance()
         self._process_manager.game_stopped.connect(self._on_game_stopped)
+        self._process_manager.game_launch_crashed.connect(self.launch_crashed.emit)
 
         umu_service = UmuRuntimeService.get_instance()
         umu_service.setup_started.connect(self._on_runtime_started)
@@ -71,7 +77,7 @@ class GameSessionService(QObject):
     def launch(self, name: str) -> None:
         if not name:
             return
-        if name in self._pipelines or self.is_running(name):
+        if name in self._pipelines or name in self._preflight_requests.values() or self.is_running(name):
             logger.info("游戏 '%s' 已在运行或启动管线进行中，忽略重复启动", name)
             return
 
@@ -172,12 +178,20 @@ class GameSessionService(QObject):
         _, respond = entry
         respond(str(resolution))
 
+    def answer_preflight_warning(self, request_id: str, proceed: bool) -> None:
+        game_name = self._preflight_requests.pop(request_id, None)
+        if not game_name or not proceed:
+            return
+        self._start_process(game_name)
+
     def _cleanup_pipeline_state(self, name: str) -> None:
         self._pipelines.pop(name, None)
         self._pending_savedata_names.discard(name)
         self._pending_tracking_games.pop(name, None)
         for req_id in [k for k, (gname, _) in self._failure_requests.items() if gname == name]:
             self._failure_requests.pop(req_id, None)
+        for req_id in [k for k, gname in self._preflight_requests.items() if gname == name]:
+            self._preflight_requests.pop(req_id, None)
         for req_id in [k for k, (gname, _) in self._conflict_requests.items() if gname == name]:
             self._conflict_requests.pop(req_id, None)
 
@@ -188,6 +202,114 @@ class GameSessionService(QObject):
             self._execute_launch(name)
 
     def _execute_launch(self, name: str) -> None:
+        try:
+            game = GameManager.get_game(name)
+            if game is None:
+                msg = QCoreApplication.translate("GameSessionService", "Game '{}' not found.").format(name)
+                self.launch_failed.emit(name, msg)
+                return
+
+            prefix_info = PrefixManager.resolve_prefix_info(game.prefix)
+            issues = LaunchPreflight.check(game, prefix_info)
+            errors = [i for i in issues if i.severity == "error"]
+            if errors:
+                self.launch_failed.emit(name, self._format_preflight_issues(errors))
+                return
+
+            warnings = [i for i in issues if i.severity == "warning"]
+            if warnings:
+                request_id = uuid.uuid4().hex
+                self._preflight_requests[request_id] = name
+                self.preflight_warning_prompt.emit(
+                    request_id, name, self._format_preflight_issues(warnings)
+                )
+                return
+
+            self._start_process(name)
+        except Exception as exc:
+            logger.error("执行游戏启动 '%s' 失败: %s", name, exc, exc_info=True)
+            self.launch_failed.emit(name, str(exc))
+
+    @staticmethod
+    def _format_preflight_issues(issues: list[LaunchIssue]) -> str:
+        parts: list[str] = []
+        suggestion_tpl = QCoreApplication.translate("GameSessionService", "Suggestion: %1")
+        for issue in issues:
+            msg, suggestion = GameSessionService._translate_preflight_issue(issue)
+            if suggestion:
+                parts.append(f"• {msg}\n  {suggestion_tpl.replace('%1', suggestion)}")
+            else:
+                parts.append(f"• {msg}")
+        return "\n\n".join(parts)
+
+    @staticmethod
+    def _translate_preflight_issue(issue: LaunchIssue) -> tuple[str, str]:
+        p = issue.params
+        if issue.code == "missing_executable":
+            return (
+                QCoreApplication.translate("GameSessionService", "Executable not found: %1").replace(
+                    "%1", p.get("path", "")
+                ),
+                QCoreApplication.translate(
+                    "GameSessionService", "Select a valid executable path in game settings."
+                ),
+            )
+        if issue.code == "missing_prefix":
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService", "Prefix configuration not found: %1"
+                ).replace("%1", p.get("prefix", "")),
+                QCoreApplication.translate(
+                    "GameSessionService", "Select a valid prefix in game settings."
+                ),
+            )
+        if issue.code == "missing_runner":
+            return (
+                QCoreApplication.translate("GameSessionService", "Runner path not found: %1").replace(
+                    "%1", p.get("runner", "")
+                ),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Reinstall the runner or choose another one for this prefix.",
+                ),
+            )
+        if issue.code == "missing_locale_non_ascii":
+            key = p.get("key", "")
+            value = p.get("value", "")
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Locale '%1' from %2 is not installed, and the game path contains non-ASCII characters. Wine may fall back to ASCII and fail to open the file.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+            )
+        if issue.code == "missing_locale":
+            key = p.get("key", "")
+            value = p.get("value", "")
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Locale '%1' from %2 is not installed. The application may fall back to ASCII and display garbled text.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                )
+                .replace("%1", value)
+                .replace("%2", key),
+            )
+        return issue.message, issue.suggestion
+
+    def _start_process(self, name: str) -> None:
         try:
             timetracker_settings = SettingsManager().get(config.USER_CONF_TIMETRACKER, {})
             self._process_manager.start_game(name, timetracker_settings)
