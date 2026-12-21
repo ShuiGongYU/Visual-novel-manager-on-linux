@@ -31,6 +31,7 @@ from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
+from services.cover_blur_service import CoverBlurService
 from services.desktop_service import DesktopService
 from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
@@ -333,6 +334,7 @@ class LibraryViewModel(QObject):
     sidebarGroupsChanged = Signal()
     selectedNameChanged = Signal()
     selectedGameChanged = Signal()
+    selectedCoverBlurUrlChanged = Signal()
     countsChanged = Signal()
     availablePrefixesChanged = Signal()
     fillingDevelopersChanged = Signal()
@@ -367,6 +369,7 @@ class LibraryViewModel(QObject):
         self._session = GameSessionService.get_instance()
         self._process_mgr = GameProcessManager.get_instance()
         self._metadata_service = GameMetadataService.get_instance()
+        self._cover_blur_service = CoverBlurService.get_instance()
         self._folder_mgr = FolderManager()
 
         self._list_model = GameListModel(self)
@@ -404,6 +407,8 @@ class LibraryViewModel(QObject):
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
         self._process_mgr.tracking_updated.connect(self._on_tracking_updated)
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
+        self._cover_blur_service.blur_ready.connect(self._on_cover_blur_ready)
+        self.selectedGameChanged.connect(self.selectedCoverBlurUrlChanged)
 
         self._session.launch_requested_prompt.connect(self.failurePrompt)
         self._session.preflight_warning_prompt.connect(self.preflightWarningPrompt)
@@ -640,6 +645,39 @@ class LibraryViewModel(QObject):
         return _extract_cover_accent(entry.cover_url)
 
     selectedCoverAccent = Property(QColor, get_selected_cover_accent, notify=selectedGameChanged)
+
+    def _selected_cover_local_path(self) -> str:
+        if not self._selected_name:
+            return ""
+        entry = self._list_model.entry_by_name(self._selected_name)
+        if entry is None or not entry.cover_url:
+            return ""
+        if isinstance(entry.cover_url, QUrl):
+            return entry.cover_url.toLocalFile() if entry.cover_url.isLocalFile() else ""
+        raw = str(entry.cover_url)
+        return QUrl(raw).toLocalFile() if raw.startswith("file:") else raw
+
+    def get_selected_cover_blur_url(self) -> str:
+        local_path = self._selected_cover_local_path()
+        if not local_path:
+            return ""
+        cached_url = self._cover_blur_service.get_cached_url(local_path)
+        if cached_url:
+            return cached_url
+        self._cover_blur_service.request_blur(local_path)
+        return ""
+
+    selectedCoverBlurUrl = Property(str, get_selected_cover_blur_url, notify=selectedCoverBlurUrlChanged)
+
+    def _on_cover_blur_ready(self, source_path: str, _blur_path: str) -> None:
+        local_path = self._selected_cover_local_path()
+        if not local_path:
+            return
+        try:
+            if Path(source_path).resolve() == Path(local_path).resolve():
+                self.selectedCoverBlurUrlChanged.emit()
+        except OSError:
+            pass
 
     def _group_expanded(self, group_id: str) -> bool:
         default = _GROUP_EXPANDED_DEFAULTS.get(group_id, True)

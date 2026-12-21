@@ -8,6 +8,7 @@ from core.game_manager import GameManager
 from core.model.game_card import GameCard
 from core.steamgrid_manager import SteamGridDbManager
 from core.system_utils import SystemUtils
+from services.cover_blur_service import CoverBlurService
 from services.workers.steamgrid_workers import SteamGridDbImagesWorker
 from services.workers.vndb_workers import VndbReleaseImagesWorker
 from viewmodels.language_manager import LanguageManager
@@ -506,6 +507,8 @@ class ImageManagerModel(QObject):
                 return False
             for field, value in updates.items():
                 setattr(self._current_game, field, value)
+            if updates.get("cover_path"):
+                CoverBlurService.get_instance().request_blur(updates["cover_path"])
 
         self.saved.emit(self._current_game.name)
         return True

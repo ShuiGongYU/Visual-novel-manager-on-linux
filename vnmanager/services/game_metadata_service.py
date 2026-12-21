@@ -9,6 +9,7 @@ from core.metadata.merger import SUPPORTED_SOURCES
 from core.metadata.models import MetadataRecord
 from core.settings_manager import SettingsManager
 from core.steamgrid_manager import SteamGridDbManager
+from services.cover_blur_service import CoverBlurService
 from services.metadata.workers import MetadataAggregateWorker
 from services.settings_service import SettingsService
 from services.workers.steamgrid_workers import SteamGridDbCoverWorker
@@ -174,6 +175,7 @@ class GameMetadataService(QObject):
                 game_card.ogtitle = og_title
             if cover_path:
                 game_card.cover_path = cover_path
+                CoverBlurService.get_instance().request_blur(cover_path)
             if record.cover_url:
                 game_card.cover_source_url = record.cover_url
             if record.developers:
@@ -209,4 +211,5 @@ class GameMetadataService(QObject):
         game_card.cover_path = cover_path
         game_card.cover_source_url = source_url
         GameManager.update_game(game_name, game_card.to_dict())
+        CoverBlurService.get_instance().request_blur(cover_path)
         self.metadata_updated.emit(game_name)

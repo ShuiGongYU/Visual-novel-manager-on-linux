@@ -1,6 +1,6 @@
 from pathlib import Path
 import tempfile
-from core.platform_profile import get_data_dir
+from core.platform_profile import get_cache_dir, get_data_dir
 
 def QT_TRANSLATE_NOOP(_context: str, text: str) -> str:
     """保持 core 纯 Python 的静态翻译标记。"""
@@ -13,6 +13,8 @@ VERSION = 'v0.6.2'
 BASE_DIR = Path(__file__).resolve().parent.parent
 LOCALE_DIR = BASE_DIR / "locale"
 DATA_DIR = get_data_dir()
+CACHE_DIR = get_cache_dir()
+COVER_BLUR_CACHE_DIR = CACHE_DIR / "cover_blur"
 WINE_RUNNERS_DIR = DATA_DIR / "runners" / "wine"
 # PROTON_RUNNERS_DIR = DATA_DIR / "runners" / "proton"
 PROTON_RUNNERS_DIR =  Path.home() / ".local" / "share" / "Steam" / "compatibilitytools.d"

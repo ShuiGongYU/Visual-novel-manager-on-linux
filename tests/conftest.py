@@ -65,12 +65,16 @@ def _reset_singletons():
     SettingsManager._settings = {}
     SavedataManager._instance = None
     LogManager._instance = None
+    from services.cover_blur_service import CoverBlurService
     from services.managed_thread import ManagedThread
     from services.metadata.auto_match_service import AutoMatchService
 
     if AutoMatchService._instance is not None:
         AutoMatchService._instance.cancel()
         AutoMatchService._instance = None
+    if CoverBlurService._instance is not None:
+        CoverBlurService._instance.cancel_pending()
+        CoverBlurService._instance = None
     ManagedThread.shutdown_all(timeout_ms=2000)
 
 
@@ -85,6 +89,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     dxvk_dir = data_dir / "runners" / "dxvk"
     prefixes_dir = data_dir / "prefixes"
     covers_dir = data_dir / "covers"
+    cache_dir = tmp_path / "vnmanager_cache"
+    cover_blur_cache_dir = cache_dir / "cover_blur"
     log_dir = data_dir / "tracking"
     pc98_dir = data_dir / "emulation" / "pc98"
     pc98_system_dir = pc98_dir / "system"
@@ -116,6 +122,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DXVK_DIR", dxvk_dir)
     monkeypatch.setattr(config, "PREFIXES_DIR", prefixes_dir)
     monkeypatch.setattr(config, "COVERS_DIR", covers_dir)
+    monkeypatch.setattr(config, "CACHE_DIR", cache_dir)
+    monkeypatch.setattr(config, "COVER_BLUR_CACHE_DIR", cover_blur_cache_dir)
     monkeypatch.setattr(config, "LOG_DIR", log_dir)
     monkeypatch.setattr(config, "PC98_DIR", pc98_dir)
     monkeypatch.setattr(config, "PC98_SYSTEM_DIR", pc98_system_dir)
