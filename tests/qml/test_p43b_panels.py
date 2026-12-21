@@ -61,10 +61,9 @@ ApplicationWindow {{
         assert QTest.qWaitForWindowActive(win)
 
         editor.load("CLANNAD")
-        drawer = win.findChild(QObject, "inspectorDrawer")
-        assert drawer is not None
-        assert _wait_until(lambda: drawer.property("opened") is True)
-        assert drawer.property("drawerWidth") == 380
+        detail = win.findChild(QObject, "gameDetailPage")
+        assert detail is not None
+        assert _wait_until(lambda: detail.property("opened") is True)
 
         # 推入高级设置面板、修改游戏参数并在返回时触发 flush
         adv_row = win.findChild(QObject, "advancedSettingsRow")
@@ -83,18 +82,14 @@ ApplicationWindow {{
         assert _wait_until(lambda: editor.subpage == "")
         assert GameManager.get_game("CLANNAD").arguments == "-subpage-arg"
 
-        # 推入图片管理面板：drawerWidth 变 640 且宽度弹簧展开，返回后恢复 380
+        # 推入图片管理面板并返回主详情页
         img_row = win.findChild(QObject, "manageImagesRow")
         QMetaObject.invokeMethod(img_row, "clicked")
         assert _wait_until(lambda: editor.subpage == "images")
-        assert drawer.property("drawerWidth") == 640
-        assert _wait_until(lambda: drawer.property("width") >= 635)
 
         back_img = win.findChild(QObject, "imagesBackButton")
         QMetaObject.invokeMethod(back_img, "click")
         assert _wait_until(lambda: editor.subpage == "")
-        assert drawer.property("drawerWidth") == 380
-        assert _wait_until(lambda: drawer.property("width") <= 385)
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)

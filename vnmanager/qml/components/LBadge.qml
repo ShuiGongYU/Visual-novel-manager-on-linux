@@ -15,7 +15,7 @@ Rectangle {
     readonly property color _fgColor: {
         switch (variant) {
         case "accent": return Theme.accent
-        case "success": return Theme.success
+        case "success": return Theme.successText
         case "warning": return Theme.warning
         case "danger": return Theme.danger
         default: return Theme.secondaryLabel
@@ -25,7 +25,7 @@ Rectangle {
     readonly property color _bgColor: {
         switch (variant) {
         case "accent": return Theme.accentSubtle
-        case "success": return Theme.successSubtle
+        case "success": return Theme.successBadgeBg
         case "warning": return Theme.warningSubtle
         case "danger": return Theme.dangerSubtle
         default: return Theme.fill
@@ -36,6 +36,8 @@ Rectangle {
     implicitHeight: Math.max(badgeText.implicitHeight, root.removable ? Theme.iconSm : 0) + Theme.spaceXs * 2
     radius: Theme.radiusCapsule
     color: _bgColor
+    border.width: variant === "success" ? Theme.borderWidth : 0
+    border.color: variant === "success" ? Theme.successBorder : "transparent"
 
     Row {
         id: badgeRow

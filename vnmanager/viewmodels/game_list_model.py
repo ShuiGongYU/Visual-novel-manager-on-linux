@@ -251,3 +251,93 @@ class GameListModel(QAbstractListModel):
         idx = self.index(row, 0)
         self.dataChanged.emit(idx, idx, [self.IsRunningRole])
         return True
+
+
+class ContinueGamesModel(QAbstractListModel):
+    """「继续游玩」横向卡片模型：从 GameListModel 按最近游玩时间与总时长选出前 N 项。"""
+
+    def __init__(
+        self,
+        source_model: GameListModel,
+        limit: int = 3,
+        parent: Optional[QObject] = None,
+    ) -> None:
+        super().__init__(parent)
+        self._source = source_model
+        self._limit = max(1, int(limit))
+        self._rows: list[GameEntry] = []
+
+        self._source.modelReset.connect(self.rebuild)
+        self._source.rowsInserted.connect(self.rebuild)
+        self._source.rowsRemoved.connect(self.rebuild)
+        self._source.dataChanged.connect(self.rebuild)
+        self.rebuild()
+
+    def rowCount(
+        self,
+        parent: QModelIndex | QPersistentModelIndex = QModelIndex(),
+    ) -> int:
+        if parent.isValid():
+            return 0
+        return len(self._rows)
+
+    def roleNames(self) -> dict[int, Any]:
+        return self._source.roleNames()
+
+    def data(
+        self,
+        index: QModelIndex | QPersistentModelIndex,
+        role: int = Qt.ItemDataRole.DisplayRole,
+    ) -> Any:
+        if not index.isValid():
+            return None
+        row = index.row()
+        if row < 0 or row >= len(self._rows):
+            return None
+        entry = self._rows[row]
+        if role in (GameListModel.NameRole, Qt.ItemDataRole.DisplayRole):
+            return entry.name
+        if role == GameListModel.CoverUrlRole:
+            return entry.cover_url
+        if role == GameListModel.PrefixRole:
+            return entry.prefix
+        if role == GameListModel.PathRole:
+            return entry.path
+        if role == GameListModel.StatusRole:
+            return entry.status
+        if role == GameListModel.TagsRole:
+            return list(entry.tags)
+        if role == GameListModel.DevelopersRole:
+            return list(entry.developers)
+        if role == GameListModel.LastPlayedRole:
+            return entry.last_played
+        if role == GameListModel.TotalSecondsRole:
+            return entry.total_seconds
+        if role == GameListModel.PlaytimeTextRole:
+            return entry.playtime_text
+        if role == GameListModel.IsRunningRole:
+            return entry.is_running
+        if role == GameListModel.IsWineRole:
+            return entry.is_wine
+        return None
+
+    def rebuild(self, *_args: Any) -> None:
+        items: list[GameEntry] = []
+        for row in range(self._source.rowCount()):
+            entry = self._source.item_at(row)
+            if entry is not None:
+                items.append(entry)
+
+        # 最近游玩时间优先（字符串 ISO/YYYY-MM-DD HH:MM:SS 可直接字典序比较），其次总时长与名称
+        items.sort(
+            key=lambda e: (
+                e.last_played or "",
+                e.total_seconds,
+                "" if e.last_played else e.name.lower(),
+            ),
+            reverse=True,
+        )
+        selected = items[: self._limit]
+        self.beginResetModel()
+        self._rows = selected
+        self.endResetModel()

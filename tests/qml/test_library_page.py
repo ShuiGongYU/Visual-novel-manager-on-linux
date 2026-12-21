@@ -99,14 +99,14 @@ ApplicationWindow {{
     confirm_btn = page.findChild(QObject, "confirmDeleteButton")
     assert all(x is not None for x in (grid, menu, del_item, del_dialog, confirm_btn))
 
-    # 打开右键菜单并触发 Delete -> 弹出确认对话框 -> 点击确认删除
+    # 打开右键菜单并触发 Delete -> 弹出确认对话框 -> 滑动确认删除
     page.openGameContextMenu("CLANNAD", grid, 20, 20)
     assert _wait_until(lambda: menu.property("opened") is True)
 
     QMetaObject.invokeMethod(del_item, "click")
     assert _wait_until(lambda: del_dialog.property("opened") is True)
 
-    QMetaObject.invokeMethod(confirm_btn, "click")
+    confirm_btn.confirmed.emit()
     assert _wait_until(lambda: del_dialog.property("opened") is False)
     assert _wait_until(lambda: lib.totalCount == 0)
     assert GameManager.get_game("CLANNAD") is None
@@ -660,3 +660,136 @@ def test_main_sidebar_match_progress_visibility(qapp, qml_create, shell_fakes):
 
     auto_match.dismiss()
     assert _wait_until(lambda: match_box.property("visible") is False)
+
+
+def test_continue_games_model_orders_recent_and_limits_three(qapp, shell_fakes):
+    lib = shell_fakes["library_vm"]
+    games = [
+        ("Old", "2026-01-01 10:00:00"),
+        ("Mid", "2026-06-01 10:00:00"),
+        ("New", "2026-12-01 10:00:00"),
+        ("Newest", "2026-12-20 10:00:00"),
+    ]
+    for name, lp in games:
+        GameManager.add_game(f"/games/{name}.exe", name, config.NATIVE_PREFIX_NAME, "")
+        GameManager.update_game(name, {"last_played": lp})
+    lib.refresh()
+
+    cont = lib.continueModel
+    assert cont.rowCount() == 3
+    names = [cont.data(cont.index(i, 0), cont._source.NameRole) for i in range(3)]
+    assert names == ["Newest", "New", "Mid"]
+
+    GameManager.delete_game("Newest")
+    lib.refresh()
+    names_after = [cont.data(cont.index(i, 0), cont._source.NameRole) for i in range(3)]
+    assert names_after == ["New", "Mid", "Old"]
+
+
+def test_backdrop_preview_overrides_selected_and_clears(qapp, shell_fakes, tmp_path):
+    lib = shell_fakes["library_vm"]
+    cover_a = tmp_path / "a.png"
+    cover_b = tmp_path / "b.png"
+    cover_a.write_bytes(b"a")
+    cover_b.write_bytes(b"b")
+    GameManager.add_game("/games/a.exe", "Alpha", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("Alpha", {"cover_path": str(cover_a)})
+    GameManager.add_game("/games/b.exe", "Beta", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("Beta", {"cover_path": str(cover_b)})
+    lib.refresh()
+
+    lib.set_selected_name("Alpha")
+    assert lib._active_backdrop_name() == "Alpha"
+    lib.setBackdropPreview("Beta")
+    assert lib._active_backdrop_name() == "Beta"
+    lib.clearBackdropPreview()
+    assert lib._active_backdrop_name() == "Alpha"
+
+
+def test_game_detail_page_escape_and_slide_delete(qapp, qml_engine, qml_create, shell_fakes):
+    from PySide6.QtCore import Qt
+
+    lib = shell_fakes["library_vm"]
+    editor = shell_fakes["game_editor"]
+    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
+    lib.refresh()
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        win = qml_create(
+            f"""
+import QtQuick
+import QtQuick.Controls.Basic
+
+ApplicationWindow {{
+    width: 1100
+    height: 760
+    visible: true
+    Loader {{
+        objectName: "pageLoader"
+        anchors.fill: parent
+        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
+    }}
+}}
+"""
+        )
+        assert QTest.qWaitForWindowExposed(win)
+        win.requestActivate()
+        assert QTest.qWaitForWindowActive(win)
+
+        editor.load("CLANNAD")
+        detail = win.findChild(QObject, "gameDetailPage")
+        assert detail is not None
+        assert _wait_until(lambda: detail.property("opened") is True)
+
+        # Esc 返回资料库并关闭编辑模式
+        QTest.keyClick(win, Qt.Key.Key_Escape)
+        assert _wait_until(lambda: detail.property("opened") is False)
+        assert _wait_until(lambda: editor.mode == "")
+
+        # 重新打开后滑动确认删除游戏
+        editor.load("CLANNAD")
+        assert _wait_until(lambda: detail.property("opened") is True)
+        del_slide = win.findChild(QObject, "detailDeleteSlideConfirm")
+        assert del_slide is not None
+        del_slide.confirmed.emit()
+        assert _wait_until(lambda: lib.totalCount == 0)
+        assert GameManager.get_game("CLANNAD") is None
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
+
+
+def test_main_toolbar_switches_to_game_title_in_detail(qapp, qml_engine, qml_create, shell_fakes):
+    lib = shell_fakes["library_vm"]
+    editor = shell_fakes["game_editor"]
+    GameManager.add_game("/games/a.exe", "Summer Pockets", config.NATIVE_PREFIX_NAME, "v4")
+    lib.refresh()
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        main_win = qml_create(QML_DIR / "Main.qml")
+        assert QTest.qWaitForWindowExposed(main_win)
+        main_win.requestActivate()
+        assert QTest.qWaitForWindowActive(main_win)
+
+        title_text = main_win.findChild(QObject, "pageTitleText")
+        filter_btn = main_win.findChild(QObject, "filterButton")
+        add_btn = main_win.findChild(QObject, "addGameButton")
+        assert all(x is not None for x in (title_text, filter_btn, add_btn))
+        assert title_text.property("text") == "All Games"
+        assert filter_btn.property("enabled") is True
+
+        editor.load("Summer Pockets")
+        assert _wait_until(lambda: title_text.property("text") == "Summer Pockets")
+        assert _wait_until(lambda: filter_btn.property("enabled") is False)
+        assert _wait_until(lambda: add_btn.property("enabled") is False)
+
+        editor.close()
+        assert _wait_until(lambda: title_text.property("text") == "All Games")
+        assert _wait_until(lambda: filter_btn.property("enabled") is True)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)

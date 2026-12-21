@@ -9,7 +9,7 @@ import vnmanager.app 1.0
 import "library"
 import "../dialogs"
 
-// 游戏库页面：封面网格、标签分段、右键菜单、只读检查器与启动前同步/冲突弹框
+// 游戏库页面：继续游玩大卡、封面网格、悬停底图预览、英雄详情页与右键菜单
 Item {
     id: root
 
@@ -20,15 +20,15 @@ Item {
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
 
-    readonly property int _minCellWidth: Theme.space3xl * 5 + Theme.spaceLg
-    readonly property int _cardAspectH: Math.round((_minCellWidth - Theme.spaceMd) * 1.5)
-    readonly property int _cellHeight: _cardAspectH + Theme.space3xl + Theme.spaceXl
+    readonly property int _minCellWidth: Theme.cardMinWidth
+    readonly property int _cardAspectH: Math.round((_minCellWidth - Theme.spaceMd) * Theme.cardAspectRatio)
+    readonly property int _cellHeight: _cardAspectH + Theme.space3xl + Theme.spaceMd
+    readonly property bool _showContinueSection: LibraryViewModel.filterKind === "all"
+        && LibraryViewModel.searchText.trim() === ""
+        && LibraryViewModel.continueModel.rowCount() > 0
 
     property string _menuGameName: ""
     property var _menuState: ({})
-    property string _sectionMenuLabel: ""
-    property bool _sectionCanMoveUp: false
-    property bool _sectionCanMoveDown: false
     property string _pendingDeleteName: ""
     property string _pendingFolderGame: ""
     property string _pendingExportGame: ""
@@ -48,6 +48,59 @@ Item {
     function openRunInPrefix() {
         runExePathField.text = ""
         runInPrefixSheet.open()
+    }
+
+    function _rectsForItem(cardItem, coverItem) {
+        var target = detailPage.parent ? detailPage.parent : root
+        if (!cardItem) {
+            return {
+                card: Qt.rect(0, 0, 0, 0),
+                cover: Qt.rect(0, 0, 0, 0)
+            }
+        }
+        var pt = cardItem.mapToItem(target, 0, 0)
+        var cardRect = Qt.rect(pt.x, pt.y, cardItem.width, cardItem.height)
+        var coverRect = cardRect
+        if (coverItem && coverItem.width > 0 && coverItem.height > 0) {
+            var cpt = coverItem.mapToItem(target, 0, 0)
+            coverRect = Qt.rect(cpt.x, cpt.y, coverItem.width, coverItem.height)
+        }
+        return { card: cardRect, cover: coverRect }
+    }
+
+    function _isRectVisibleInViewport(rectItem) {
+        var target = detailPage.parent ? detailPage.parent : root
+        var topBound = root.topContentInset - Theme.controlHeightLg
+        var bottomBound = target.height - root.bottomContentInset + Theme.dockHeight
+        return rectItem.y + rectItem.height > topBound && rectItem.y < bottomBound
+            && rectItem.x + rectItem.width > 0 && rectItem.x < target.width
+    }
+
+    function _findCardRects(gameName) {
+        var content = flatGridView.contentItem
+        if (content && content.childItems) {
+            var items = content.childItems
+            for (var i = 0; i < items.length; ++i) {
+                var child = items[i]
+                if (child && child.name === gameName && child.cardVisual) {
+                    var rects = root._rectsForItem(child.cardVisual, child.coverVisual)
+                    if (root._isRectVisibleInViewport(rects.card))
+                        return rects
+                }
+            }
+        }
+        return {
+            card: Qt.rect(0, 0, 0, 0),
+            cover: Qt.rect(0, 0, 0, 0)
+        }
+    }
+
+    function openGameDetailFromCard(gameName, cardItem, coverItem) {
+        LibraryViewModel.clearBackdropPreview()
+        LibraryViewModel.selectedName = gameName
+        var rects = root._rectsForItem(cardItem, coverItem)
+        GameEditor.load(gameName)
+        detailPage.openFromRects(rects.card, rects.cover)
     }
 
     function openGameContextMenu(name, anchorItem, mx, my) {
@@ -90,6 +143,153 @@ Item {
         menuItem.height = hasWine ? menuItem.implicitHeight : 0
     }
 
+    // 顶部「继续游玩」横向大卡
+    component ContinueCard: Item {
+        id: featRoot
+
+        required property string name
+        required property url coverUrl
+        required property string prefix
+        required property string lastPlayed
+        required property string playtimeText
+        required property bool isRunning
+
+        readonly property bool selected: LibraryViewModel.selectedName === name
+        readonly property string initialChar: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
+        readonly property Item cardVisual: featFrame
+        readonly property Item coverVisual: featFrame
+
+        height: Theme.featuredCardHeight
+
+        SpringValue {
+            id: featLift
+            preset: Motion.hoverY
+            value: 0.0
+            target: (featMouse.containsMouse && !Motion.reduceMotion) ? 1.0 : 0.0
+        }
+
+        Timer {
+            id: featHoverTimer
+            interval: Motion.hoverPreviewDelay
+            onTriggered: LibraryViewModel.setBackdropPreview(featRoot.name)
+        }
+
+        Rectangle {
+            id: featFrame
+            anchors.fill: parent
+            y: -featLift.value * Theme.cardHoverLift
+            radius: Theme.radiusCard
+            color: Theme.secondaryFill
+            clip: true
+            border.width: featRoot.selected ? Theme.focusRingWidth : Theme.borderWidth
+            border.color: featRoot.selected ? Theme.accent : Theme.glassBorder
+
+            Text {
+                anchors.centerIn: parent
+                visible: featImg.status !== Image.Ready
+                text: featRoot.initialChar
+                font: Theme.largeTitle
+                color: Theme.secondaryLabel
+            }
+
+            LRoundedImage {
+                id: featImg
+                anchors.fill: parent
+                source: featRoot.coverUrl
+                radius: Theme.radiusCard
+                fillMode: Image.PreserveAspectCrop
+                asynchronous: true
+                sourceSize: Qt.size(640, 360)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radiusCard
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.mediaGradientTop }
+                    GradientStop { position: 1.0; color: Theme.mediaGradientBottom }
+                }
+            }
+
+            // 悬停镜面高光
+            Rectangle {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.round(parent.height * Theme.cardSheenHeightRatio)
+                radius: Theme.radiusCard
+                opacity: Theme.cardSheenBaseOpacity + featLift.value * Theme.cardSheenHoverOpacity
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Theme.textOnMedia }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
+            LBadge {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: Theme.spaceSm
+                visible: featRoot.isRunning
+                text: qsTr("Running")
+                variant: "success"
+            }
+
+            ColumnLayout {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Theme.spaceMd
+                spacing: Theme.spaceXs / 2
+
+                Text {
+                    Layout.fillWidth: true
+                    text: featRoot.name
+                    font: Theme.title3
+                    color: Theme.textOnMedia
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    text: {
+                        var left = featRoot.lastPlayed !== "" ? featRoot.lastPlayed : featRoot.prefix
+                        if (featRoot.playtimeText !== "")
+                            return qsTr("%1  ·  %2").arg(left).arg(featRoot.playtimeText)
+                        return left
+                    }
+                    font: Theme.callout
+                    color: Theme.textOnMediaSecondary
+                    elide: Text.ElideRight
+                }
+            }
+
+            MouseArea {
+                id: featMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                cursorShape: Qt.PointingHandCursor
+                onEntered: featHoverTimer.restart()
+                onExited: {
+                    featHoverTimer.stop()
+                    LibraryViewModel.clearBackdropPreview()
+                }
+                onClicked: function(mouse) {
+                    if (mouse.button === Qt.RightButton) {
+                        LibraryViewModel.selectedName = featRoot.name
+                        root.openGameContextMenu(featRoot.name, featFrame, mouse.x, mouse.y)
+                    } else {
+                        root.openGameDetailFromCard(featRoot.name, featFrame, featFrame)
+                    }
+                }
+                onDoubleClicked: function(mouse) {
+                    if (mouse.button === Qt.LeftButton)
+                        LibraryViewModel.launch(featRoot.name)
+                }
+            }
+        }
+    }
+
     component GameCoverCard: Item {
         id: cellRoot
 
@@ -101,12 +301,27 @@ Item {
 
         readonly property bool selected: LibraryViewModel.selectedName === name
         readonly property string initialChar: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
+        readonly property Item cardVisual: cardFrame
+        readonly property Item coverVisual: coverBox
+
+        SpringValue {
+            id: hoverLiftSpring
+            preset: Motion.hoverY
+            value: 0.0
+            target: (cardMouse.containsMouse && !Motion.reduceMotion) ? 1.0 : 0.0
+        }
 
         SpringValue {
             id: hoverScaleSpring
             preset: Motion.quick
             value: 1.0
-            target: (cardMouse.containsMouse && !Motion.reduceMotion) ? 1.025 : 1.0
+            target: (cardMouse.containsMouse && !Motion.reduceMotion) ? Theme.cardHoverScale : 1.0
+        }
+
+        Timer {
+            id: hoverPreviewTimer
+            interval: Motion.hoverPreviewDelay
+            onTriggered: LibraryViewModel.setBackdropPreview(cellRoot.name)
         }
 
         Rectangle {
@@ -114,10 +329,13 @@ Item {
             anchors.fill: parent
             anchors.margins: Theme.spaceXs
             radius: Theme.radiusCard
-            color: Theme.contentBackground
+            color: Theme.detailStatCardBg
             scale: hoverScaleSpring.value
+            transform: Translate {
+                y: -hoverLiftSpring.value * Theme.cardHoverLift
+            }
             border.width: cellRoot.selected ? Theme.focusRingWidth : Theme.borderWidth
-            border.color: cellRoot.selected ? Theme.accent : Theme.separator
+            border.color: cellRoot.selected ? Theme.accent : Theme.glassBorder
 
             ColumnLayout {
                 anchors.fill: parent
@@ -140,14 +358,28 @@ Item {
                         color: Theme.secondaryLabel
                     }
 
-                    Image {
+                    LRoundedImage {
                         id: coverImg
                         anchors.fill: parent
                         source: cellRoot.coverUrl
+                        radius: Theme.inner(Theme.radiusCard, Theme.spaceXs)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        sourceSize: Qt.size(320, 480)
-                        visible: status === Image.Ready
+                        sourceSize: Qt.size(360, 500)
+                    }
+
+                    // 悬停顶边镜面高光
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        height: Math.round(parent.height * Theme.gridSheenHeightRatio)
+                        radius: Theme.inner(Theme.radiusCard, Theme.spaceXs)
+                        opacity: Theme.gridSheenBaseOpacity + hoverLiftSpring.value * Theme.gridSheenHoverOpacity
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: Theme.textOnMedia }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
                     }
 
                     LBadge {
@@ -209,6 +441,11 @@ Item {
                 property bool _ignoreNextClick: false
                 readonly property real _dragThreshold: Math.max(Theme.spaceSm, Qt.styleHints.startDragDistance)
 
+                onEntered: hoverPreviewTimer.restart()
+                onExited: {
+                    hoverPreviewTimer.stop()
+                    LibraryViewModel.clearBackdropPreview()
+                }
                 onPressed: function(mouse) {
                     if (mouse.button === Qt.LeftButton) {
                         _pressX = mouse.x
@@ -228,6 +465,7 @@ Item {
                         if (Math.hypot(mouse.x - _pressX, mouse.y - _pressY) >= _dragThreshold) {
                             _dragStarted = true
                             _ignoreNextClick = true
+                            hoverPreviewTimer.stop()
                             var originPt = cardFrame.mapToItem(layer, cardFrame.width / 2, cardFrame.height / 2)
                             dragOverlayProxy.beginDrag(cellRoot.name, cellRoot.coverUrl, pt.x, pt.y, originPt.x, originPt.y)
                         }
@@ -252,12 +490,11 @@ Item {
                         _ignoreNextClick = false
                         return
                     }
-                    LibraryViewModel.selectedName = cellRoot.name
                     if (mouse.button === Qt.RightButton) {
+                        LibraryViewModel.selectedName = cellRoot.name
                         root.openGameContextMenu(cellRoot.name, cardFrame, mouse.x, mouse.y)
                     } else {
-                        GameEditor.load(cellRoot.name)
-                        inspectorDrawer.open()
+                        root.openGameDetailFromCard(cellRoot.name, cardFrame, coverBox)
                     }
                 }
                 onDoubleClicked: function(mouse) {
@@ -270,14 +507,16 @@ Item {
         }
     }
 
-    // 平铺封面网格（"全部游戏"与各分类筛选共用平铺视图）
+    // 平铺封面网格（头部内嵌「继续游玩」大卡，整体从悬浮顶栏与 Dock 下方滚过）
     GridView {
         id: flatGridView
         objectName: "flatGridView"
         anchors.fill: parent
         anchors.leftMargin: Theme.contentInset
         anchors.rightMargin: Theme.contentInset
-        visible: LibraryViewModel.filteredCount > 0
+        visible: LibraryViewModel.filteredCount > 0 && opacity > Theme.transitionEpsilon
+        opacity: Math.max(0.0, 1.0 - detailPage._p * Theme.gridFadeOutMultiplier)
+        enabled: !detailPage.opened
         clip: true
         readonly property int columns: Math.max(1, Math.floor(width / root._minCellWidth))
         cellWidth: Math.floor(width / columns)
@@ -286,9 +525,55 @@ Item {
         ScrollBar.vertical: LScrollBar {}
         onOriginYChanged: if (atYBeginning) contentY = originY
 
-        header: Item {
-            width: 1
-            height: root.topContentInset
+        header: Column {
+            width: flatGridView.width
+            spacing: Theme.spaceLg
+            bottomPadding: Theme.spaceSm
+
+            Item {
+                width: 1
+                height: root.topContentInset - Theme.spaceLg
+            }
+
+            // 「继续游玩」横向大卡（仅在全部游戏且无搜索词时展示）
+            Column {
+                width: parent.width
+                spacing: Theme.spaceSm
+                visible: LibraryViewModel.filterKind === "all"
+                    && LibraryViewModel.searchText.trim() === ""
+                    && continueRepeater.count > 0
+
+                Text {
+                    text: qsTr("Continue Playing")
+                    font: Theme.title2
+                    color: Theme.label
+                }
+
+                Row {
+                    id: continueRow
+                    width: parent.width
+                    spacing: Theme.spaceMd
+
+                    Repeater {
+                        id: continueRepeater
+                        model: LibraryViewModel.continueModel
+
+                        delegate: ContinueCard {
+                            width: Math.floor(
+                                (continueRow.width - Math.max(0, continueRepeater.count - 1) * Theme.spaceMd)
+                                / Math.max(1, continueRepeater.count)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text {
+                width: parent.width
+                text: qsTr("All Games (%1)").arg(LibraryViewModel.filteredCount)
+                font: Theme.title2
+                color: Theme.label
+            }
         }
 
         footer: Item {
@@ -308,7 +593,7 @@ Item {
         objectName: "emptyLibraryCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: LibraryViewModel.totalCount === 0
+        visible: LibraryViewModel.totalCount === 0 && !detailPage.opened
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 13)
         padding: Theme.space2xl
 
@@ -357,6 +642,7 @@ Item {
                     variant: "bordered"
                     iconName: "download"
                     text: qsTr("Import")
+                    sourceItem: root.backdropSource
                     onClicked: ImportCenter.openCenter("folder")
                 }
 
@@ -378,7 +664,7 @@ Item {
         objectName: "noSearchResultsCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: LibraryViewModel.totalCount > 0 && LibraryViewModel.filteredCount === 0
+        visible: LibraryViewModel.totalCount > 0 && LibraryViewModel.filteredCount === 0 && !detailPage.opened
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 12)
         padding: Theme.space2xl
 
@@ -412,13 +698,17 @@ Item {
         }
     }
 
-    GameInspector {
-        id: inspectorDrawer
+    // 整页英雄详情视图（替换原右侧 GameInspector）
+    GameDetailPage {
+        id: detailPage
         parent: root.overlayParent ? root.overlayParent : root
+        anchors.fill: parent
+        z: 10
         sourceItem: root.backdropSource
         dialogBackground: root.dialogBackground
         overlayParent: root.overlayParent
-        topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
+        topContentInset: root.topContentInset
+        bottomContentInset: root.bottomContentInset
         selectedGame: LibraryViewModel.selectedGame
         onExportRequested: function(gameName) {
             root._exportFromInspector = true
@@ -427,20 +717,24 @@ Item {
             exportFileDialog.open()
         }
         onDeleteRequested: function(gameName) {
-            root._pendingDeleteName = gameName
-            deleteConfirmDialog.open()
+            LibraryViewModel.delete(gameName)
+        }
+        onRequestCloseOrigin: function(gameName) {
+            var rects = root._findCardRects(gameName)
+            detailPage.originRect = rects.card
+            detailPage.originCoverRect = rects.cover
         }
     }
 
-    // 跨区域拖拽缩略封面代理（SpringValue 驱动拖起缩放、飞入文件夹与无效区弹回）
+    // 跨区域拖拽缩略封面代理（SpringValue 驱动拖起缩放与无效区弹回）
     Item {
         id: dragOverlayProxy
         objectName: "gameDragProxy"
         parent: root.overlayParent ? root.overlayParent : root
         z: 999
         width: Theme.space3xl * 2.5
-        height: Math.round(width * 1.4)
-        visible: dragging || proxyOpacity.value > 0.01
+        height: Math.round(width * Theme.dragProxyHeightRatio)
+        visible: dragging || proxyOpacity.value > Theme.transitionEpsilon
         x: proxyX.value
         y: proxyY.value
         scale: proxyScale.value
@@ -498,8 +792,8 @@ Item {
             proxyX.jump(startX - width / 2)
             proxyY.jump(startY - height / 2)
             proxyScale.jump(1.0)
-            proxyScale.target = Motion.reduceMotion ? 1.0 : 1.04
-            proxyOpacity.jump(0.85)
+            proxyScale.target = Motion.reduceMotion ? 1.0 : Theme.dragProxyHoverScale
+            proxyOpacity.jump(Theme.dragProxyStartOpacity)
             proxyOpacity.target = 1.0
         }
 
@@ -518,7 +812,7 @@ Item {
                 proxyY.preset = Motion.quick
                 proxyX.target = centerX - width / 2
                 proxyY.target = centerY - height / 2
-                proxyScale.target = 0.25
+                proxyScale.target = Theme.dragProxyDropScale
                 proxyOpacity.target = 0.0
             }
         }
@@ -559,13 +853,13 @@ Item {
                 color: Theme.secondaryLabel
             }
 
-            Image {
+            LRoundedImage {
                 id: proxyCoverImg
                 anchors.fill: parent
                 source: dragOverlayProxy.coverUrl
+                radius: Theme.radiusCard
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
-                visible: status === Image.Ready
             }
         }
 
@@ -623,11 +917,7 @@ Item {
         LMenuItem {
             iconName: "pencil"
             text: qsTr("Edit...")
-            onTriggered: {
-                LibraryViewModel.selectedName = root._menuGameName
-                GameEditor.load(root._menuGameName)
-                inspectorDrawer.open()
-            }
+            onTriggered: root.openGameDetailFromCard(root._menuGameName, null, null)
         }
 
         LMenuItem {
@@ -639,7 +929,7 @@ Item {
                 LibraryViewModel.selectedName = root._menuGameName
                 GameEditor.load(root._menuGameName)
                 GameEditor.openAdvanced()
-                inspectorDrawer.open()
+                detailPage.open()
             }
         }
 
@@ -650,7 +940,7 @@ Item {
                 LibraryViewModel.selectedName = root._menuGameName
                 GameEditor.load(root._menuGameName)
                 GameEditor.openImages()
-                inspectorDrawer.open()
+                detailPage.open()
             }
         }
 
@@ -809,19 +1099,20 @@ Item {
             text: qsTr("Delete")
             onTriggered: {
                 root._pendingDeleteName = root._menuGameName
+                deleteDialogSlide.reset()
                 deleteConfirmDialog.open()
             }
         }
     }
 
-    // 删除确认弹窗
+    // 删除确认弹窗（滑动确认不可撤销操作）
     LDialog {
         id: deleteConfirmDialog
         objectName: "deleteConfirmDialog"
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 12, deleteBtns.implicitWidth + leftPadding + rightPadding)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Confirm Deletion")
 
         ColumnLayout {
@@ -836,8 +1127,19 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            LSlideToConfirm {
+                id: deleteDialogSlide
+                objectName: "confirmDeleteButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: LibraryViewModel.delete(root._pendingDeleteName)
+            }
+
             RowLayout {
-                id: deleteBtns
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
 
@@ -848,17 +1150,6 @@ Item {
                     variant: "bordered"
                     text: qsTr("Cancel")
                     onClicked: deleteConfirmDialog.reject()
-                }
-
-                LButton {
-                    objectName: "confirmDeleteButton"
-                    variant: "prominent"
-                    destructive: true
-                    text: qsTr("Delete")
-                    onClicked: {
-                        deleteConfirmDialog.accept()
-                        LibraryViewModel.delete(root._pendingDeleteName)
-                    }
                 }
             }
         }
@@ -1254,6 +1545,13 @@ Item {
 
     Connections {
         target: LibraryViewModel
+
+        function onGameDeleted(name) {
+            if (deleteConfirmDialog.opened && root._pendingDeleteName === name) {
+                deleteDialogSlide.finish()
+                deleteConfirmDialog.accept()
+            }
+        }
 
         function onErrorOccurred(title, message) {
             root._errorTitle = title

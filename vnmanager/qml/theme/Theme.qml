@@ -81,6 +81,8 @@ QtObject {
     readonly property color focusRing: Qt.rgba(accent.r, accent.g, accent.b, 0.50)
     readonly property color accentOn: "#FFFFFF"
     readonly property color thumbColor: "#FFFFFF"
+    // 滑块恒为白色，图标不随暗色翻转
+    readonly property color thumbIconColor: "#D9000000"
     readonly property color thumbShadow: Qt.rgba(0, 0, 0, 0.20)
     readonly property color segmentedThumb: _mix("#FFFFFF", "#3A3A3C")
     readonly property color scrim: _mix(Qt.rgba(0, 0, 0, 0.28), Qt.rgba(0, 0, 0, 0.45))
@@ -88,6 +90,9 @@ QtObject {
 
     // 系统语义色
     readonly property color success: _mix("#34C759", "#30D158")
+    readonly property color successText: _mix("#116629", "#30D158")
+    readonly property color successBadgeBg: _mix(Qt.rgba(0.92, 0.99, 0.93, 0.92), Qt.rgba(0.19, 0.82, 0.35, 0.24))
+    readonly property color successBorder: _mix(Qt.rgba(0.07, 0.40, 0.16, 0.38), Qt.rgba(0.19, 0.82, 0.35, 0.55))
     readonly property color warning: _mix("#FF9500", "#FF9F0A")
     readonly property color danger: _mix("#FF3B30", "#FF453A")
     readonly property color successSubtle: Qt.rgba(success.r, success.g, success.b, dark ? 0.22 : 0.14)
@@ -220,6 +225,43 @@ QtObject {
     readonly property color backdropScrimLight: Qt.rgba(1, 1, 1, 0.42)
     readonly property color backdropScrimDark: Qt.rgba(0.06, 0.07, 0.09, 0.56)
     readonly property real sweepFadeFrom: 0.45
+
+    // 游戏库与英雄详情页尺寸及过渡令牌
+    readonly property int featuredCardHeight: 158
+    readonly property int featuredCardMaxCount: 3
+    readonly property int cardMinWidth: 192
+    readonly property real cardAspectRatio: 1.38
+    readonly property real cardHoverLift: 4
+    readonly property real cardHoverScale: 1.02
+    readonly property real cardSheenHeightRatio: 0.35
+    readonly property real cardSheenBaseOpacity: 0.08
+    readonly property real cardSheenHoverOpacity: 0.16
+    readonly property real gridSheenHeightRatio: 0.34
+    readonly property real gridSheenBaseOpacity: 0.06
+    readonly property real gridSheenHoverOpacity: 0.22
+    readonly property real dragProxyHoverScale: 1.04
+    readonly property real dragProxyDropScale: 0.25
+    readonly property real dragProxyStartOpacity: 0.85
+    readonly property real dragProxyHeightRatio: 1.4
+    readonly property int heroCoverWidth: 228
+    readonly property int heroStatCardHeight: 82
+    readonly property int detailContentMaxWidth: 1080
+    readonly property int slideConfirmWidth: 312
+    readonly property real transitionEpsilon: 0.005
+    readonly property real detailTransitionDone: 0.995
+    readonly property real detailFadeSpan: 0.72
+    readonly property real detailContentFadeStart: 0.32
+    readonly property real detailContentFadeSpan: 0.52
+    readonly property real gridFadeOutMultiplier: 2.2
+    readonly property color spinnerTrackOnAccent: Qt.rgba(1, 1, 1, 0.35)
+    readonly property color maskColor: "#FFFFFF"
+    readonly property color mediaGradientTop: Qt.rgba(0, 0, 0, 0.08)
+    readonly property color mediaGradientBottom: Qt.rgba(0, 0, 0, 0.78)
+    readonly property color textOnMedia: "#FFFFFF"
+    readonly property color textOnMediaSecondary: Qt.rgba(1, 1, 1, 0.78)
+    readonly property color detailStatCardBg: _mix(Qt.rgba(1, 1, 1, 0.62), Qt.rgba(0.08, 0.09, 0.12, 0.56))
+    readonly property color detailSectionBg: _mix(Qt.rgba(1, 1, 1, 0.58), Qt.rgba(0.08, 0.09, 0.12, 0.50))
+    readonly property color detailTransitionSurface: _mix(Qt.rgba(0.95, 0.96, 0.99, 0.94), Qt.rgba(0.08, 0.10, 0.14, 0.94))
 
     // macOS 字号层级与动态字距（返回像素值）
     readonly property int fontSizeLargeTitle: 26

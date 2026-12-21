@@ -935,14 +935,14 @@ def _capture_p5_zh(
 
     lib_vm.set_selected_name("Summer Pockets")
     game_editor.load("Summer Pockets")
-    inspector = main_win.findChild(QObject, "inspectorDrawer")
-    if inspector is not None:
-        QMetaObject.invokeMethod(inspector, "open")
+    detail = main_win.findChild(QObject, "gameDetailPage")
+    if detail is not None:
+        QMetaObject.invokeMethod(detail, "open")
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
             _wait_ms(240)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
-        QMetaObject.invokeMethod(inspector, "close")
+            main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
+        QMetaObject.invokeMethod(detail, "close")
         _wait_ms(180)
 
     _capture_p44(main_win, theme_ctrl, singletons, out_dir)
@@ -990,14 +990,14 @@ def _capture_p8(
 
     lib_vm.set_selected_name("Summer Pockets")
     game_editor.load("Summer Pockets")
-    inspector = main_win.findChild(QObject, "inspectorDrawer")
-    if inspector is not None:
-        QMetaObject.invokeMethod(inspector, "open")
+    detail = main_win.findChild(QObject, "gameDetailPage")
+    if detail is not None:
+        QMetaObject.invokeMethod(detail, "open")
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
             _wait_ms(220)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
-        QMetaObject.invokeMethod(inspector, "close")
+            main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
+        QMetaObject.invokeMethod(detail, "close")
         _wait_ms(160)
 
     # 展开“开发商”分组并弹出组标题右键菜单截图
@@ -1087,16 +1087,30 @@ def _capture(
         QMetaObject.invokeMethod(folder_sheet, "close")
         _wait_ms(160)
 
-    # 检查器编辑态、高级设置与图片管理二级面板截图
+    # 英雄详情页编辑态、展开中途帧、高级设置与图片管理二级面板截图
+    from PySide6.QtCore import QRectF
+
     lib_vm.set_selected_name("Summer Pockets")
     game_editor.load("Summer Pockets")
-    inspector = main_win.findChild(QObject, "inspectorDrawer")
-    if inspector is not None:
-        QMetaObject.invokeMethod(inspector, "open")
+    detail = main_win.findChild(QObject, "gameDetailPage")
+    if detail is not None:
+        # 展开动画中途帧（约 0.5 进度：矩形形变 + 共享封面飞行）
+        theme_ctrl.set_reduce_motion(False)
+        detail.setProperty("originRect", QRectF(20, 316, 184, 294))
+        detail.setProperty("originCoverRect", QRectF(28, 324, 168, 240))
+        QMetaObject.invokeMethod(detail, "previewTransitionAt", Q_ARG("QVariant", 0.5))
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
             _wait_ms(220)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-inspector-edit.png"))
+            main_win.grabWindow().save(str(out_dir / f"{mode}-detail-mid.png"))
+        QMetaObject.invokeMethod(detail, "clearPreviewTransition")
+        theme_ctrl.set_reduce_motion(True)
+
+        QMetaObject.invokeMethod(detail, "open")
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
 
         # 高级设置二级面板（深色 + 浅色）
         game_editor.openAdvanced()
@@ -1107,7 +1121,7 @@ def _capture(
         game_editor.closeSubpage()
         _wait_ms(320)
 
-        # 图片管理二级面板（加宽至 640，注入样例候选项，深色 + 浅色）
+        # 图片管理二级面板（注入样例候选项，深色 + 浅色）
         game_editor.openImages()
         img_a = Path(_TEMP_HOME) / "cand_a.png"
         img_b = Path(_TEMP_HOME) / "cand_b.png"
@@ -1150,7 +1164,7 @@ def _capture(
         ]
         game_editor._tracking_windows = [t for t, _ in game_editor._tracking_window_items]
         game_editor.trackingWindowsChanged.emit()
-        manual_sheet = inspector.findChild(QObject, "manualTrackingSheet")
+        manual_sheet = detail.findChild(QObject, "manualTrackingSheet")
         if manual_sheet is not None:
             QMetaObject.invokeMethod(manual_sheet, "open")
             for mode in ("dark", "light"):
@@ -1160,7 +1174,7 @@ def _capture(
             QMetaObject.invokeMethod(manual_sheet, "close")
             _wait_ms(120)
 
-        QMetaObject.invokeMethod(inspector, "close")
+        QMetaObject.invokeMethod(detail, "close")
         _wait_ms(140)
 
     # 环境变量管理面板（深色 + 浅色）

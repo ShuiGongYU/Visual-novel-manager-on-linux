@@ -38,13 +38,15 @@ from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
 from services.workers.vndb_workers import VndbDevelopersBatchWorker
 from viewmodels.game_events import GameEvents
-from viewmodels.game_list_model import GameListModel
+from viewmodels.game_list_model import ContinueGamesModel, GameListModel
 from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _VALID_SORT_KEYS = ("latest", "playtime", "prefix", "name")
 _VALID_FILTER_KINDS = ("all", "status", "source", "ungrouped", "folder", "developer")
+# 启动中状态兜底清除超时（毫秒），防止外部异常未发信号导致转圈卡死
+_LAUNCHING_CLEAR_TIMEOUT_MS = 15000
 
 _STATUS_SPECS = (
     ("not_started", QT_TRANSLATE_NOOP("LibraryViewModel", "Not Started"), "clock"),
@@ -335,6 +337,7 @@ class LibraryViewModel(QObject):
     selectedNameChanged = Signal()
     selectedGameChanged = Signal()
     selectedCoverBlurUrlChanged = Signal()
+    launchingNameChanged = Signal()
     countsChanged = Signal()
     availablePrefixesChanged = Signal()
     fillingDevelopersChanged = Signal()
@@ -374,6 +377,7 @@ class LibraryViewModel(QObject):
 
         self._list_model = GameListModel(self)
         self._proxy = GameProxyModel(self._list_model, parent=self)
+        self._continue_model = ContinueGamesModel(self._list_model, limit=3, parent=self)
         self._folder_picker_model = FolderGamePickerModel(self)
         self._folder_picker_id = ""
         self._pending_new_game_folder_id = ""
@@ -390,6 +394,12 @@ class LibraryViewModel(QObject):
         self._filter_kind = "all"
         self._filter_value = ""
         self._selected_name = ""
+        self._preview_name = ""
+        self._launching_name = ""
+        self._launch_clear_timer = QTimer(self)
+        self._launch_clear_timer.setSingleShot(True)
+        self._launch_clear_timer.setInterval(_LAUNCHING_CLEAR_TIMEOUT_MS)
+        self._launch_clear_timer.timeout.connect(self._clear_launching_name)
         self._ordered_tags: list[str] = []
         self._sidebar_groups: list[dict[str, Any]] = []
         self._session_stats: dict[str, dict[str, str]] = {}
@@ -466,6 +476,30 @@ class LibraryViewModel(QObject):
         return self._proxy
 
     model = Property(QObject, get_model, constant=True)
+
+    def get_continue_model(self) -> ContinueGamesModel:
+        return self._continue_model
+
+    continueModel = Property(QObject, get_continue_model, constant=True)
+
+    def get_launching_name(self) -> str:
+        return self._launching_name
+
+    def _set_launching_name(self, name: str) -> None:
+        val = name or ""
+        if val == self._launching_name:
+            return
+        self._launching_name = val
+        if val:
+            self._launch_clear_timer.start()
+        else:
+            self._launch_clear_timer.stop()
+        self.launchingNameChanged.emit()
+
+    def _clear_launching_name(self) -> None:
+        self._set_launching_name("")
+
+    launchingName = Property(str, get_launching_name, notify=launchingNameChanged)
 
     def get_folder_picker_model(self) -> FolderGamePickerModel:
         return self._folder_picker_model
@@ -613,6 +647,11 @@ class LibraryViewModel(QObject):
         timetracker_cfg = self._user_settings.get(config.USER_CONF_TIMETRACKER, {})
         timetracker_enabled = bool(timetracker_cfg.get("timetracking", False))
         stats = self._session_stats.get(entry.name, {})
+        folder_names = [
+            f["name"]
+            for f in self._folder_mgr.list_folders()
+            if entry.name in f.get("games", [])
+        ]
         return {
             "name": entry.name,
             "coverUrl": entry.cover_url,
@@ -621,6 +660,7 @@ class LibraryViewModel(QObject):
             "status": entry.status,
             "tags": list(entry.tags),
             "developers": list(entry.developers),
+            "folders": folder_names,
             "lastPlayed": entry.last_played,
             "lastPlayedText": entry.last_played if entry.last_played else self._tr("Never"),
             "totalSeconds": entry.total_seconds,
@@ -646,16 +686,37 @@ class LibraryViewModel(QObject):
 
     selectedCoverAccent = Property(QColor, get_selected_cover_accent, notify=selectedGameChanged)
 
-    def _selected_cover_local_path(self) -> str:
-        if not self._selected_name:
+    def _cover_local_path_for(self, name: str) -> str:
+        if not name:
             return ""
-        entry = self._list_model.entry_by_name(self._selected_name)
+        entry = self._list_model.entry_by_name(name)
         if entry is None or not entry.cover_url:
             return ""
         if isinstance(entry.cover_url, QUrl):
             return entry.cover_url.toLocalFile() if entry.cover_url.isLocalFile() else ""
         raw = str(entry.cover_url)
         return QUrl(raw).toLocalFile() if raw.startswith("file:") else raw
+
+    def _active_backdrop_name(self) -> str:
+        return self._preview_name if self._preview_name else self._selected_name
+
+    def _selected_cover_local_path(self) -> str:
+        return self._cover_local_path_for(self._active_backdrop_name())
+
+    @Slot(str)
+    def setBackdropPreview(self, name: str) -> None:
+        val = (name or "").strip()
+        if val == self._preview_name:
+            return
+        self._preview_name = val
+        self.selectedCoverBlurUrlChanged.emit()
+
+    @Slot()
+    def clearBackdropPreview(self) -> None:
+        if not self._preview_name:
+            return
+        self._preview_name = ""
+        self.selectedCoverBlurUrlChanged.emit()
 
     def get_selected_cover_blur_url(self) -> str:
         local_path = self._selected_cover_local_path()
@@ -1068,25 +1129,32 @@ class LibraryViewModel(QObject):
 
     @Slot(str)
     def launch(self, name: str) -> None:
+        self._set_launching_name(name)
         self._session.launch(name)
 
     @Slot(str)
     def stop(self, name: str) -> None:
+        if self._launching_name == name:
+            self._clear_launching_name()
         self._session.stop(name)
 
     @Slot(str)
     def toggleRun(self, name: str) -> None:
         if self._session.is_running(name):
-            self._session.stop(name)
+            self.stop(name)
         else:
-            self._session.launch(name)
+            self.launch(name)
 
     @Slot(str, bool)
     def answerFailure(self, request_id: str, proceed: bool) -> None:
+        if not proceed:
+            self._clear_launching_name()
         self._session.answer_failure(request_id, proceed)
 
     @Slot(str, bool)
     def answerPreflightWarning(self, request_id: str, proceed: bool) -> None:
+        if not proceed:
+            self._clear_launching_name()
         self._session.answer_preflight_warning(request_id, proceed)
 
     @Slot(str, str)
@@ -1386,11 +1454,15 @@ class LibraryViewModel(QObject):
             self.selectedGameChanged.emit()
 
     def _on_game_started(self, name: str) -> None:
+        if self._launching_name == name:
+            self._clear_launching_name()
         self._list_model.setRunning(name, True)
         if name == self._selected_name:
             self.selectedGameChanged.emit()
 
     def _on_game_stopped(self, name: str) -> None:
+        if self._launching_name == name:
+            self._clear_launching_name()
         self._session_stats.pop(name, None)
         self._list_model.refreshGame(name)
         self._rebuild_sidebar_groups()
@@ -1404,10 +1476,14 @@ class LibraryViewModel(QObject):
         if name == self._selected_name:
             self.selectedGameChanged.emit()
 
-    def _on_launch_failed(self, _name: str, error: str) -> None:
+    def _on_launch_failed(self, name: str, error: str) -> None:
+        if self._launching_name == name or not name:
+            self._clear_launching_name()
         self.errorOccurred.emit(self._tr("Error"), error)
 
     def _on_launch_crashed(self, name: str, summary: str, _returncode: int) -> None:
+        if self._launching_name == name:
+            self._clear_launching_name()
         title = self._tr("Launch Failed: %1").replace("%1", name)
         self.launchCrashOccurred.emit(name, title, summary)
 

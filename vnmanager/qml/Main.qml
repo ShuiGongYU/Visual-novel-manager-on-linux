@@ -40,10 +40,22 @@ ApplicationWindow {
     property string _shellErrorMessage: ""
     property bool _syncingSearch: false
 
+    readonly property bool _inGameDetail: (
+        root._subRoute === ""
+        && NavigationModel.currentPageId === "library"
+        && GameEditor.mode !== ""
+    )
     readonly property string _backdropUrl: (
         root._subRoute === ""
         && NavigationModel.currentPageId === "library"
     ) ? LibraryViewModel.selectedCoverBlurUrl : ""
+
+    SpringValue {
+        id: libraryToolbarFade
+        preset: Motion.fade
+        value: 1.0
+        target: root._inGameDetail ? 0.0 : 1.0
+    }
 
     readonly property var _folderItems: {
         var groups = LibraryViewModel.sidebarGroups || []
@@ -101,6 +113,8 @@ ApplicationWindow {
     }
 
     function _showSearchBar() {
+        if (root._inGameDetail)
+            return false
         if (root._subRoute === "savedata")
             return true
         if (root._subRoute !== "")
@@ -246,6 +260,11 @@ ApplicationWindow {
             if (root._subRoute !== "") {
                 root._subRoute = ""
                 root._logGameName = ""
+            }
+            if (NavigationModel.currentPageId !== "library") {
+                LibraryViewModel.clearBackdropPreview()
+                if (GameEditor.mode !== "")
+                    GameEditor.close()
             }
             if (filterPopover.opened)
                 filterPopover.close()
@@ -491,7 +510,11 @@ ApplicationWindow {
                 LButton {
                     id: filterButton
                     objectName: "filterButton"
-                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
+                    visible: root._subRoute === ""
+                        && NavigationModel.currentPageId === "library"
+                        && libraryToolbarFade.value > Theme.transitionEpsilon
+                    opacity: libraryToolbarFade.value
+                    enabled: !root._inGameDetail
                     Layout.preferredHeight: Theme.controlHeightLg
                     variant: "bordered"
                     iconName: "sliders-horizontal"
@@ -516,6 +539,10 @@ ApplicationWindow {
                             return qsTr("Manage Savedata files")
                         if (root._subRoute === "logs")
                             return qsTr("Execution Logs: %1").arg(root._logGameName)
+                        if (root._inGameDetail)
+                            return GameEditor.mode === "create"
+                                ? qsTr("New Game")
+                                : (GameEditor.name || GameEditor.originalName)
                         if (NavigationModel.currentPageId === "library" && LibraryViewModel.filterKind !== "all")
                             return root._filterDisplayTitle()
                         return NavigationModel.currentTitle
@@ -576,7 +603,11 @@ ApplicationWindow {
                 }
 
                 RowLayout {
-                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
+                    visible: root._subRoute === ""
+                        && NavigationModel.currentPageId === "library"
+                        && libraryToolbarFade.value > Theme.transitionEpsilon
+                    opacity: libraryToolbarFade.value
+                    enabled: !root._inGameDetail
                     spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
 
                     LButton {
@@ -605,10 +636,12 @@ ApplicationWindow {
                     id: sortBtn
                     objectName: "sortButton"
                     visible: root._subRoute === "" && (
-                        NavigationModel.currentPageId === "library"
+                        (NavigationModel.currentPageId === "library" && libraryToolbarFade.value > Theme.transitionEpsilon)
                         || NavigationModel.currentPageId === "prefixes"
                         || NavigationModel.currentPageId === "runners"
                     )
+                    opacity: NavigationModel.currentPageId === "library" ? libraryToolbarFade.value : 1.0
+                    enabled: !(NavigationModel.currentPageId === "library" && root._inGameDetail)
                     Layout.preferredHeight: Theme.controlHeightLg
                     variant: "bordered"
                     iconName: "sliders-horizontal"
@@ -628,7 +661,11 @@ ApplicationWindow {
                 LButton {
                     id: addGameButton
                     objectName: "addGameButton"
-                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
+                    visible: root._subRoute === ""
+                        && NavigationModel.currentPageId === "library"
+                        && libraryToolbarFade.value > Theme.transitionEpsilon
+                    opacity: libraryToolbarFade.value
+                    enabled: !root._inGameDetail
                     Layout.preferredHeight: Theme.controlHeightLg
                     variant: "prominent"
                     iconName: "plus"

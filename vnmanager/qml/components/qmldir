@@ -26,6 +26,7 @@ LNavRail 1.0 LNavRail.qml
 LPanel 1.0 LPanel.qml
 LPopover 1.0 LPopover.qml
 LProgressBar 1.0 LProgressBar.qml
+LRoundedImage 1.0 LRoundedImage.qml
 LScrollBar 1.0 LScrollBar.qml
 LSegmented 1.0 LSegmented.qml
 LSidebarImportProgress 1.0 LSidebarImportProgress.qml

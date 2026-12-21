@@ -238,7 +238,7 @@ Control {
                 visible: root.phase === "idle"
                 name: "chevron-right"
                 size: Theme.iconMd
-                color: Theme.label
+                color: Theme.thumbIconColor
             }
 
             Rectangle {

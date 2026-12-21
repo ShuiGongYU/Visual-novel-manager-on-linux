@@ -50,10 +50,10 @@ ApplicationWindow {{
         assert QTest.qWaitForWindowActive(win)
 
         editor.load("CLANNAD")
-        drawer = win.findChild(QObject, "inspectorDrawer")
+        detail = win.findChild(QObject, "gameDetailPage")
         path_field = win.findChild(QObject, "inspectorPathField")
-        assert drawer is not None and path_field is not None
-        assert _wait_until(lambda: drawer.property("opened") is True)
+        assert detail is not None and path_field is not None
+        assert _wait_until(lambda: detail.property("opened") is True)
 
         path_field.setProperty("text", "/games/clannad_edited.exe")
         QMetaObject.invokeMethod(path_field, "textEdited")
@@ -260,12 +260,12 @@ ApplicationWindow {{
         assert QTest.qWaitForWindowActive(win)
 
         editor.load("CLANNAD")
-        drawer = win.findChild(QObject, "inspectorDrawer")
+        detail = win.findChild(QObject, "gameDetailPage")
         status_seg = win.findChild(QObject, "inspectorStatusSegmented")
         devs_text = win.findChild(QObject, "inspectorDevelopersText")
         tag_field = win.findChild(QObject, "inspectorTagAddField")
-        assert all(x is not None for x in (drawer, status_seg, devs_text, tag_field))
-        assert _wait_until(lambda: drawer.property("opened") is True)
+        assert all(x is not None for x in (detail, status_seg, devs_text, tag_field))
+        assert _wait_until(lambda: detail.property("opened") is True)
 
         # 游玩状态与开发商展示
         assert status_seg.property("currentIndex") == 0
@@ -364,11 +364,11 @@ ApplicationWindow {{
         assert QTest.qWaitForWindowActive(win)
 
         editor.load("CLANNAD")
-        drawer = win.findChild(QObject, "inspectorDrawer")
+        detail = win.findChild(QObject, "gameDetailPage")
         devs_text = win.findChild(QObject, "inspectorDevelopersText")
         refresh_btn = win.findChild(QObject, "inspectorRefreshDevelopersButton")
-        assert all(x is not None for x in (drawer, devs_text, refresh_btn))
-        assert _wait_until(lambda: drawer.property("opened") is True)
+        assert all(x is not None for x in (detail, devs_text, refresh_btn))
+        assert _wait_until(lambda: detail.property("opened") is True)
         assert _wait_until(lambda: refresh_btn.property("enabled") is True)
 
         QMetaObject.invokeMethod(refresh_btn, "click")
