@@ -12,6 +12,7 @@ Control {
     property int sortColumn: -1
     property int sortOrder: Qt.AscendingOrder
     property bool alternatingRows: true
+    property bool transparentBackground: false
     property var columnWidthProvider: null
     property int rowHeight: Theme.controlHeightMd
     // 列表中的列用 cellComponent 渲染控件；实例需声明 row / column / rowModel 属性
@@ -27,6 +28,7 @@ Control {
     implicitHeight: Theme.space3xl * 8
 
     background: Rectangle {
+        visible: !root.transparentBackground
         radius: Theme.radiusCard
         color: Theme.contentBackground
         border.width: Theme.borderWidth
@@ -137,8 +139,8 @@ Control {
                     if (isSelected)
                         return Window.active ? Theme.accentSubtle : Theme.fill
                     if (root.alternatingRows && row % 2 === 1)
-                        return Theme.secondaryFill
-                    return Qt.rgba(0, 0, 0, 0)
+                        return root.transparentBackground ? Theme.tableAltRow : Theme.secondaryFill
+                    return "transparent"
                 }
 
                 Rectangle {

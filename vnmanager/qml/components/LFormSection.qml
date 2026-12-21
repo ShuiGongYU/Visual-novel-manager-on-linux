@@ -21,8 +21,10 @@ Column {
     Rectangle {
         width: root.width
         implicitHeight: rowsCol.implicitHeight
-        radius: Theme.radiusCard
-        color: Theme.secondaryFill
+        radius: Theme.radiusPanel
+        color: Theme.detailSectionBg
+        border.width: Theme.borderWidth
+        border.color: Theme.separator
 
         Column {
             id: rowsCol

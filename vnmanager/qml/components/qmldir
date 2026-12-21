@@ -16,6 +16,7 @@ LDrawer 1.0 LDrawer.qml
 LFormRow 1.0 LFormRow.qml
 LFormSection 1.0 LFormSection.qml
 LGlass 1.0 LGlass.qml
+LGlassListCard 1.0 LGlassListCard.qml
 LIcon 1.0 LIcon.qml
 LIconButton 1.0 LIconButton.qml
 LListRow 1.0 LListRow.qml
@@ -26,6 +27,7 @@ LNavRail 1.0 LNavRail.qml
 LPanel 1.0 LPanel.qml
 LPopover 1.0 LPopover.qml
 LProgressBar 1.0 LProgressBar.qml
+LRollingNumber 1.0 LRollingNumber.qml
 LRoundedImage 1.0 LRoundedImage.qml
 LScrollBar 1.0 LScrollBar.qml
 LSegmented 1.0 LSegmented.qml

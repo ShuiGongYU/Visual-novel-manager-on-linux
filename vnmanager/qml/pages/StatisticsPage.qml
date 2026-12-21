@@ -40,6 +40,87 @@ Item {
     property string _errorTitle: ""
     property string _errorMessage: ""
 
+    readonly property var _timeframeLabels: {
+        var opts = Stats.timeframeOptions || []
+        var out = []
+        for (var i = 0; i < opts.length; i++)
+            out.push(String(opts[i].label || ""))
+        return out
+    }
+    readonly property int _timeframeIndex: {
+        var opts = Stats.timeframeOptions || []
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].key === Stats.timeframe)
+                return i
+        }
+        return 0
+    }
+    readonly property string _currentTimeframeLabel: {
+        var labels = root._timeframeLabels
+        return (root._timeframeIndex >= 0 && root._timeframeIndex < labels.length)
+            ? labels[root._timeframeIndex]
+            : ""
+    }
+    property int _barRiseCount: 0
+    property var _animatedDailyHours: []
+
+    function _syncAnimatedDailyBars() {
+        var raw = Stats.dailyHours || []
+        if (Motion.reduceMotion) {
+            root._animatedDailyHours = raw
+            return
+        }
+        var out = []
+        var cnt = Math.min(raw.length, barSprings.count)
+        for (var i = 0; i < cnt; i++) {
+            var sp = barSprings.objectAt(i)
+            out.push(sp ? Math.max(0.0, sp.value) : 0.0)
+        }
+        root._animatedDailyHours = out
+    }
+
+    function _restartBarRise() {
+        var len = (Stats.dailyHours || []).length
+        if (Motion.reduceMotion) {
+            barRiseTimer.stop()
+            root._barRiseCount = len
+            root._animatedDailyHours = Stats.dailyHours || []
+            return
+        }
+        // 从当前值继续过渡，不强制清零，支持数据变化随时打断
+        root._barRiseCount = 0
+        barRiseTimer.restart()
+        root._syncAnimatedDailyBars()
+    }
+
+    Instantiator {
+        id: barSprings
+        model: (Stats.dailyHours || []).length
+        delegate: SpringValue {
+            required property int index
+            readonly property real rawTarget: Number((Stats.dailyHours || [])[index]) || 0.0
+            preset: Motion.standard
+            value: Motion.reduceMotion ? rawTarget : 0.0
+            target: (Motion.reduceMotion || index < root._barRiseCount) ? rawTarget : 0.0
+            onValueChanged: root._syncAnimatedDailyBars()
+        }
+        onCountChanged: Qt.callLater(root._syncAnimatedDailyBars)
+    }
+
+    Timer {
+        id: barRiseTimer
+        interval: Motion.barStaggerMs
+        repeat: true
+        onTriggered: {
+            var len = (Stats.dailyHours || []).length
+            if (root._barRiseCount >= len) {
+                stop()
+                return
+            }
+            root._barRiseCount += 1
+        }
+    }
+
     readonly property var _entriesComboModel: {
         var list = TrackingEntries.apps || []
         var out = []
@@ -50,14 +131,8 @@ Item {
     }
 
     function _syncTimeframeCombo() {
-        var opts = Stats.timeframeOptions || []
-        for (var i = 0; i < opts.length; i++) {
-            if (opts[i].key === Stats.timeframe) {
-                if (timeframeCombo.currentIndex !== i)
-                    timeframeCombo.currentIndex = i
-                return
-            }
-        }
+        if (timeframeReel)
+            timeframeReel.currentIndex = root._timeframeIndex
     }
 
     function _syncEntriesAppCombo() {
@@ -89,6 +164,7 @@ Item {
     Component.onCompleted: {
         _syncTimeframeCombo()
         _syncEntriesAppCombo()
+        _restartBarRise()
     }
 
     Connections {
@@ -98,6 +174,9 @@ Item {
         }
         function onTimeframeOptionsChanged() {
             root._syncTimeframeCombo()
+        }
+        function onIndividualChanged() {
+            root._restartBarRise()
         }
     }
 
@@ -212,20 +291,20 @@ Item {
                     }
                 }
 
-                Text {
+                LRollingNumber {
                     id: totalText
                     objectName: "statsTotalText"
                     Layout.fillWidth: true
                     text: Stats.totalText
-                    font: Theme.headline
+                    font: Theme.title2
                     color: Theme.accent
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: Theme.radiusCard
-                    color: Theme.secondaryFill
+                    radius: Theme.radiusPanel
+                    color: Theme.detailSectionBg
                     border.width: Theme.borderWidth
                     border.color: Theme.separator
 
@@ -268,10 +347,10 @@ Item {
 
                         BarSeries {
                             hoverable: true
-                            barWidth: 0.6
+                            barWidth: Theme.barWidthRatio
 
                             BarSet {
-                                values: Stats.dailyHours
+                                values: Motion.reduceMotion ? Stats.dailyHours : root._animatedDailyHours
                                 color: Theme.accent
                                 borderColor: Theme.accent
                                 selectedColor: Theme.accentPressed
@@ -334,36 +413,63 @@ Item {
                         color: Theme.label
                     }
 
-                    LComboBox {
-                        id: timeframeCombo
+                    LButton {
+                        id: timeframeButton
                         objectName: "statsTimeframeCombo"
-                        Layout.fillWidth: true
+                        variant: "bordered"
+                        iconName: "clock"
+                        text: root._currentTimeframeLabel
                         sourceItem: root.backdropSource
-                        textRole: "label"
-                        model: Stats.timeframeOptions
-                        onModelChanged: root._syncTimeframeCombo()
-                        onActivated: function(idx) {
-                            var opts = Stats.timeframeOptions || []
-                            if (idx >= 0 && idx < opts.length)
-                                Stats.setTimeframe(opts[idx].key)
+                        onClicked: {
+                            if (timeframePopover.opened)
+                                timeframePopover.close()
+                            else
+                                timeframePopover.openFromAnchor()
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    LPopover {
+                        id: timeframePopover
+                        objectName: "statsTimeframePopover"
+                        parent: root.overlayParent ? root.overlayParent : root
+                        anchorItem: timeframeButton
+                        sourceItem: root.backdropSource
+                        preferredEdge: "bottom"
+                        popupWidth: Theme.space3xl * 7
+                        popupHeight: timeframeReel.implicitHeight + Theme.spaceMd * 2
+
+                        LDateReel {
+                            id: timeframeReel
+                            objectName: "statsTimeframeReel"
+                            anchors.centerIn: parent
+                            mode: "range"
+                            options: root._timeframeLabels
+                            currentIndex: root._timeframeIndex
+                            onSelected: function(idx) {
+                                var opts = Stats.timeframeOptions || []
+                                if (idx >= 0 && idx < opts.length)
+                                    Stats.setTimeframe(opts[idx].key)
+                            }
                         }
                     }
                 }
 
-                Text {
+                LRollingNumber {
                     id: summaryText
                     objectName: "statsSummaryText"
                     Layout.fillWidth: true
                     text: Stats.summaryText
-                    font: Theme.headline
-                    color: Theme.accentColorFor("orange")
+                    font: Theme.title2
+                    color: Theme.accent
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: Theme.radiusCard
-                    color: Theme.secondaryFill
+                    radius: Theme.radiusPanel
+                    color: Theme.detailSectionBg
                     border.width: Theme.borderWidth
                     border.color: Theme.separator
                     clip: true
@@ -412,13 +518,13 @@ Item {
 
                         BarSeries {
                             hoverable: true
-                            barWidth: 0.7
+                            barWidth: Theme.globalBarWidthRatio
 
                             BarSet {
                                 values: Stats.globalHours
-                                color: Theme.accentColorFor("orange")
-                                borderColor: Theme.accentColorFor("orange")
-                                selectedColor: Qt.darker(Theme.accentColorFor("orange"), 1.12)
+                                color: Theme.accent
+                                borderColor: Theme.accent
+                                selectedColor: Theme.accentPressed
                             }
                         }
 

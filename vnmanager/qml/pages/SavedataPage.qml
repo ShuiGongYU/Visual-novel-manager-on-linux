@@ -202,18 +202,29 @@ Item {
             wrapMode: Text.WordWrap
         }
 
-        LTable {
-            id: savedataTable
-            objectName: "savedataTable"
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: SavedataManagement.tableModel
-            rowHeight: Theme.controlHeightLg
-            cellComponent: savedataCells
-            cellColumns: SavedataManagement.hasPrefixColumn ? [1, 2, 3] : [1, 2]
-            columnWidthProvider: function(column) { return root._columnWidth(column) }
-            onSortRequested: function(column, order) {
-                SavedataManagement.sortByColumn(column, order === Qt.AscendingOrder)
+            radius: Theme.radiusPanel
+            color: Theme.detailSectionBg
+            border.width: Theme.borderWidth
+            border.color: Theme.separator
+            clip: true
+
+            LTable {
+                id: savedataTable
+                objectName: "savedataTable"
+                anchors.fill: parent
+                anchors.margins: Theme.spaceXs
+                transparentBackground: true
+                model: SavedataManagement.tableModel
+                rowHeight: Theme.controlHeightLg
+                cellComponent: savedataCells
+                cellColumns: SavedataManagement.hasPrefixColumn ? [1, 2, 3] : [1, 2]
+                columnWidthProvider: function(column) { return root._columnWidth(column) }
+                onSortRequested: function(column, order) {
+                    SavedataManagement.sortByColumn(column, order === Qt.AscendingOrder)
+                }
             }
         }
 
@@ -280,14 +291,56 @@ Item {
         ]
     }
 
-    ConfirmDialog {
+    LDialog {
         id: overwriteDialog
         objectName: "overwriteSavedataDialog"
         parent: root._effectiveOverlayParent
         backgroundItem: root._effectiveDialogBg
-        confirmText: qsTr("Overwrite")
-        destructive: true
-        onConfirmed: SavedataManagement.copyToPrefix(root._copyGame, root._overwritePrefix, true)
+        sourceItem: root._effectiveBackdrop
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
+        title: qsTr("Savedata Already Exists")
+
+        ColumnLayout {
+            width: overwriteDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Savedata for '%1' already exists in prefix '%2'.\n\nOverwrite it?")
+                    .arg(root._copyGame)
+                    .arg(root._overwritePrefix)
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            LSlideToConfirm {
+                id: overwriteSlide
+                objectName: "confirmOverwriteSlide"
+                Layout.fillWidth: true
+                text: qsTr("Slide to overwrite")
+                busyText: qsTr("Overwriting...")
+                doneText: qsTr("Overwritten")
+                destructive: true
+                sourceItem: root._effectiveBackdrop
+                onConfirmed: {
+                    SavedataManagement.copyToPrefix(root._copyGame, root._overwritePrefix, true)
+                    overwriteSlide.finish()
+                    overwriteDialog.accept()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    objectName: "confirmCancelButton"
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: overwriteDialog.reject()
+                }
+            }
+        }
     }
 
     SavedataConflictDialog {
@@ -312,10 +365,8 @@ Item {
         function onConfirmOverwrite(name, prefix) {
             root._copyGame = name
             root._overwritePrefix = prefix
-            overwriteDialog.ask(
-                qsTr("Savedata Already Exists"),
-                qsTr("Savedata for '%1' already exists in prefix '%2'.\n\nOverwrite it?").arg(name).arg(prefix)
-            )
+            overwriteSlide.reset()
+            overwriteDialog.open()
         }
 
         function onConflictPrompt(requestId, gameName, conflicts) {

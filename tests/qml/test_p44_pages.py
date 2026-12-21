@@ -131,7 +131,7 @@ def test_prefixes_page_and_editor_sheet_smoke_and_delete(
         QMetaObject.invokeMethod(del_btn, "click")
         assert _wait_until(lambda: del_dlg.property("opened") is True)
         confirm_btn = main_win.findChild(QObject, "confirmDeletePrefixButton")
-        QMetaObject.invokeMethod(confirm_btn, "click")
+        confirm_btn.confirmed.emit()
         assert _wait_until(lambda: prefixes.count == 0)
         assert warnings == []
     finally:
@@ -235,7 +235,7 @@ def test_runners_page_download_sheet_and_toolbar_search_sync(
             QMetaObject.invokeMethod(del_row_btn, "click")
             assert _wait_until(lambda: del_dlg.property("opened") is True)
             confirm_btn = main_win.findChild(QObject, "confirmDeleteRunnerButton")
-            QMetaObject.invokeMethod(confirm_btn, "click")
+            confirm_btn.confirmed.emit()
             assert _wait_until(lambda: runners.count == 0)
 
         assert warnings == []

@@ -9,8 +9,9 @@ Popup {
     property string title: ""
     property Item sourceItem: null
     property int drawerWidth: Theme.space3xl * 11 + Theme.spaceLg
-    // 宿主有浮动工具栏时由页面传入，检查器从工具栏下方开始
+    // 宿主有浮动工具栏或 Dock 时由页面传入，检查器避开顶栏与 Dock
     property int topOffset: Theme.floatInset
+    property int bottomOffset: Theme.floatInset
     default property alias drawerContent: slotContainer.data
 
     readonly property alias slideSpring: slideSpring
@@ -55,7 +56,7 @@ Popup {
     padding: Theme.spaceLg
 
     width: Math.round(widthSpring.value)
-    height: parent ? Math.max(Theme.space3xl * 4, parent.height - topOffset - Theme.floatInset) : Theme.space3xl * 16
+    height: parent ? Math.max(Theme.space3xl * 4, parent.height - topOffset - bottomOffset) : Theme.space3xl * 16
     x: parent ? (parent.width - width - Theme.floatInset) : 0
     y: topOffset
 

@@ -25,6 +25,7 @@ Item {
         if (!name)
             return
         root._pendingDeleteName = name
+        deleteRunnerSlide.reset()
         deleteRunnerDialog.open()
     }
 
@@ -94,7 +95,7 @@ Item {
                 anchors.fill: parent
                 visible: Runners.filteredCount > 0
                 clip: true
-                spacing: Theme.spaceXs
+                spacing: Theme.spaceSm
                 model: Runners
                 ScrollBar.vertical: LScrollBar {}
 
@@ -117,7 +118,7 @@ Item {
                     width: ListView.view ? ListView.view.width : 0
                     height: rowItem.implicitHeight
 
-                    LListRow {
+                    LGlassListCard {
                         id: rowItem
                         anchors.fill: parent
                         iconName: "cpu"
@@ -127,6 +128,10 @@ Item {
                             : ""
                         selected: Runners.selectedName === rowWrap.name
                         onClicked: Runners.select(rowWrap.name)
+                        onRightClicked: function(mx, my) {
+                            Runners.select(rowWrap.name)
+                            rowMenu.popup(rowWrap, mx, my)
+                        }
 
                         LBadge {
                             visible: (rowWrap.usedBy || []).length > 0
@@ -141,15 +146,6 @@ Item {
                             visible: rowItem.selected || rowItem.hovered
                             tooltipText: qsTr("Delete Runner")
                             onClicked: root._confirmDelete(rowWrap.name)
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.RightButton
-                        onClicked: function(mouse) {
-                            Runners.select(rowWrap.name)
-                            rowMenu.popup(rowWrap, mouse.x, mouse.y)
                         }
                     }
                 }
@@ -293,7 +289,7 @@ Item {
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 12, deleteBtns.implicitWidth + leftPadding + rightPadding)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete?")
 
         ColumnLayout {
@@ -308,8 +304,23 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            LSlideToConfirm {
+                id: deleteRunnerSlide
+                objectName: "confirmDeleteRunnerButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete runner")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: {
+                    Runners.deleteRunner(root._pendingDeleteName)
+                    deleteRunnerSlide.finish()
+                    deleteRunnerDialog.accept()
+                }
+            }
+
             RowLayout {
-                id: deleteBtns
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
 
@@ -320,17 +331,6 @@ Item {
                     variant: "bordered"
                     text: qsTr("Cancel")
                     onClicked: deleteRunnerDialog.reject()
-                }
-
-                LButton {
-                    objectName: "confirmDeleteRunnerButton"
-                    variant: "prominent"
-                    destructive: true
-                    text: qsTr("Delete")
-                    onClicked: {
-                        deleteRunnerDialog.accept()
-                        Runners.deleteRunner(root._pendingDeleteName)
-                    }
                 }
             }
         }

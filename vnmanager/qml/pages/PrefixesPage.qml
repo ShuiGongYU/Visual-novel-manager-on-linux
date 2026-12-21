@@ -63,7 +63,7 @@ Item {
         anchors.rightMargin: Theme.contentInset
         visible: Prefixes.filteredCount > 0
         clip: true
-        spacing: Theme.spaceXs
+        spacing: Theme.spaceSm
         model: Prefixes
         ScrollBar.vertical: LScrollBar {}
         onOriginYChanged: if (atYBeginning) contentY = originY
@@ -100,7 +100,7 @@ Item {
             width: ListView.view ? ListView.view.width : 0
             height: rowItem.implicitHeight
 
-            LListRow {
+            LGlassListCard {
                 id: rowItem
                 anchors.fill: parent
                 iconName: "layers"
@@ -109,29 +109,20 @@ Item {
                     + (rowWrap.updateDate ? " · " + rowWrap.updateDate : "")
                 selected: Prefixes.selectedName === rowWrap.name
                 onClicked: root._openInspectorFor(rowWrap.name)
+                onDoubleClicked: {
+                    Prefixes.select(rowWrap.name)
+                    PrefixEditor.openEdit(rowWrap.name)
+                }
+                onRightClicked: function(mx, my) {
+                    Prefixes.select(rowWrap.name)
+                    rowMenu.popup(rowWrap, mx, my)
+                }
 
                 LBadge {
                     visible: (rowWrap.usedBy || []).length > 0
                     text: String((rowWrap.usedBy || []).length)
                     variant: "neutral"
                     numeric: true
-                }
-            }
-
-            TapHandler {
-                acceptedButtons: Qt.LeftButton
-                onDoubleTapped: {
-                    Prefixes.select(rowWrap.name)
-                    PrefixEditor.openEdit(rowWrap.name)
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                acceptedButtons: Qt.RightButton
-                onClicked: function(mouse) {
-                    Prefixes.select(rowWrap.name)
-                    rowMenu.popup(rowWrap, mouse.x, mouse.y)
                 }
             }
         }
@@ -245,6 +236,7 @@ Item {
         sourceItem: root.backdropSource
         drawerWidth: Theme.space3xl * 14
         topOffset: root.topContentInset > 0 ? root.topContentInset : Theme.floatInset
+        bottomOffset: root.bottomContentInset > 0 ? root.bottomContentInset : Theme.floatInset
         title: Prefixes.selectedName
 
         onClosed: {
@@ -428,8 +420,10 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: toolsFlow.implicitHeight + Theme.spaceMd * 2
-                            radius: Theme.radiusCard
-                            color: Theme.secondaryFill
+                            radius: Theme.radiusPanel
+                            color: Theme.detailSectionBg
+                            border.width: Theme.borderWidth
+                            border.color: Theme.separator
 
                             Flow {
                                 id: toolsFlow
@@ -497,7 +491,10 @@ Item {
                     destructive: true
                     iconName: "trash-2"
                     text: qsTr("Delete Prefix")
-                    onClicked: deletePrefixDialog.open()
+                    onClicked: {
+                        deletePrefixSlide.reset()
+                        deletePrefixDialog.open()
+                    }
                 }
             }
         }
@@ -522,7 +519,10 @@ Item {
         LMenuItem {
             iconName: "trash-2"
             text: qsTr("Delete Prefix")
-            onTriggered: deletePrefixDialog.open()
+            onTriggered: {
+                deletePrefixSlide.reset()
+                deletePrefixDialog.open()
+            }
         }
         LMenuSeparator {}
         LMenuItem {
@@ -563,7 +563,7 @@ Item {
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 12, deleteBtns.implicitWidth + leftPadding + rightPadding)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete?")
 
         ColumnLayout {
@@ -578,8 +578,23 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            LSlideToConfirm {
+                id: deletePrefixSlide
+                objectName: "confirmDeletePrefixButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete prefix")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: {
+                    Prefixes.deleteSelected()
+                    deletePrefixSlide.finish()
+                    deletePrefixDialog.accept()
+                }
+            }
+
             RowLayout {
-                id: deleteBtns
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
 
@@ -590,17 +605,6 @@ Item {
                     variant: "bordered"
                     text: qsTr("Cancel")
                     onClicked: deletePrefixDialog.reject()
-                }
-
-                LButton {
-                    objectName: "confirmDeletePrefixButton"
-                    variant: "prominent"
-                    destructive: true
-                    text: qsTr("Delete")
-                    onClicked: {
-                        deletePrefixDialog.accept()
-                        Prefixes.deleteSelected()
-                    }
                 }
             }
         }

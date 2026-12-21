@@ -259,9 +259,19 @@ QtObject {
     readonly property color mediaGradientBottom: Qt.rgba(0, 0, 0, 0.78)
     readonly property color textOnMedia: "#FFFFFF"
     readonly property color textOnMediaSecondary: Qt.rgba(1, 1, 1, 0.78)
-    readonly property color detailStatCardBg: _mix(Qt.rgba(1, 1, 1, 0.62), Qt.rgba(0.08, 0.09, 0.12, 0.56))
-    readonly property color detailSectionBg: _mix(Qt.rgba(1, 1, 1, 0.58), Qt.rgba(0.08, 0.09, 0.12, 0.50))
+    readonly property color detailStatCardBg: _mix(Qt.rgba(1, 1, 1, 0.48), Qt.rgba(0.08, 0.09, 0.12, 0.50))
+    readonly property color detailSectionBg: _mix(Qt.rgba(1, 1, 1, 0.42), Qt.rgba(0.08, 0.09, 0.12, 0.46))
     readonly property color detailTransitionSurface: _mix(Qt.rgba(0.95, 0.96, 0.99, 0.94), Qt.rgba(0.08, 0.10, 0.14, 0.94))
+    readonly property color tableAltRow: _mix(Qt.rgba(0, 0, 0, 0.03), Qt.rgba(1, 1, 1, 0.04))
+    readonly property color listRowSurface: _mix(Qt.rgba(1, 1, 1, 0.44), Qt.rgba(0.10, 0.11, 0.14, 0.46))
+    readonly property color listRowHoverSurface: _mix(Qt.rgba(1, 1, 1, 0.66), Qt.rgba(0.15, 0.17, 0.22, 0.62))
+    readonly property int formSectionMaxWidth: 920
+    readonly property int listCardHeight: 62
+    readonly property int listCardIconBox: 36
+    readonly property int digitRollHeight: 24
+    readonly property real cardLiftRatio: 0.5
+    readonly property real barWidthRatio: 0.6
+    readonly property real globalBarWidthRatio: 0.7
 
     // macOS 字号层级与动态字距（返回像素值）
     readonly property int fontSizeLargeTitle: 26

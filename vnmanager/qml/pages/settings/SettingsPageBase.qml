@@ -43,12 +43,18 @@ Item {
         clip: true
         ScrollBar.vertical: LScrollBar {}
 
-        Column {
-            id: contentColumn
+        Item {
             width: scroll.availableWidth
-            spacing: Theme.space2xl
-            topPadding: root.topContentInset
-            bottomPadding: root.bottomContentInset
+            implicitHeight: contentColumn.implicitHeight
+
+            Column {
+                id: contentColumn
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width, Theme.formSectionMaxWidth)
+                spacing: Theme.space2xl
+                topPadding: root.topContentInset
+                bottomPadding: root.bottomContentInset
+            }
         }
     }
 }
