@@ -347,6 +347,7 @@ Item {
         id: conflictDialog
         parent: root._effectiveOverlayParent
         backgroundItem: root._effectiveDialogBg
+        sourceItem: root._effectiveBackdrop
         onAnswered: function(requestId, resolution) {
             SavedataManagement.answerConflict(requestId, resolution)
         }

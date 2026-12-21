@@ -40,15 +40,20 @@ ApplicationWindow {
     property string _shellErrorMessage: ""
     property bool _syncingSearch: false
 
+    property string _lastValidCoverBlurUrl: ""
+
     readonly property bool _inGameDetail: (
         root._subRoute === ""
         && NavigationModel.currentPageId === "library"
         && GameEditor.mode !== ""
     )
-    readonly property string _backdropUrl: (
-        root._subRoute === ""
-        && NavigationModel.currentPageId === "library"
-    ) ? LibraryViewModel.selectedCoverBlurUrl : ""
+    readonly property string _backdropUrl: {
+        if (root._subRoute === "" && NavigationModel.currentPageId === "library")
+            return LibraryViewModel.selectedCoverBlurUrl
+        if (Theme.secondaryBackdropMode === "last_cover" && root._lastValidCoverBlurUrl !== "")
+            return root._lastValidCoverBlurUrl
+        return ""
+    }
 
     SpringValue {
         id: libraryToolbarFade
@@ -287,6 +292,10 @@ ApplicationWindow {
         }
         function onLogsRequested(name) {
             root.openLogPage(name)
+        }
+        function onSelectedCoverBlurUrlChanged() {
+            if (LibraryViewModel.selectedCoverBlurUrl !== "")
+                root._lastValidCoverBlurUrl = LibraryViewModel.selectedCoverBlurUrl
         }
     }
 
@@ -1441,15 +1450,62 @@ ApplicationWindow {
         }
     }
 
-    ConfirmDialog {
+    LDialog {
         id: deleteFolderDialog
         objectName: "deleteFolderConfirmDialog"
         parent: mainCanvas
         backgroundItem: mainCanvas
         sourceItem: backdropHost
-        destructive: true
-        confirmText: qsTr("Delete")
-        onConfirmed: LibraryViewModel.deleteFolder(root._pendingDeleteFolderId)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
+
+        property string message: ""
+        signal confirmed()
+
+        function ask(titleText, messageText) {
+            title = titleText
+            message = messageText
+            deleteFolderSlide.reset()
+            open()
+        }
+
+        ColumnLayout {
+            width: deleteFolderDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: deleteFolderDialog.message
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            LSlideToConfirm {
+                id: deleteFolderSlide
+                objectName: "confirmDeleteFolderButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete folder")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: backdropHost
+                onConfirmed: {
+                    LibraryViewModel.deleteFolder(root._pendingDeleteFolderId)
+                    deleteFolderSlide.finish()
+                    deleteFolderDialog.accept()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: deleteFolderDialog.reject()
+                }
+            }
+        }
     }
 
     LDialog {
@@ -1457,6 +1513,7 @@ ApplicationWindow {
         objectName: "shellErrorDialog"
         parent: mainCanvas
         backgroundItem: mainCanvas
+        sourceItem: backdropHost
         implicitWidth: Theme.space3xl * 12
         title: root._shellErrorTitle
 
@@ -1588,5 +1645,7 @@ ApplicationWindow {
         }
         _syncPage()
         _syncToolbarSearch()
+        if (LibraryViewModel.selectedCoverBlurUrl !== "")
+            root._lastValidCoverBlurUrl = LibraryViewModel.selectedCoverBlurUrl
     }
 }

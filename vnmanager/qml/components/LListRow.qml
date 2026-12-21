@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import theme 1.0
 
-// 列表行：图标、标题、副标题与尾部附件区，选中态与 LNavRail 一致
+// 列表行：图标、标题、副标题与尾部附件区
 Control {
     id: root
 

@@ -42,8 +42,8 @@ _COMPONENT_SNIPPETS = [
     ("LDrawer", 'LDrawer { title: "检查器" }'),
     ("LDialog", 'LDialog { title: "警告框" }'),
     (
-        "LNavRail",
-        'LNavRail { model: [{ section: "基础" }, { text: "游戏", icon: "play" }, { text: "设置", icon: "settings" }] }',
+        "LGlassListCard",
+        'LGlassListCard { width: 240; iconName: "layers"; title: "Prefix" }',
     ),
     ("LBadge", 'LBadge { text: "99"; variant: "accent"; numeric: true }'),
     ("LToolTip", 'LToolTip { text: "提示" }'),

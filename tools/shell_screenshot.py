@@ -449,12 +449,19 @@ def _capture_settings_only(out_dir: Path, accent: str) -> int:
     win = roots[0]
     win.show()
     QTest.qWaitForWindowExposed(win)
+    singletons["LibraryViewModel"].set_selected_name("Summer Pockets")
+    _ = singletons["LibraryViewModel"].selectedCoverBlurUrl
+    _wait_ms(220)
     singletons["NavigationModel"].activate("settings")
     _wait_ms(260)
-    for mode in ("dark", "light"):
-        theme_ctrl.set_mode(mode)
-        _wait_ms(200)
-        win.grabWindow().save(str(out_dir / f"{mode}-settings.png"))
+    for bmode in ("accent", "last_cover"):
+        theme_ctrl.set_secondary_backdrop_mode(bmode)
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(220)
+            slug = "settings" if bmode == "accent" else "settings-cover-backdrop"
+            win.grabWindow().save(str(out_dir / f"{mode}-{slug}.png"))
+    theme_ctrl.set_secondary_backdrop_mode("accent")
     win.close()
     return 0
 
@@ -999,22 +1006,6 @@ def _capture_p8(
             main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
         QMetaObject.invokeMethod(detail, "close")
         _wait_ms(160)
-
-    # 展开“开发商”分组并弹出组标题右键菜单截图
-    lib_vm.setGroupExpanded("tags", False)
-    lib_vm.setGroupExpanded("developers", True)
-    _wait_ms(200)
-    nav_rail = main_win.findChild(QObject, "navRail")
-    devs_menu = main_win.findChild(QObject, "sidebarDevelopersGroupContextMenu")
-    if nav_rail is not None and devs_menu is not None:
-        nav_rail.groupContextMenuRequested.emit("developers", {"id": "developers"}, 120, 260)
-        _wait_ms(220)
-        for mode in ("light", "dark"):
-            theme_ctrl.set_mode(mode)
-            _wait_ms(220)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-developers-menu.png"))
-        QMetaObject.invokeMethod(devs_menu, "close")
-        _wait_ms(120)
 
 
 def _capture(

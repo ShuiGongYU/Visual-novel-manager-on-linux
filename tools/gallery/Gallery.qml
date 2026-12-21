@@ -1132,10 +1132,14 @@ ApplicationWindow {
                     Text { text: "Liquid Glass · Apple 原生"; font: Theme.callout; color: Theme.secondaryLabel }
                 }
 
-                LNavRail {
+                ScrollView {
                     id: navRail
+                    property int currentIndex: 0
                     Layout.fillWidth: true
-                    model: [
+                    Layout.fillHeight: true
+                    clip: true
+
+                    property var model: [
                         { section: "基础" },
                         { text: "令牌", icon: "sliders-horizontal" },
                         { text: "材质", icon: "layers" },
@@ -1152,10 +1156,44 @@ ApplicationWindow {
                         { text: "表单", icon: "sliders-horizontal" },
                         { text: "表格与列表", icon: "chart-column" }
                     ]
-                    onActivated: function(idx) {
-                        var secIdx = win._sectionModelIndices.indexOf(idx)
-                        if (secIdx >= 0)
-                            win.currentSection = secIdx
+
+                    ColumnLayout {
+                        width: navRail.availableWidth
+                        spacing: Theme.spaceXs
+
+                        Repeater {
+                            model: navRail.model
+                            delegate: Loader {
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                sourceComponent: modelData.section !== undefined ? sectionComp : itemComp
+
+                                Component {
+                                    id: sectionComp
+                                    Text {
+                                        text: modelData.section || ""
+                                        font: Theme.footnote
+                                        color: Theme.secondaryLabel
+                                        topPadding: Theme.spaceSm
+                                        leftPadding: Theme.spaceSm
+                                    }
+                                }
+                                Component {
+                                    id: itemComp
+                                    LListRow {
+                                        iconName: modelData.icon || ""
+                                        title: modelData.text || ""
+                                        selected: win.currentSection === win._sectionModelIndices.indexOf(index)
+                                        onClicked: {
+                                            var secIdx = win._sectionModelIndices.indexOf(index)
+                                            if (secIdx >= 0)
+                                                win.currentSection = secIdx
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 

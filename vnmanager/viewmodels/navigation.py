@@ -16,19 +16,12 @@ from PySide6.QtCore import (
     Slot,
 )
 
-from core.config import QT_TRANSLATE_NOOP
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
 
 _DEFAULT_QML_DIR = Path(__file__).resolve().parent.parent / "qml"
-
-_SECTION_TITLES = {
-    "library": QT_TRANSLATE_NOOP("NavigationModel", "Library"),
-    "manage": QT_TRANSLATE_NOOP("NavigationModel", "Manage"),
-    "settings": QT_TRANSLATE_NOOP("NavigationModel", "Settings"),
-}
 
 
 @dataclass(frozen=True)
@@ -190,26 +183,6 @@ class NavigationModel(QAbstractListModel):
 
     currentIndex = Property(int, get_current_index, notify=currentPageChanged)
 
-    def get_nav_rail_items(self) -> list[dict[str, str]]:
-        """构造 LNavRail 所需的分组与导航项混合数组。"""
-        items: list[dict[str, str]] = []
-        last_section: Optional[str] = None
-        for spec in self._pages:
-            if spec.section != last_section:
-                last_section = spec.section
-                raw_section = _SECTION_TITLES.get(spec.section, spec.section.title())
-                items.append({"section": self._tr(raw_section)})
-            items.append(
-                {
-                    "pageId": spec.page_id,
-                    "text": self._tr(spec.title),
-                    "icon": spec.icon,
-                }
-            )
-        return items
-
-    navRailItems = Property("QVariantList", get_nav_rail_items, notify=navItemsChanged)
-
     def get_segmented_items(self) -> list[dict[str, str]]:
         """构造 LSegmented 所需的平铺导航项数组。"""
         return [
@@ -235,14 +208,6 @@ class NavigationModel(QAbstractListModel):
         ]
 
     dockItems = Property("QVariantList", get_dock_items, notify=navItemsChanged)
-
-    def get_current_nav_rail_index(self) -> int:
-        for idx, item in enumerate(self.get_nav_rail_items()):
-            if item.get("pageId") == self._current_page_id:
-                return idx
-        return -1
-
-    currentNavRailIndex = Property(int, get_current_nav_rail_index, notify=currentPageChanged)
 
     @Slot(str)
     def activate(self, page_id: str) -> None:

@@ -19,9 +19,9 @@ class ThemeController(QObject):
     accentColorChanged = Signal()
     reduceMotionChanged = Signal()
     reduceTransparencyChanged = Signal()
-    ambientGlowChanged = Signal()
     liquidOpticsChanged = Signal()
     performanceModeChanged = Signal()
+    secondaryBackdropModeChanged = Signal()
 
     def __init__(
         self,
@@ -37,9 +37,9 @@ class ThemeController(QObject):
         self._accent: str = config.DEFAULT_THEME_ACCENT
         self._reduce_motion: bool = config.DEFAULT_REDUCE_MOTION
         self._reduce_transparency: bool = config.DEFAULT_REDUCE_TRANSPARENCY
-        self._ambient_glow: bool = config.DEFAULT_AMBIENT_GLOW
         self._liquid_optics: bool = config.DEFAULT_LIQUID_OPTICS
         self._performance_mode: bool = config.DEFAULT_PERFORMANCE_MODE
+        self._secondary_backdrop_mode: str = config.DEFAULT_SECONDARY_BACKDROP_MODE
         self._system_dark: bool = False
 
         self._load_initial()
@@ -67,13 +67,6 @@ class ThemeController(QObject):
             raw_transparency, "减少透明度", config.DEFAULT_REDUCE_TRANSPARENCY
         )
 
-        raw_ambient = self._settings.get(
-            config.USER_CONF_AMBIENT_GLOW, config.DEFAULT_AMBIENT_GLOW
-        )
-        self._ambient_glow = self._validate_bool(
-            raw_ambient, "动态氛围背景光", config.DEFAULT_AMBIENT_GLOW
-        )
-
         raw_optics = self._settings.get(
             config.USER_CONF_LIQUID_OPTICS, config.DEFAULT_LIQUID_OPTICS
         )
@@ -87,6 +80,12 @@ class ThemeController(QObject):
         self._performance_mode = self._validate_bool(
             raw_performance, "性能模式", config.DEFAULT_PERFORMANCE_MODE
         )
+
+        raw_backdrop = self._settings.get(
+            config.USER_CONF_SECONDARY_BACKDROP_MODE,
+            config.DEFAULT_SECONDARY_BACKDROP_MODE,
+        )
+        self._secondary_backdrop_mode = self._validate_secondary_backdrop_mode(raw_backdrop)
 
     def _bind_system_color_scheme(self) -> None:
         app = QGuiApplication.instance()
@@ -217,26 +216,6 @@ class ThemeController(QObject):
         notify=reduceTransparencyChanged,
     )
 
-    def get_ambient_glow(self) -> bool:
-        return self._ambient_glow
-
-    def set_ambient_glow(self, value: bool) -> None:
-        validated = self._validate_bool(
-            value, "动态氛围背景光", config.DEFAULT_AMBIENT_GLOW
-        )
-        changed = validated != self._ambient_glow
-        self._ambient_glow = validated
-        self._save_setting(config.USER_CONF_AMBIENT_GLOW, validated)
-        if changed:
-            self.ambientGlowChanged.emit()
-
-    ambientGlow = Property(
-        bool,
-        get_ambient_glow,
-        set_ambient_glow,
-        notify=ambientGlowChanged,
-    )
-
     def get_liquid_optics(self) -> bool:
         return self._liquid_optics
 
@@ -275,4 +254,33 @@ class ThemeController(QObject):
         get_performance_mode,
         set_performance_mode,
         notify=performanceModeChanged,
+    )
+
+    @staticmethod
+    def _validate_secondary_backdrop_mode(value: object) -> str:
+        if isinstance(value, str) and value in config.SECONDARY_BACKDROP_MODES:
+            return value
+        logger.warning(
+            "无效的非资料库底图模式 '%s'，已回落为 '%s'",
+            value,
+            config.DEFAULT_SECONDARY_BACKDROP_MODE,
+        )
+        return config.DEFAULT_SECONDARY_BACKDROP_MODE
+
+    def get_secondary_backdrop_mode(self) -> str:
+        return self._secondary_backdrop_mode
+
+    def set_secondary_backdrop_mode(self, value: str) -> None:
+        validated = self._validate_secondary_backdrop_mode(value)
+        changed = validated != self._secondary_backdrop_mode
+        self._secondary_backdrop_mode = validated
+        self._save_setting(config.USER_CONF_SECONDARY_BACKDROP_MODE, validated)
+        if changed:
+            self.secondaryBackdropModeChanged.emit()
+
+    secondaryBackdropMode = Property(
+        str,
+        get_secondary_backdrop_mode,
+        set_secondary_backdrop_mode,
+        notify=secondaryBackdropModeChanged,
     )

@@ -1,7 +1,6 @@
 module components
 CrossFade 1.0 CrossFade.qml
 LAddGameMenu 1.0 LAddGameMenu.qml
-LAmbientBackdrop 1.0 LAmbientBackdrop.qml
 LAutocompleteField 1.0 LAutocompleteField.qml
 LBadge 1.0 LBadge.qml
 LButton 1.0 LButton.qml
@@ -23,7 +22,6 @@ LListRow 1.0 LListRow.qml
 LMenu 1.0 LMenu.qml
 LMenuItem 1.0 LMenuItem.qml
 LMenuSeparator 1.0 LMenuSeparator.qml
-LNavRail 1.0 LNavRail.qml
 LPanel 1.0 LPanel.qml
 LPopover 1.0 LPopover.qml
 LProgressBar 1.0 LProgressBar.qml

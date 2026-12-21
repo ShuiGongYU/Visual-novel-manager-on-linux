@@ -236,8 +236,9 @@ def test_main_sidebar_collapse_counts_and_folder_context_menus(qapp, qml_engine,
         delete_row_btn = _find_visual_child(main_win.contentItem(), "manageFolderDelete_0")
         QMetaObject.invokeMethod(delete_row_btn, "click")
         assert _wait_until(lambda: delete_dlg.property("opened") is True)
-        QMetaObject.invokeMethod(delete_dlg, "accept")
-        delete_dlg.confirmed.emit()
+        del_slide = main_win.findChild(QObject, "confirmDeleteFolderButton")
+        assert del_slide is not None
+        del_slide.confirmed.emit()
         assert _wait_until(
             lambda: all(
                 it["filterValue"] != fid

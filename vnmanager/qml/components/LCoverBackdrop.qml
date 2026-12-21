@@ -49,15 +49,52 @@ Item {
         color: root.fallbackColor
     }
 
-    // 无封面图时的强调色柔和渐变兜底
+    // 无封面图时的柔和强调色渐变底图（纯渐变着色，无实时模糊开销；切换强调色平滑过渡）
     Rectangle {
         anchors.fill: parent
         visible: !Theme.reduceTransparency && root.source === ""
-        opacity: Theme.ambientGlowOpacity
+        gradient: Gradient {
+            orientation: Gradient.Vertical
+            GradientStop {
+                position: 0.0
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.accentBackdropTopAlpha)
+                Behavior on color {
+                    enabled: !Motion.reduceMotion
+                    ColorAnimation { duration: Motion.colorDuration }
+                }
+            }
+            GradientStop {
+                position: 0.55
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.accentBackdropMidAlpha)
+                Behavior on color {
+                    enabled: !Motion.reduceMotion
+                    ColorAnimation { duration: Motion.colorDuration }
+                }
+            }
+            GradientStop {
+                position: 1.0
+                color: "transparent"
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: !Theme.reduceTransparency && root.source === ""
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0.0; color: Theme.accent }
-            GradientStop { position: 1.0; color: Theme.windowBackground }
+            GradientStop {
+                position: 0.0
+                color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.accentBackdropMidAlpha)
+                Behavior on color {
+                    enabled: !Motion.reduceMotion
+                    ColorAnimation { duration: Motion.colorDuration }
+                }
+            }
+            GradientStop {
+                position: 1.0
+                color: "transparent"
+            }
         }
     }
 

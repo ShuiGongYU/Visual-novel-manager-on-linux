@@ -710,7 +710,10 @@ Item {
                         text: qsTr("Delete Selected")
                         btnEnabled: TrackingEntries.editable && TrackingEntries.hasSelection
                         lockTip: TrackingEntries.lockReason
-                        onClicked: deleteEntryDialog.open()
+                        onClicked: {
+                            deleteEntrySlide.reset()
+                            deleteEntryDialog.open()
+                        }
                     }
 
                     LockedActionButton {
@@ -721,7 +724,10 @@ Item {
                         text: qsTr("Delete Log File")
                         btnEnabled: TrackingEntries.editable && TrackingEntries.canDeleteLog
                         lockTip: TrackingEntries.lockReason
-                        onClicked: deleteLogDialog.open()
+                        onClicked: {
+                            deleteLogSlide.reset()
+                            deleteLogDialog.open()
+                        }
                     }
 
                     Item { Layout.fillWidth: true }
@@ -795,7 +801,10 @@ Item {
         LMenuItem {
             iconName: "trash-2"
             text: qsTr("Delete Entry")
-            onTriggered: deleteEntryDialog.open()
+            onTriggered: {
+                deleteEntrySlide.reset()
+                deleteEntryDialog.open()
+            }
         }
     }
 
@@ -805,7 +814,7 @@ Item {
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 12, deleteEntryBtns.implicitWidth + leftPadding + rightPadding)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete Tracking Entry")
 
         ColumnLayout {
@@ -820,8 +829,23 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            LSlideToConfirm {
+                id: deleteEntrySlide
+                objectName: "confirmDeleteEntryButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete entry")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: {
+                    TrackingEntries.deleteSelected()
+                    deleteEntrySlide.finish()
+                    deleteEntryDialog.accept()
+                }
+            }
+
             RowLayout {
-                id: deleteEntryBtns
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
 
@@ -833,17 +857,6 @@ Item {
                     text: qsTr("Cancel")
                     onClicked: deleteEntryDialog.reject()
                 }
-
-                LButton {
-                    objectName: "confirmDeleteEntryButton"
-                    variant: "prominent"
-                    destructive: true
-                    text: qsTr("Delete")
-                    onClicked: {
-                        deleteEntryDialog.accept()
-                        TrackingEntries.deleteSelected()
-                    }
-                }
             }
         }
     }
@@ -854,7 +867,7 @@ Item {
         parent: root.overlayParent ? root.overlayParent : root
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 13, deleteLogBtns.implicitWidth + leftPadding + rightPadding)
+        implicitWidth: Math.max(Theme.space3xl * 13, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete Tracking Log")
 
         ColumnLayout {
@@ -869,8 +882,23 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
+            LSlideToConfirm {
+                id: deleteLogSlide
+                objectName: "confirmDeleteLogButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete log file")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: {
+                    TrackingEntries.deleteLog()
+                    deleteLogSlide.finish()
+                    deleteLogDialog.accept()
+                }
+            }
+
             RowLayout {
-                id: deleteLogBtns
                 Layout.fillWidth: true
                 spacing: Theme.spaceMd
 
@@ -881,17 +909,6 @@ Item {
                     variant: "bordered"
                     text: qsTr("Cancel")
                     onClicked: deleteLogDialog.reject()
-                }
-
-                LButton {
-                    objectName: "confirmDeleteLogButton"
-                    variant: "prominent"
-                    destructive: true
-                    text: qsTr("Delete")
-                    onClicked: {
-                        deleteLogDialog.accept()
-                        TrackingEntries.deleteLog()
-                    }
                 }
             }
         }

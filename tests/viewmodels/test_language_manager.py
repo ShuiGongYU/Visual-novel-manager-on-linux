@@ -110,7 +110,7 @@ def test_signals_engine_retranslate_and_viewmodel_live_refresh(qapp):
         assert len(langs_changed) >= 2
 
         assert nav.currentTitle == "全部游戏"
-        assert nav.navRailItems[0]["section"] == "游戏库"
+        assert nav.dockItems[0]["title"] == "全部游戏"
         assert savedata_table.headerData(0, Qt.Orientation.Horizontal) == "游戏"
         assert savedata_table.headerData(2, Qt.Orientation.Horizontal) == "容器"
         assert len(header_changes) >= 1

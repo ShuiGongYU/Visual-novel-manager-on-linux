@@ -399,16 +399,6 @@ SettingsPageBase {
         }
 
         LFormRow {
-            label: qsTr("Ambient background glow")
-            LSwitch {
-                objectName: "ambientGlowSwitch"
-                enabled: !ThemeController.reduceTransparency
-                checked: ThemeController.ambientGlow
-                onToggled: ThemeController.ambientGlow = checked
-            }
-        }
-
-        LFormRow {
             label: qsTr("Dynamic glass optics")
             LSwitch {
                 objectName: "liquidOpticsSwitch"
@@ -425,6 +415,21 @@ SettingsPageBase {
                 enabled: !ThemeController.reduceTransparency
                 checked: ThemeController.performanceMode
                 onToggled: ThemeController.performanceMode = checked
+            }
+        }
+
+        LFormRow {
+            label: qsTr("Page backdrop")
+            LSegmented {
+                id: backdropModeSegmented
+                objectName: "secondaryBackdropSegmented"
+                compact: true
+                enabled: !ThemeController.reduceTransparency
+                model: [qsTr("Accent gradient"), qsTr("Last game cover")]
+                currentIndex: ThemeController.secondaryBackdropMode === "last_cover" ? 1 : 0
+                onActivated: function(idx) {
+                    ThemeController.secondaryBackdropMode = (idx === 1 ? "last_cover" : "accent")
+                }
             }
         }
 
@@ -553,18 +558,62 @@ SettingsPageBase {
         onRejected: AppSettings.revert(root._pendingDirKey)
     }
 
-    ConfirmDialog {
+    LDialog {
         id: deleteCoversDialog
         objectName: "deleteCoversDialog"
         parent: root.dialogParent
         backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
-        confirmText: qsTr("Delete")
-        destructive: true
-        onConfirmed: {
-            var error = AppSettings.deleteCovers()
-            if (error !== "")
-                root.notify(qsTr("Error"), error)
+        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
+
+        property string message: ""
+
+        function ask(titleText, messageText) {
+            title = titleText
+            message = messageText
+            deleteCoversSlide.reset()
+            open()
+        }
+
+        ColumnLayout {
+            width: deleteCoversDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: deleteCoversDialog.message
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            LSlideToConfirm {
+                id: deleteCoversSlide
+                objectName: "confirmDeleteCoversButton"
+                Layout.fillWidth: true
+                text: qsTr("Slide to delete covers")
+                busyText: qsTr("Deleting...")
+                doneText: qsTr("Deleted")
+                destructive: true
+                sourceItem: root.backdropSource
+                onConfirmed: {
+                    var error = AppSettings.deleteCovers()
+                    deleteCoversSlide.finish()
+                    deleteCoversDialog.accept()
+                    if (error !== "")
+                        root.notify(qsTr("Error"), error)
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: deleteCoversDialog.reject()
+                }
+            }
         }
     }
 }

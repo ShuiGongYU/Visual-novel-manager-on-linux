@@ -39,55 +39,6 @@ LSegmented {
     assert x2 > x0
 
 
-def test_lnavrail_selection_and_keyboard_skips_sections(qapp, qml_create):
-    win = qml_create(
-        """
-import QtQuick
-import components 1.0
-
-Window {
-    width: 300
-    height: 360
-    visible: true
-
-    LNavRail {
-        objectName: "rail"
-        focus: true
-        model: [
-            { section: "Group 1" },
-            { text: "Item A", icon: "play" },
-            { section: "Group 2" },
-            { text: "Item B", icon: "settings" },
-            { text: "Item C", icon: "clock" }
-        ]
-    }
-}
-"""
-    )
-    assert QTest.qWaitForWindowExposed(win)
-    win.requestActivate()
-    assert QTest.qWaitForWindowActive(win)
-    rail = win.findChild(QObject, "rail")
-    assert rail is not None
-    rail.forceActiveFocus()
-    qapp.processEvents()
-
-    # 初始选中应自动跳过分组标题 0，停在 1
-    assert _wait_until(lambda: rail.property("currentIndex") == 1)
-    spring = rail.findChild(QObject, "pillSpring")
-    assert spring is not None
-    y1 = spring.property("target")
-
-    # 向下按应跳过索引 2（Group 2）直达索引 3
-    QTest.keyClick(win, Qt.Key.Key_Down)
-    assert _wait_until(lambda: rail.property("currentIndex") == 3)
-    assert spring.property("target") > y1
-
-    # 向上按应跳过索引 2 回到索引 1
-    QTest.keyClick(win, Qt.Key.Key_Up)
-    assert _wait_until(lambda: rail.property("currentIndex") == 1)
-
-
 def test_lswitch_thumb_target(qapp, qml_create):
     sw = qml_create(
         """
@@ -322,39 +273,6 @@ ApplicationWindow {
     glass = drawer.property("background")
     expected_x = float(drawer.property("x"))
     assert _wait_until(lambda: abs(glass.property("_captureRect").x() - expected_x) < 2.0)
-
-
-def test_lambient_backdrop_respects_toggle_and_reduce_transparency(qapp, qml_create, qml_theme_controller):
-    qml_theme_controller.set_reduce_transparency(False)
-    qml_theme_controller.set_ambient_glow(True)
-    root = qml_create(
-        """
-import QtQuick
-import components 1.0
-
-Item {
-    width: 400
-    height: 300
-    LAmbientBackdrop {
-        objectName: "ambient"
-        anchors.fill: parent
-    }
-}
-"""
-    )
-    ambient = root.findChild(QObject, "ambient")
-    loader = ambient.findChild(QObject, "ambientGlowLoader")
-    assert loader is not None
-    assert _wait_until(lambda: loader.property("active") is True)
-
-    qml_theme_controller.set_ambient_glow(False)
-    assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
-
-    qml_theme_controller.set_ambient_glow(True)
-    assert _wait_until(lambda: loader.property("active") is True)
-
-    qml_theme_controller.set_reduce_transparency(True)
-    assert _wait_until(lambda: loader.property("active") is False and loader.property("item") is None)
 
 
 def test_ldialog_keeps_visible_during_exit_animation_then_closes(qapp, qml_create):
@@ -616,75 +534,3 @@ LToast {
     assert _wait_until(lambda: toast.property("count") == 0, timeout_ms=1000)
 
 
-def test_lnavrail_collapsible_groups_counts_and_context_menu(qapp, qml_create):
-    win = qml_create(
-        """
-import QtQuick
-import components 1.0
-
-Window {
-    id: testWin
-    width: 300
-    height: 400
-    visible: true
-    property string toggledGroup: ""
-    property int rightClickIndex: -1
-    property string rightClickGroup: ""
-    property bool groupExpanded: true
-
-    LNavRail {
-        objectName: "rail"
-        width: 260
-        focus: true
-        model: [
-            { text: "All Games", icon: "gamepad-2", count: 12 },
-            { section: "Status", groupId: "status", collapsible: true, expanded: testWin.groupExpanded },
-            { text: "Playing", icon: "play", count: 5 },
-            { text: "Completed", icon: "check", count: 7 },
-            { section: "Manage" },
-            { text: "Prefixes", icon: "hard-drive" }
-        ]
-        onGroupToggled: function(groupId) {
-            testWin.toggledGroup = groupId
-            testWin.groupExpanded = !testWin.groupExpanded
-        }
-        onItemContextMenuRequested: function(index, _data, _x, _y) {
-            testWin.rightClickIndex = index
-        }
-        onGroupContextMenuRequested: function(groupId, _data, _x, _y) {
-            testWin.rightClickGroup = groupId
-        }
-    }
-}
-"""
-    )
-    assert QTest.qWaitForWindowExposed(win)
-    win.requestActivate()
-    assert QTest.qWaitForWindowActive(win)
-
-    rail = win.findChild(QObject, "rail")
-    assert rail is not None
-    rail.forceActiveFocus()
-    qapp.processEvents()
-
-    # 展开态下 Down 从索引 0 跳过折叠组头 1 到达索引 2
-    assert rail.property("currentIndex") == 0
-    QTest.keyClick(win, Qt.Key.Key_Down)
-    assert _wait_until(lambda: rail.property("currentIndex") == 2)
-
-    # 折叠后，键盘导航跳过隐藏的子项 2、3 和普通分组头 4，直接落到 5
-    win.setProperty("groupExpanded", False)
-    rail.setProperty("currentIndex", 0)
-    qapp.processEvents()
-    QTest.keyClick(win, Qt.Key.Key_Down)
-    assert _wait_until(lambda: rail.property("currentIndex") == 5)
-
-    # 右键信号和分组点击折叠信号可直接触发
-    rail.groupToggled.emit("status")
-    assert _wait_until(lambda: win.property("toggledGroup") == "status")
-    assert win.property("groupExpanded") is True
-
-    rail.itemContextMenuRequested.emit(2, {}, 10, 10)
-    rail.groupContextMenuRequested.emit("status", {}, 10, 10)
-    assert _wait_until(lambda: win.property("rightClickIndex") == 2)
-    assert _wait_until(lambda: win.property("rightClickGroup") == "status")

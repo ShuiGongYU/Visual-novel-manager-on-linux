@@ -75,16 +75,14 @@ def test_navigation_roles_rail_items_and_activate(qapp, tmp_path):
         str((tmp_path / "pages" / "LibraryPage.qml").resolve())
     )
 
-    rail = model.navRailItems
-    assert rail[0] == {"section": "Library"}
-    assert rail[1]["pageId"] == "library"
-    assert rail[2] == {"section": "Manage"}
-    assert [item["pageId"] for item in rail if "pageId" in item] == [
+    dock = model.dockItems
+    assert [item["id"] for item in dock] == [
         "library",
         "prefixes",
         "runners",
         "statistics",
     ]
+    assert dock[0]["title"] == "All Games"
 
     page_id_events = []
     source_events = []
@@ -101,7 +99,7 @@ def test_navigation_roles_rail_items_and_activate(qapp, tmp_path):
     assert model.currentSource == QUrl.fromLocalFile(
         str((tmp_path / "pages" / "PrefixesPage.qml").resolve())
     )
-    assert model.currentNavRailIndex == 3
+    assert model.currentIndex == 1
     assert page_id_events == ["prefixes"]
     assert len(source_events) == 1
 

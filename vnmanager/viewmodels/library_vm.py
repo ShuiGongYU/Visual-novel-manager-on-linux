@@ -1169,6 +1169,15 @@ class LibraryViewModel(QObject):
         except RuntimeError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
 
+    def _prune_cover_blur_orphans(self) -> None:
+        # 从 GameManager 读取全量游戏，避免过滤/搜索状态下误删其他游戏的缓存
+        valid_paths = []
+        for card in GameManager.list_games().values():
+            local_cover = SystemUtils.get_cover_path(card.cover_path, card.vndb)
+            if local_cover:
+                valid_paths.append(local_cover)
+        self._cover_blur_service.schedule_prune_orphans(valid_paths)
+
     @Slot(str)
     def delete(self, name: str) -> None:
         try:
@@ -1177,6 +1186,7 @@ class LibraryViewModel(QObject):
                     self._selected_name = ""
                     self.selectedNameChanged.emit()
                 self.refresh()
+                self._prune_cover_blur_orphans()
                 self.gameDeleted.emit(name)
         except RuntimeError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
@@ -1319,6 +1329,7 @@ class LibraryViewModel(QObject):
             self._selected_name = ""
             self.selectedNameChanged.emit()
         self.refresh()
+        self._prune_cover_blur_orphans()
 
     @Slot(str)
     def openLogs(self, name: str) -> None:

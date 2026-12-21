@@ -250,6 +250,9 @@ class _CoverBlurWorker(ManagedThread):
             task = self._service._pop_next_task()
             if task is None:
                 return
+            if len(task) == 2 and task[0] == "prune":
+                self._service.prune_orphans(task[1])
+                continue
             cache_key, resolved_source, target_path = task
             if target_path.is_file():
                 self.task_ready.emit(cache_key, resolved_source, str(target_path))
@@ -278,7 +281,7 @@ class CoverBlurService(QObject):
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._lock = threading.Lock()
-        self._pending: deque[tuple[str, str, Path]] = deque()
+        self._pending: deque[tuple] = deque()
         self._inflight_keys: set[str] = set()
         self._worker: Optional[_CoverBlurWorker] = None
         self._retired_workers: set[_CoverBlurWorker] = set()
@@ -370,6 +373,15 @@ class CoverBlurService(QObject):
             self._start_worker()
         return ""
 
+    def schedule_prune_orphans(self, valid_cover_paths: Iterable[str | Path]) -> None:
+        """将孤儿缓存清理任务排入 worker 队列，与生成任务串行执行。"""
+        paths_snapshot = list(valid_cover_paths)
+        with self._lock:
+            self._pending.append(("prune", paths_snapshot))
+            should_start = self._worker is None
+        if should_start:
+            self._start_worker()
+
     def _start_worker(self) -> None:
         with self._lock:
             if self._worker is not None or not self._pending:
@@ -440,6 +452,9 @@ class CoverBlurService(QObject):
             if not entry.is_file():
                 continue
             if entry.suffix.lower() != ".png":
+                continue
+            # 跳过原子写入中的临时文件，避免与正在生成的缓存冲突
+            if entry.name.startswith(".") or ".tmp." in entry.name:
                 continue
             if entry.name in valid_names:
                 continue

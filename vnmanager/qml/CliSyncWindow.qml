@@ -39,8 +39,9 @@ ApplicationWindow {
         id: contentHost
         anchors.fill: parent
 
-        LAmbientBackdrop {
+        LCoverBackdrop {
             anchors.fill: parent
+            fallbackColor: Theme.windowBackground
         }
 
         ColumnLayout {

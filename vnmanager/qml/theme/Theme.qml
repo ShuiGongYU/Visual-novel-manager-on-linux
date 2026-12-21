@@ -10,9 +10,10 @@ QtObject {
     readonly property string accentKey: ThemeController.accent
     readonly property bool reduceTransparency: ThemeController.reduceTransparency
     readonly property bool performanceMode: ThemeController.performanceMode
-    readonly property bool ambientGlow: ThemeController.ambientGlow && !reduceTransparency
+    readonly property string secondaryBackdropMode: ThemeController.secondaryBackdropMode
     readonly property bool liquidOptics: ThemeController.liquidOptics && !reduceTransparency && !Motion.reduceMotion
-    readonly property real ambientGlowOpacity: dark ? 0.14 : 0.09
+    readonly property real accentBackdropTopAlpha: dark ? 0.18 : 0.34
+    readonly property real accentBackdropMidAlpha: dark ? 0.08 : 0.18
 
     // 亮暗切换弹簧插值，避免色彩瞬间跳变
     readonly property SpringValue _darkSpring: SpringValue {

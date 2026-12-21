@@ -155,3 +155,54 @@ def test_render_blur_image_handles_transparent_and_null(qapp):
     out = cbs_mod.render_blur_image(img)
     assert not out.isNull()
     assert out.pixelColor(16, 16).alpha() == 255
+
+
+def test_prune_orphans_safe_in_background_thread(qapp, tmp_path):
+    keep_cover = _make_cover(tmp_path / "bg_keep.png")
+    drop_cover = _make_cover(tmp_path / "bg_drop.png")
+    keep_blur = Path(CoverBlurService.generate_blur_sync(keep_cover))
+    drop_blur = Path(CoverBlurService.generate_blur_sync(drop_cover))
+    tmp_file = Path(config.COVER_BLUR_CACHE_DIR) / ".inflight.123.tmp.png"
+    tmp_file.write_bytes(b"tmp")
+
+    svc = CoverBlurService.get_instance()
+    svc.schedule_prune_orphans([keep_cover])
+
+    deadline = time.monotonic() + 3.0
+    while drop_blur.exists() and time.monotonic() < deadline:
+        QTest.qWait(15)
+
+    assert keep_blur.is_file()
+    assert not drop_blur.is_file()
+    assert tmp_file.is_file()
+
+
+def test_delete_while_filtered_keeps_other_games_blur_cache(qapp, tmp_path):
+    from core.game_manager import GameManager
+    from viewmodels.library_vm import LibraryViewModel
+
+    cover_keep = _make_cover(tmp_path / "keep_filtered.png")
+    cover_drop = _make_cover(tmp_path / "drop_filtered.png")
+    blur_keep = Path(CoverBlurService.generate_blur_sync(cover_keep))
+    blur_drop = Path(CoverBlurService.generate_blur_sync(cover_drop))
+
+    GameManager.add_game("/games/keep.exe", "KeepHidden", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("KeepHidden", {"cover_path": str(cover_keep)})
+    GameManager.add_game("/games/drop.exe", "DropVisible", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("DropVisible", {"cover_path": str(cover_drop)})
+
+    lib = LibraryViewModel()
+    lib.refresh()
+    # 搜索过滤掉 KeepHidden，仅保留 DropVisible 后删除 DropVisible
+    lib.set_search_text("DropVisible")
+    lib._apply_search()
+    assert lib.filteredCount == 1
+
+    lib.delete("DropVisible")
+
+    deadline = time.monotonic() + 3.0
+    while blur_drop.exists() and time.monotonic() < deadline:
+        QTest.qWait(15)
+
+    assert blur_keep.is_file()
+    assert not blur_drop.is_file()
