@@ -419,6 +419,16 @@ SettingsPageBase {
         }
 
         LFormRow {
+            label: qsTr("Performance mode")
+            LSwitch {
+                objectName: "performanceModeSwitch"
+                enabled: !ThemeController.reduceTransparency
+                checked: ThemeController.performanceMode
+                onToggled: ThemeController.performanceMode = checked
+            }
+        }
+
+        LFormRow {
             label: qsTr("UI Zoom")
             LComboBox {
                 objectName: "uiZoomCombo"

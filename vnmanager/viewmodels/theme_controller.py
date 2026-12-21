@@ -21,6 +21,7 @@ class ThemeController(QObject):
     reduceTransparencyChanged = Signal()
     ambientGlowChanged = Signal()
     liquidOpticsChanged = Signal()
+    performanceModeChanged = Signal()
 
     def __init__(
         self,
@@ -38,6 +39,7 @@ class ThemeController(QObject):
         self._reduce_transparency: bool = config.DEFAULT_REDUCE_TRANSPARENCY
         self._ambient_glow: bool = config.DEFAULT_AMBIENT_GLOW
         self._liquid_optics: bool = config.DEFAULT_LIQUID_OPTICS
+        self._performance_mode: bool = config.DEFAULT_PERFORMANCE_MODE
         self._system_dark: bool = False
 
         self._load_initial()
@@ -77,6 +79,13 @@ class ThemeController(QObject):
         )
         self._liquid_optics = self._validate_bool(
             raw_optics, "实时光学交互", config.DEFAULT_LIQUID_OPTICS
+        )
+
+        raw_performance = self._settings.get(
+            config.USER_CONF_PERFORMANCE_MODE, config.DEFAULT_PERFORMANCE_MODE
+        )
+        self._performance_mode = self._validate_bool(
+            raw_performance, "性能模式", config.DEFAULT_PERFORMANCE_MODE
         )
 
     def _bind_system_color_scheme(self) -> None:
@@ -246,4 +255,24 @@ class ThemeController(QObject):
         get_liquid_optics,
         set_liquid_optics,
         notify=liquidOpticsChanged,
+    )
+
+    def get_performance_mode(self) -> bool:
+        return self._performance_mode
+
+    def set_performance_mode(self, value: bool) -> None:
+        validated = self._validate_bool(
+            value, "性能模式", config.DEFAULT_PERFORMANCE_MODE
+        )
+        changed = validated != self._performance_mode
+        self._performance_mode = validated
+        self._save_setting(config.USER_CONF_PERFORMANCE_MODE, validated)
+        if changed:
+            self.performanceModeChanged.emit()
+
+    performanceMode = Property(
+        bool,
+        get_performance_mode,
+        set_performance_mode,
+        notify=performanceModeChanged,
     )

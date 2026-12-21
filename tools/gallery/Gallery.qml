@@ -224,6 +224,11 @@ ApplicationWindow {
                             Text { text: "LIQUID GLASS LEVELS"; font: Theme.footnote; color: Theme.secondaryLabel }
                             Item { Layout.fillWidth: true }
                             LSwitch {
+                                text: "性能模式"
+                                checked: ThemeController.performanceMode
+                                onToggled: ThemeController.performanceMode = checked
+                            }
+                            LSwitch {
                                 text: "减少透明度"
                                 checked: ThemeController.reduceTransparency
                                 onToggled: ThemeController.reduceTransparency = checked
@@ -232,7 +237,7 @@ ApplicationWindow {
 
                         Item {
                             Layout.fillWidth: true
-                            implicitHeight: Theme.space3xl * 10
+                            implicitHeight: Theme.space3xl * 16
 
                             // 彩色渐变与图标拼贴背景，用于验证上层玻璃模糊效果
                             Rectangle {
@@ -263,22 +268,28 @@ ApplicationWindow {
                                 }
                             }
 
-                            RowLayout {
+                            GridLayout {
                                 anchors.fill: parent
                                 anchors.margins: Theme.spaceXl
-                                spacing: Theme.spaceLg
+                                columns: 3
+                                rowSpacing: Theme.spaceLg
+                                columnSpacing: Theme.spaceLg
 
                                 Repeater {
                                     model: [
-                                        { lvl: "thick", title: "Thick", desc: "侧栏 / 检查器 / 警告框" },
-                                        { lvl: "regular", title: "Regular", desc: "浮层面板 / 弹出层" },
-                                        { lvl: "thin", title: "Thin", desc: "提示框 / 轻量胶囊" }
+                                        { lvl: "thick", title: "Thick", desc: "侧栏 / 检查器 / 警告框", lens: 0, mat: "clear" },
+                                        { lvl: "regular", title: "Regular", desc: "浮层面板 / 弹出层", lens: 0, mat: "clear" },
+                                        { lvl: "thin", title: "Thin", desc: "提示框 / 轻量胶囊", lens: 0, mat: "clear" },
+                                        { lvl: "regular", title: "Lens", desc: "透镜折射 lens = 1", lens: 1, mat: "clear" },
+                                        { lvl: "regular", title: "Tinted", desc: "Tinted 材质", lens: 0, mat: "tinted" }
                                     ]
                                     delegate: LGlass {
                                         required property var modelData
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
                                         level: modelData.lvl
+                                        lens: modelData.lens
+                                        material: modelData.mat
                                         radius: Theme.radiusPanel
                                         sourceItem: glassStageBg
 

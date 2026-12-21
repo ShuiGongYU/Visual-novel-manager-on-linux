@@ -9,6 +9,7 @@ QtObject {
     readonly property bool dark: ThemeController.dark
     readonly property string accentKey: ThemeController.accent
     readonly property bool reduceTransparency: ThemeController.reduceTransparency
+    readonly property bool performanceMode: ThemeController.performanceMode
     readonly property bool ambientGlow: ThemeController.ambientGlow && !reduceTransparency
     readonly property bool liquidOptics: ThemeController.liquidOptics && !reduceTransparency && !Motion.reduceMotion
     readonly property real ambientGlowOpacity: dark ? 0.14 : 0.09
@@ -93,51 +94,65 @@ QtObject {
     readonly property color warningSubtle: Qt.rgba(warning.r, warning.g, warning.b, dark ? 0.22 : 0.14)
     readonly property color dangerSubtle: Qt.rgba(danger.r, danger.g, danger.b, dark ? 0.22 : 0.14)
 
-    // 玻璃材质三档令牌（含 SDF 折射与镜面高光参数）
+    // 玻璃管线共享令牌（单阶段 mipmap LOD 折射管线）
+    readonly property real glassDarkMix: _t
+    readonly property color glassFrostCenter: _mix("#f9fafc", "#2a2c31")
+    readonly property color glassFrostEdge: _mix("#e2e4e9", "#1c1d21")
+    readonly property real glassFrostOpacity: 0.56 - 0.08 * _t
+    readonly property color glassTintClear: _mix(Qt.rgba(1.0, 1.0, 1.0, 0.14), Qt.rgba(0.12, 0.13, 0.16, 0.20))
+    readonly property color glassTintNeutral: _mix(Qt.rgba(0.98, 0.98, 1.0, 0.52), Qt.rgba(0.14, 0.15, 0.18, 0.56))
+    readonly property color glassHighlight: _mix(Qt.rgba(1, 1, 1, 0.94), Qt.rgba(1, 1, 1, 0.46))
+    readonly property color glassBorder: _mix(Qt.rgba(0, 0, 0, 0.10), Qt.rgba(1, 1, 1, 0.18))
+    readonly property real glassInnerShadow: 0.1
+    readonly property real glassShadowPad: 64
+    readonly property real glassShadowRefHeight: 54
+    readonly property real glassShadowMinScale: 0.28
+    // 透镜态（lens = 1）参数：强折射、放大与彩边
+    readonly property real glassLensBevel: 18
+    readonly property real glassLensRefract: 18
+    readonly property real glassLensDispersion: 0.4
+    readonly property real glassLensMagnification: 0.3
+    // 性能模式：固定 LOD 磨砂，低频刷新背景截取
+    readonly property real glassPerformanceLod: 1.2
+    readonly property int glassPerformanceInterval: 66
+    readonly property real glassPerformanceTextureScale: 0.5
+
+    // 玻璃三档令牌：磨砂 LOD、bevel、投影与实色降级色
     readonly property var glassThick: ({
-        background: reduceTransparency
-            ? _mix("#ECECEC", "#242426")
-            : _mix(Qt.rgba(0.98, 0.98, 0.99, 0.58), Qt.rgba(0.13, 0.13, 0.15, 0.62)),
-        blurRadius: reduceTransparency ? 0 : 28,
-        shadowRadius: 24,
-        shadowOpacity: dark ? 0.42 : 0.14,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.95), Qt.rgba(1, 1, 1, 0.38)),
-        bezelWidth: 28,
-        refractStrength: 18,
-        dispersion: 0.12,
-        rimOpacity: dark ? 0.85 : 0.95,
+        solid: _mix("#ECECEC", "#242426"),
+        lodCenter: 0.5,
+        lodEdge: 2.6,
+        bevelWidth: 28,
         saturationBoost: 1.16,
-        brightnessBoost: dark ? 1.04 : 1.03
+        brightnessBoost: dark ? 1.04 : 1.03,
+        rimOpacity: dark ? 0.85 : 0.95,
+        shadowOpacity: dark ? 0.42 : 0.14,
+        shadowOffsetY: 22,
+        shadowSoftness: 34
     })
     readonly property var glassRegular: ({
-        background: reduceTransparency
-            ? _mix("#FFFFFF", "#2A2A2D")
-            : _mix(Qt.rgba(0.99, 0.99, 1.0, 0.52), Qt.rgba(0.16, 0.16, 0.18, 0.56)),
-        blurRadius: reduceTransparency ? 0 : 20,
-        shadowRadius: 16,
-        shadowOpacity: dark ? 0.36 : 0.12,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.92), Qt.rgba(1, 1, 1, 0.34)),
-        bezelWidth: 22,
-        refractStrength: 15,
-        dispersion: 0.14,
-        rimOpacity: dark ? 0.82 : 0.92,
+        solid: _mix("#FFFFFF", "#2A2A2D"),
+        lodCenter: 0.35,
+        lodEdge: 2.2,
+        bevelWidth: 22,
         saturationBoost: 1.18,
-        brightnessBoost: dark ? 1.05 : 1.04
+        brightnessBoost: dark ? 1.05 : 1.04,
+        rimOpacity: dark ? 0.82 : 0.92,
+        shadowOpacity: dark ? 0.36 : 0.12,
+        shadowOffsetY: 16,
+        shadowSoftness: 26
     })
     readonly property var glassThin: ({
-        background: reduceTransparency
-            ? _mix("#F5F5F7", "#303034")
-            : _mix(Qt.rgba(1.0, 1.0, 1.0, 0.44), Qt.rgba(0.19, 0.19, 0.22, 0.48)),
-        blurRadius: reduceTransparency ? 0 : 12,
-        shadowRadius: 12,
-        shadowOpacity: dark ? 0.30 : 0.10,
-        highlight: _mix(Qt.rgba(1, 1, 1, 0.95), Qt.rgba(1, 1, 1, 0.36)),
-        bezelWidth: 18,
-        refractStrength: 13,
-        dispersion: 0.16,
-        rimOpacity: dark ? 0.85 : 0.95,
+        solid: _mix("#F5F5F7", "#303034"),
+        lodCenter: 0.25,
+        lodEdge: 1.8,
+        bevelWidth: 18,
         saturationBoost: 1.20,
-        brightnessBoost: dark ? 1.06 : 1.05
+        brightnessBoost: dark ? 1.06 : 1.05,
+        rimOpacity: dark ? 0.85 : 0.95,
+        shadowOpacity: dark ? 0.30 : 0.10,
+        shadowOffsetY: 10,
+        shadowSoftness: 18
     })
 
     // 圆角令牌与同心圆角计算
@@ -168,6 +183,7 @@ QtObject {
     readonly property int controlHeightSm: 24
     readonly property int controlHeightMd: 32
     readonly property int controlHeightLg: 40
+    readonly property int controlHeightXl: 48
     readonly property int iconSm: 14
     readonly property int iconMd: 16
     readonly property int iconLg: 20
