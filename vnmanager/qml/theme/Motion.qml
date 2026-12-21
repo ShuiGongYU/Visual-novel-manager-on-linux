@@ -7,6 +7,10 @@ QtObject {
     readonly property bool reduceMotion: ThemeController.reduceMotion
     readonly property int fadeDuration: 120
     readonly property int colorDuration: 140
+    // 循环类动画周期与结果停留时长
+    readonly property int spinnerPeriod: 750
+    readonly property int shimmerPeriod: 2200
+    readonly property int resultHoldDuration: 1400
     // Popup.exit 保活时长：与对应 SpringValue 退场曲线对齐，确保关闭动画完整播放
     readonly property int exitDurationQuick: reduceMotion ? fadeDuration : 180
     readonly property int exitDurationFade: reduceMotion ? fadeDuration : 220

@@ -205,6 +205,22 @@ QtObject {
     readonly property real segmentedLensStretch: 10
     readonly property real segmentedLensHeightBoost: 4
 
+    // P7.3 新组件令牌
+    readonly property int dockHeight: 56
+    readonly property int dockPadding: 6
+    readonly property int dockItemMinWidth: 72
+    readonly property real dockLensStretch: 12
+    readonly property real dockLensHeightBoost: 4
+    readonly property real dockHoverOffset: 4
+    readonly property real slideConfirmThreshold: 0.9
+    readonly property real slideConfirmLensScale: 0.14
+    readonly property int dateReelRowHeight: 34
+    readonly property int dateReelVisibleRows: 5
+    readonly property color reelBand: _mix(Qt.rgba(0, 0, 0, 0.06), Qt.rgba(1, 1, 1, 0.09))
+    readonly property color backdropScrimLight: Qt.rgba(1, 1, 1, 0.42)
+    readonly property color backdropScrimDark: Qt.rgba(0.06, 0.07, 0.09, 0.56)
+    readonly property real sweepFadeFrom: 0.45
+
     // macOS 字号层级与动态字距（返回像素值）
     readonly property int fontSizeLargeTitle: 26
     readonly property int fontSizeTitle1: 22

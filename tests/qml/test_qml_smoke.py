@@ -62,6 +62,12 @@ _COMPONENT_SNIPPETS = [
     ("LTable", "LTable {}"),
     ("LToast", "LToast {}"),
     ("LTextArea", 'LTextArea { mono: true; readOnly: true; text: "log" }'),
+    ("LDock", 'LDock { currentId: "lib"; model: [{ id: "lib", title: "库", icon: "gamepad-2" }, { id: "set", title: "设置", icon: "settings" }] }'),
+    ("LPopover", "LPopover {}"),
+    ("LSlideToConfirm", 'LSlideToConfirm { text: "右滑确认" }'),
+    ("LDateReel", 'LDateReel { mode: "range" }'),
+    ("LSweepTransition", "LSweepTransition {}"),
+    ("LCoverBackdrop", "LCoverBackdrop {}"),
 ]
 
 

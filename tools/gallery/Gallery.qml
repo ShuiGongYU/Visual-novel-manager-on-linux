@@ -42,6 +42,7 @@ ApplicationWindow {
         demoDialog.close()
         demoSheet.close()
         demoMenu.close()
+        demoPopover.close()
         prefPopup.close()
     }
 
@@ -692,6 +693,107 @@ ApplicationWindow {
                                     text: "弹出 Toast"
                                     onClicked: demoToast.show("存档已同步到云端", "success")
                                 }
+                                LButton {
+                                    id: popoverTriggerBtn
+                                    variant: "bordered"
+                                    iconName: "sliders-horizontal"
+                                    text: "打开 Popover"
+                                    onClicked: demoPopover.openFromAnchor()
+                                }
+                            }
+                        }
+
+                        // P7.3 新组件展示
+                        LCard {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: Theme.spaceMd
+                                Text { text: "P7.3 · LDOCK · LSLIDETOCONFIRM"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                LDock {
+                                    id: galleryDock
+                                    Layout.alignment: Qt.AlignHCenter
+                                    sourceItem: backdropHost
+                                    currentId: "library"
+                                    model: [
+                                        { id: "library", title: "资料库", icon: "gamepad-2" },
+                                        { id: "prefixes", title: "容器", icon: "layers" },
+                                        { id: "runners", title: "运行器", icon: "cpu" },
+                                        { id: "stats", title: "统计", icon: "chart-column" },
+                                        { id: "settings", title: "设置", icon: "settings" }
+                                    ]
+                                }
+                                LSlideToConfirm {
+                                    Layout.alignment: Qt.AlignHCenter
+                                    text: "右滑确认删除"
+                                    onConfirmed: {
+                                        demoToast.show("滑动确认已触发", "warning")
+                                        finish()
+                                    }
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spaceLg
+
+                            LCard {
+                                Layout.fillWidth: true
+                                ColumnLayout {
+                                    width: parent.width
+                                    spacing: Theme.spaceMd
+                                    Text { text: "LDATEREEL (RANGE & DATE)"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                    RowLayout {
+                                        spacing: Theme.spaceLg
+                                        LDateReel { mode: "range"; currentIndex: 2 }
+                                        LDateReel { mode: "date"; selectedYear: 2026; selectedMonth: 12; selectedDay: 21 }
+                                    }
+                                }
+                            }
+
+                            LCard {
+                                Layout.fillWidth: true
+                                ColumnLayout {
+                                    width: parent.width
+                                    spacing: Theme.spaceMd
+                                    Text { text: "LCOVERBACKDROP & LSWEEPTRANSITION"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                    Item {
+                                        id: backdropPreviewStage
+                                        Layout.fillWidth: true
+                                        implicitHeight: Theme.space3xl * 5
+                                        clip: true
+
+                                        Item {
+                                            id: backdropPreviewContent
+                                            anchors.fill: parent
+
+                                            LCoverBackdrop {
+                                                id: galleryCoverBackdrop
+                                                anchors.fill: parent
+                                                source: ""
+                                            }
+
+                                            Text {
+                                                anchors.centerIn: parent
+                                                text: "封面虚化底图预览 / Sweep 转场"
+                                                font: Theme.headline
+                                                color: Theme.label
+                                            }
+                                        }
+
+                                        LSweepTransition {
+                                            id: gallerySweep
+                                            anchors.fill: parent
+                                            sourceItem: backdropPreviewContent
+                                        }
+                                    }
+                                    LButton {
+                                        variant: "bordered"
+                                        text: "触发 Sweep 转场"
+                                        onClicked: gallerySweep.trigger()
+                                    }
+                                }
                             }
                         }
                     }
@@ -1298,6 +1400,31 @@ ApplicationWindow {
         }
         LMenuSeparator {}
         LMenuItem { iconName: "trash-2"; text: "从库中移除"; destructive: true }
+    }
+
+    // 玻璃 Popover 浮层
+    LPopover {
+        id: demoPopover
+        parent: mainCanvas
+        anchorItem: popoverTriggerBtn
+        sourceItem: backdropHost
+        popupWidth: Theme.space3xl * 7
+        popupHeight: Theme.space3xl * 4 + Theme.spaceLg
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.spaceSm
+            Text { text: "筛选条件"; font: Theme.headline; color: Theme.label }
+            LCheckBox { text: "仅显示运行中"; checked: false }
+            LCheckBox { text: "含云存档"; checked: true }
+            Item { Layout.fillHeight: true }
+            LButton {
+                Layout.fillWidth: true
+                variant: "prominent"
+                text: "完成"
+                onClicked: demoPopover.close()
+            }
+        }
     }
 
     // 短提示堆叠容器
