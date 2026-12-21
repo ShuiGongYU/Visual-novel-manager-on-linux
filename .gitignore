@@ -217,5 +217,7 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# 本地规划文档
+# 本地开发与规划文档
 docs/
+AGENTS.md
+CLAUDE.md
