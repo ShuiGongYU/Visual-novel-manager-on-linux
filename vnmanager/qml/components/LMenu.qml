@@ -87,6 +87,7 @@ Menu {
 
     Component.onCompleted: _syncMenuWidth()
 
+    transformOrigin: Item.TopLeft
     scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * openSpring.value)
     opacity: openSpring.value
 
@@ -94,8 +95,10 @@ Menu {
 
     background: LGlass {
         level: "regular"
+        material: "tinted"
         radius: Theme.radiusPanel
         sourceItem: root.sourceItem
         active: root._active
+        captureSyncValue: openSpring.value
     }
 }

@@ -113,7 +113,6 @@ QtObject {
     readonly property real glassLensDispersion: 0.4
     readonly property real glassLensMagnification: 0.3
     // 性能模式：固定 LOD 磨砂，低频刷新背景截取
-    readonly property real glassPerformanceLod: 1.2
     readonly property int glassPerformanceInterval: 66
     readonly property real glassPerformanceTextureScale: 0.5
 
@@ -121,6 +120,7 @@ QtObject {
     readonly property var glassThick: ({
         solid: _mix("#ECECEC", "#242426"),
         lodCenter: 0.5,
+        frostLod: 4.0,
         lodEdge: 2.6,
         bevelWidth: 28,
         saturationBoost: 1.16,
@@ -133,6 +133,7 @@ QtObject {
     readonly property var glassRegular: ({
         solid: _mix("#FFFFFF", "#2A2A2D"),
         lodCenter: 0.35,
+        frostLod: 3.5,
         lodEdge: 2.2,
         bevelWidth: 22,
         saturationBoost: 1.18,
@@ -145,6 +146,7 @@ QtObject {
     readonly property var glassThin: ({
         solid: _mix("#F5F5F7", "#303034"),
         lodCenter: 0.25,
+        frostLod: 3.0,
         lodEdge: 1.8,
         bevelWidth: 18,
         saturationBoost: 1.20,
@@ -190,6 +192,18 @@ QtObject {
     readonly property int borderWidth: 1
     readonly property int focusRingWidth: 2
     readonly property real disabledOpacity: 0.45
+
+    // 控件液态交互令牌
+    readonly property real pullMaxOffset: 10
+    readonly property real pullYFactor: 0.65
+    readonly property real pullStretchScale: 0.055
+    readonly property real pullPressScale: 0.97
+    readonly property real hoverLiftOffset: -1
+    readonly property real switchLensScale: 0.52
+    readonly property real sliderLensScale: 0.52
+    readonly property real sliderVelStretchMax: 0.04
+    readonly property real segmentedLensStretch: 10
+    readonly property real segmentedLensHeightBoost: 4
 
     // macOS 字号层级与动态字距（返回像素值）
     readonly property int fontSizeLargeTitle: 26

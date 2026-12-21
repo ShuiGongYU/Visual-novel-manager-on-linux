@@ -20,6 +20,28 @@ ComboBox {
     background: Rectangle {
         radius: root._radius
         color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Theme.fill)
+        border.width: Theme.borderWidth
+        border.color: Theme.separator
+
+        Behavior on color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+        Behavior on border.color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.borderWidth
+            radius: Math.max(2, root._radius - Theme.borderWidth)
+            visible: !Theme.reduceTransparency
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.65) }
+                GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -131,14 +153,17 @@ ComboBox {
             _active = false
         }
 
+        transformOrigin: Item.Top
         scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * popupSpring.value)
         opacity: popupSpring.value
 
         background: LGlass {
             level: "regular"
+            material: "tinted"
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem
             active: comboPopup._active
+            captureSyncValue: popupSpring.value
         }
 
         contentItem: ListView {

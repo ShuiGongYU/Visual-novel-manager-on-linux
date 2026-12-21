@@ -43,8 +43,9 @@ Item {
     function updateCaptureRect() {
         if (!shaderActive || root.width <= 0 || root.height <= 0)
             return
-        var pt = root.mapToItem(sourceItem, 0, 0)
-        _captureRect = Qt.rect(pt.x, pt.y, root.width, root.height)
+        var tl = root.mapToItem(sourceItem, 0, 0)
+        var br = root.mapToItem(sourceItem, root.width, root.height)
+        _captureRect = Qt.rect(tl.x, tl.y, Math.max(1, br.x - tl.x), Math.max(1, br.y - tl.y))
     }
 
     onXChanged: updateCaptureRect()
@@ -190,8 +191,12 @@ Item {
                 property real lens: root._lens
                 property real tinted: root.material === "tinted" ? 1.0 : 0.0
                 property real darkMix: Theme.glassDarkMix
-                property real lodCenter: root._perf ? Theme.glassPerformanceLod : root._spec.lodCenter
-                property real lodEdge: root._perf ? Theme.glassPerformanceLod : root._spec.lodEdge
+                property real lodCenter: root._spec.lodCenter
+                property real lodEdge: root._spec.lodEdge
+                // 性能模式半分辨率截取，LOD 相应下调保持同等模糊半径
+                property real frostLod: root._perf
+                    ? root._spec.frostLod + Math.log2(Theme.glassPerformanceTextureScale)
+                    : root._spec.frostLod
                 property real saturationBoost: root._spec.saturationBoost
                 property real brightnessBoost: root._spec.brightnessBoost
                 property real rimOpacity: root._spec.rimOpacity

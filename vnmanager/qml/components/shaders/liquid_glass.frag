@@ -17,6 +17,7 @@ layout(std140, binding = 0) uniform buf {
     float darkMix;
     float lodCenter;
     float lodEdge;
+    float frostLod;
     float saturationBoost;
     float brightnessBoost;
     float rimOpacity;
@@ -69,6 +70,17 @@ vec3 sampleLod(vec2 uv, float lod) {
     return mix(fallbackBgColor.rgb, col, inBounds);
 }
 
+// 磨砂：高 LOD 上 9 点圆盘采样，消除单次 mipmap 的块状与清晰透底
+vec3 sampleFrost(vec2 uv, float lod, vec2 res) {
+    vec2 r = exp2(lod) / res;
+    vec3 acc = sampleLod(uv, lod) * 0.2;
+    for (int i = 0; i < 8; ++i) {
+        float a = float(i) * 0.7853982 + 0.3926991;
+        acc += sampleLod(uv + vec2(cos(a), sin(a)) * r, lod) * 0.1;
+    }
+    return acc;
+}
+
 vec3 adjustColor(vec3 col, float sat, float bright) {
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
     return clamp(mix(vec3(luma), col, sat) * bright, 0.0, 1.0);
@@ -113,11 +125,16 @@ void main() {
 
     float disp = dispersion * 0.35 * lensAmt * materialize;
     vec2 shift = grad * refr;
-    vec3 bg = vec3(
-        sampleLod((base - shift * disp) / res + 0.5, lod).r,
-        sampleLod(base / res + 0.5, lod).g,
-        sampleLod((base + shift * disp) / res + 0.5, lod).b
-    );
+    vec3 bg = vec3(0.0);
+    if (lensAmt > 0.001) {
+        bg = vec3(
+            sampleLod((base - shift * disp) / res + 0.5, lod).r,
+            sampleLod(base / res + 0.5, lod).g,
+            sampleLod((base + shift * disp) / res + 0.5, lod).b
+        );
+    }
+    if (frost > 0.001)
+        bg = mix(bg, sampleFrost(qt_TexCoord0, frostLod, res), frost);
 
     bg = adjustColor(bg, mix(1.02, saturationBoost, frost), brightnessBoost);
 

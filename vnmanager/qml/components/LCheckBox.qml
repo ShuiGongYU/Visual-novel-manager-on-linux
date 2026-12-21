@@ -20,18 +20,43 @@ CheckBox {
         target: root._filled ? 1.0 : 0.0
     }
 
+    SpringValue {
+        id: pressSpring
+        preset: Motion.press
+        value: 1.0
+        target: (root.down && root.enabled) ? Theme.pullPressScale : 1.0
+    }
+
     indicator: Rectangle {
         implicitWidth: Theme.spaceLg
         implicitHeight: Theme.spaceLg
         y: (root.height - height) / 2
         radius: Theme.radiusSmall
+        scale: Motion.reduceMotion ? 1.0 : pressSpring.value
         color: root._filled ? Theme.accent : (root.hovered ? Theme.hoverFill : Theme.secondaryFill)
         border.width: root._filled ? 0 : Theme.borderWidth
-        border.color: Theme.separator
+        border.color: root.hovered && !root._filled ? Theme.accentSubtle : Theme.separator
 
         Behavior on color {
             enabled: !Motion.reduceMotion
             ColorAnimation { duration: Motion.colorDuration }
+        }
+        Behavior on border.color {
+            enabled: !Motion.reduceMotion
+            ColorAnimation { duration: Motion.colorDuration }
+        }
+
+        // 顶部微光泽
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.borderWidth
+            radius: Math.max(2, Theme.radiusSmall - Theme.borderWidth)
+            visible: !Theme.reduceTransparency
+            opacity: root._filled ? 0.30 : 0.45
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.65) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
+            }
         }
 
         Rectangle {

@@ -78,8 +78,11 @@ Item {
 
                 anchors.horizontalCenter: parent.horizontalCenter
                 level: "thin"
+                material: "tinted"
                 radius: Theme.radiusCapsule
                 sourceItem: root.sourceItem
+                active: !toastPill._leaving
+                captureSyncValue: fadeSpring.value
                 implicitWidth: toastRow.implicitWidth + Theme.spaceLg * 2
                 implicitHeight: Theme.controlHeightMd + Theme.spaceXs
                 width: implicitWidth
@@ -88,7 +91,10 @@ Item {
                 property bool _leaving: false
 
                 opacity: fadeSpring.value
-                scale: 0.96 + 0.04 * fadeSpring.value
+                scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * fadeSpring.value)
+                transform: Translate {
+                    y: Motion.reduceMotion ? 0 : (1.0 - fadeSpring.value) * Theme.spaceSm
+                }
 
                 SpringValue {
                     id: fadeSpring

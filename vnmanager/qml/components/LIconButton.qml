@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 圆形图标按钮：plain 风格，悬停显示中性填充，按下即时缩放
+// 圆形图标按钮：hover 轻微浮起，press 液态回弹缩放
 Button {
     id: root
 
@@ -10,6 +10,9 @@ Button {
     property int iconSize: Theme.iconMd
     property real iconRotation: 0
     property string tooltipText: ""
+    property Item sourceItem: null
+
+    readonly property bool _liftEnabled: Theme.liquidOptics && !Theme.performanceMode && root.enabled
 
     implicitWidth: Theme.controlHeightMd
     implicitHeight: Theme.controlHeightMd
@@ -18,22 +21,53 @@ Button {
 
     SpringValue {
         id: scaleSpring
-        preset: Motion.quick
-        value: 1
-        target: (root.down && root.enabled) ? 0.97 : 1.0
+        preset: Motion.press
+        value: 1.0
+        target: (root.down && root.enabled) ? Theme.pullPressScale : 1.0
     }
 
-    scale: scaleSpring.value
+    SpringValue {
+        id: liftSpring
+        preset: Motion.press
+        value: 0.0
+        target: (root._liftEnabled && root.hovered && !root.down) ? Theme.hoverLiftOffset : 0.0
+    }
 
-    background: Rectangle {
-        radius: Theme.radiusCapsule
-        color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))
-        border.width: (root.hovered || root.down) ? Theme.borderWidth : 0
-        border.color: Theme.separator
+    transform: [
+        Translate { y: liftSpring.value },
+        Scale {
+            origin.x: root.width / 2
+            origin.y: root.height / 2
+            xScale: Motion.reduceMotion ? 1.0 : scaleSpring.value
+            yScale: Motion.reduceMotion ? 1.0 : scaleSpring.value
+        }
+    ]
 
-        Behavior on color {
-            enabled: !Motion.reduceMotion
-            ColorAnimation { duration: Motion.colorDuration }
+    background: Item {
+        readonly property bool _useGlass: root.sourceItem !== null && (root.hovered || root.down) && !Theme.reduceTransparency
+
+        LGlass {
+            anchors.fill: parent
+            visible: parent._useGlass
+            level: "thin"
+            material: "tinted"
+            radius: Theme.radiusCapsule
+            sourceItem: root.sourceItem
+            showShadow: false
+            captureSyncValue: liftSpring.value
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCapsule
+            color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0))
+            border.width: (!parent._useGlass && (root.hovered || root.down)) ? Theme.borderWidth : 0
+            border.color: Theme.separator
+
+            Behavior on color {
+                enabled: !Motion.reduceMotion
+                ColorAnimation { duration: Motion.colorDuration }
+            }
         }
 
         Rectangle {
@@ -60,5 +94,6 @@ Button {
     LToolTip {
         visible: root.tooltipText !== "" && root.hovered && root.enabled
         text: root.tooltipText
+        sourceItem: root.sourceItem
     }
 }

@@ -394,7 +394,8 @@ ApplicationWindow {
                                 RowLayout {
                                     spacing: Theme.spaceMd
                                     LButton { variant: "prominent"; iconName: "play"; text: "开始游戏" }
-                                    LButton { variant: "bordered"; iconName: "plus"; text: "添加游戏" }
+                                    LButton { variant: "bordered"; iconName: "plus"; text: "添加游戏"; sourceItem: backdropHost }
+                                    LButton { variant: "bordered"; iconName: "sliders-horizontal"; text: "中性次按钮" }
                                     LButton { variant: "plain"; iconName: "settings"; text: "配置" }
                                     LButton { variant: "bordered"; destructive: true; text: "删除" }
                                     LButton { variant: "prominent"; text: "禁用"; enabled: false }
@@ -410,8 +411,8 @@ ApplicationWindow {
                                 Text { text: "LICONBUTTON (PLAIN CIRCLE)"; font: Theme.footnote; color: Theme.secondaryLabel }
                                 RowLayout {
                                     spacing: Theme.spaceMd
-                                    LIconButton { iconName: "search"; tooltipText: "搜索游戏" }
-                                    LIconButton { iconName: "sun"; tooltipText: "切换外观" }
+                                    LIconButton { iconName: "search"; tooltipText: "搜索游戏"; sourceItem: backdropHost }
+                                    LIconButton { iconName: "sun"; tooltipText: "切换外观"; sourceItem: backdropHost }
                                     LIconButton { iconName: "refresh-cw"; tooltipText: "刷新" }
                                     LIconButton { iconName: "trash-2"; enabled: false; tooltipText: "已禁用" }
                                 }
@@ -512,6 +513,30 @@ ApplicationWindow {
                                 Text { text: "LSLIDER"; font: Theme.footnote; color: Theme.secondaryLabel }
                                 LSlider { Layout.fillWidth: true; from: 0; to: 100; value: 65 }
                                 LSlider { Layout.fillWidth: true; from: 0; to: 100; value: 35; enabled: false }
+                            }
+                        }
+
+                        LCard {
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: Theme.spaceMd
+                                Text { text: "LCHECKBOX & LCOMBOBOX"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                RowLayout {
+                                    spacing: Theme.spaceXl
+                                    LCheckBox { text: "已勾选"; checked: true }
+                                    LCheckBox { text: "未勾选"; checked: false }
+                                    LCheckBox { text: "部分选中"; tristate: true; checkState: Qt.PartiallyChecked }
+                                    LComboBox {
+                                        model: ["Wine 9.0", "Proton-GE 9", "System Wine"]
+                                        sourceItem: backdropHost
+                                    }
+                                    LComboBox {
+                                        capsule: true
+                                        model: ["全部", "在玩", "已完成"]
+                                        sourceItem: backdropHost
+                                    }
+                                }
                             }
                         }
                     }

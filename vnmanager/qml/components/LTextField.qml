@@ -30,7 +30,7 @@ TextField {
 
     background: Rectangle {
         radius: root._radius
-        color: root.activeFocus ? Theme.fill : Theme.secondaryFill
+        color: root.activeFocus ? Theme.fill : (root.hovered ? Theme.hoverFill : Theme.secondaryFill)
         border.width: root.activeFocus ? Theme.focusRingWidth : Theme.borderWidth
         border.color: root.activeFocus ? Theme.focusRing : Theme.separator
 
@@ -46,10 +46,10 @@ TextField {
         Rectangle {
             anchors.fill: parent
             anchors.margins: Theme.borderWidth
-            radius: root._radius
+            radius: Math.max(2, root._radius - Theme.borderWidth)
             visible: !Theme.reduceTransparency
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.07) : Qt.rgba(1, 1, 1, 0.45) }
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.50) }
                 GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
             }
         }

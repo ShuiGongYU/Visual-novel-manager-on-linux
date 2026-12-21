@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 胶囊分段控件：浮起指示块使用 standard 弹簧滑动
+// 胶囊分段控件：指示镜片滑动中升起透镜并拉长，文字始终置于镜片上方清晰可读、无重影
 Control {
     id: root
 
@@ -11,6 +11,7 @@ Control {
     property bool compact: false
 
     readonly property alias indicatorSpring: pillX
+    readonly property bool _opticsEnabled: Theme.liquidOptics && !Theme.performanceMode
     signal activated(int index)
 
     function _itemText(item) {
@@ -68,11 +69,41 @@ Control {
         preset: Motion.standard
     }
 
-    background: Rectangle {
-        radius: Theme.radiusCapsule
-        color: Theme.secondaryFill
-        border.width: Theme.borderWidth
-        border.color: Theme.separator
+    readonly property bool _moving: root._opticsEnabled && (!pillX.settled || !pillW.settled)
+
+    SpringValue {
+        id: lensSpring
+        objectName: "lensSpring"
+        preset: Motion.lens
+        value: 0.0
+        target: root._moving ? 1.0 : 0.0
+    }
+
+    readonly property real _lensValue: root._opticsEnabled ? Math.max(0.0, Math.min(1.0, lensSpring.value)) : 0.0
+
+    background: Item {
+        id: trackUnderlay
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusCapsule
+            color: Theme.secondaryFill
+            border.width: Theme.borderWidth
+            border.color: Theme.separator
+        }
+
+        // 槽内极淡光泽带，增强移动镜片折射质感
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: Theme.borderWidth
+            radius: Theme.radiusCapsule
+            visible: !Theme.reduceTransparency
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.03) }
+                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
+                GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.35) }
+            }
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -90,59 +121,68 @@ Control {
         implicitWidth: segRow.implicitWidth
         implicitHeight: segRow.implicitHeight
 
-        readonly property real _stretchRatio: Theme.liquidOptics
-            ? Math.min(0.06, Math.abs(pillX.velocity) / 4500.0)
-            : 0.0
+        readonly property real _stretchW: root._lensValue * Theme.segmentedLensStretch
+        readonly property real _stretchH: root._lensValue * Theme.segmentedLensHeightBoost
 
-        Rectangle {
-            id: pillShadow
-            x: pillX.value
-            y: Theme.borderWidth
-            width: pillW.value
-            height: parent.height
-            radius: Theme.radiusCapsule
-            color: Theme.thumbShadow
-            visible: itemRepeater.count > 0 && width > 0
-            transform: Scale {
-                origin.x: pillShadow.width / 2
-                origin.y: pillShadow.height / 2
-                xScale: 1.0 + segContent._stretchRatio
-                yScale: 1.0 - segContent._stretchRatio * 0.6
-            }
-        }
+        // 移动玻璃镜片：位于文字之下，采样背景槽而非文字，避免遮挡与重影
+        Item {
+            id: lensHost
+            z: 1
+            x: pillX.value - segContent._stretchW / 2
+            y: -segContent._stretchH / 2
+            width: pillW.value + segContent._stretchW
+            height: parent.height + segContent._stretchH
+            visible: itemRepeater.count > 0 && pillW.value > 0
 
-        Rectangle {
-            id: pill
-            x: pillX.value
-            y: 0
-            width: pillW.value
-            height: parent.height
-            radius: Theme.radiusCapsule
-            color: Theme.segmentedThumb
-            border.width: Theme.borderWidth
-            border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.06)
-            visible: itemRepeater.count > 0 && width > 0
-            transform: Scale {
-                origin.x: pill.width / 2
-                origin.y: pill.height / 2
-                xScale: 1.0 + segContent._stretchRatio
-                yScale: 1.0 - segContent._stretchRatio * 0.6
+            Rectangle {
+                id: pillShadow
+                anchors.fill: parent
+                anchors.topMargin: Theme.borderWidth
+                anchors.bottomMargin: -Theme.borderWidth
+                radius: Theme.radiusCapsule
+                color: Theme.thumbShadow
+                opacity: Math.max(0.0, 1.0 - root._lensValue * 0.5)
             }
 
             Rectangle {
+                id: settledPill
                 anchors.fill: parent
-                anchors.margins: Theme.borderWidth
                 radius: Theme.radiusCapsule
-                visible: !Theme.reduceTransparency
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.85) }
-                    GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0.0) }
+                color: Theme.segmentedThumb
+                opacity: Math.max(0.0, 1.0 - root._lensValue * 0.85)
+                border.width: Theme.borderWidth
+                border.color: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.06)
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: Theme.borderWidth
+                    radius: Theme.radiusCapsule
+                    visible: !Theme.reduceTransparency
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.85) }
+                        GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0.0) }
+                    }
                 }
+            }
+
+            LGlass {
+                anchors.fill: parent
+                level: "thin"
+                material: "clear"
+                radius: Theme.radiusCapsule
+                sourceItem: root.background
+                lens: root._lensValue
+                showShadow: true
+                interactiveSpecular: false
+                captureSyncValue: lensHost.x + root._lensValue * 10
+                visible: root._lensValue > 0.02
             }
         }
 
+        // 文字与图标层始终置顶，清晰可读
         Row {
             id: segRow
+            z: 5
             height: parent.height
             spacing: Theme.spaceXs
 
@@ -192,6 +232,11 @@ Control {
                             color: segItem.selected || itemMouse.containsMouse
                                 ? Theme.label
                                 : Theme.secondaryLabel
+
+                            Behavior on color {
+                                enabled: !Motion.reduceMotion
+                                ColorAnimation { duration: Motion.colorDuration }
+                            }
                         }
                     }
 

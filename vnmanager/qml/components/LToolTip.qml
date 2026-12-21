@@ -37,14 +37,17 @@ ToolTip {
         _active = false
     }
 
+    transformOrigin: Item.Bottom
     scale: Motion.reduceMotion ? 1.0 : (0.97 + 0.03 * fadeSpring.value)
     opacity: fadeSpring.value
 
     background: LGlass {
         level: "thin"
+        material: "tinted"
         radius: Theme.radiusSmall
         sourceItem: root.sourceItem
         active: root._active
+        captureSyncValue: fadeSpring.value
     }
 
     contentItem: Text {
