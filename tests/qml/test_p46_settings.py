@@ -17,11 +17,13 @@ def _wait_until(predicate, timeout_ms: int = 2000) -> bool:
     return predicate()
 
 
-def _open_settings(qml_create, nav):
-    win = qml_create(QML_DIR / "SettingsWindow.qml")
+def _open_settings(qml_create, main_nav):
+    win = qml_create(QML_DIR / "Main.qml")
     assert QTest.qWaitForWindowExposed(win)
     win.requestActivate()
     assert QTest.qWaitForWindowActive(win)
+    main_nav.activate("settings")
+    assert _wait_until(lambda: win.findChild(QObject, "settingsPage") is not None)
     return win
 
 
@@ -56,7 +58,7 @@ def test_six_settings_pages_load_without_warnings(qapp, qml_engine, qml_create, 
     warnings = []
     conn = qml_engine.warnings.connect(lambda lst: warnings.extend(lst))
     try:
-        win = _open_settings(qml_create, nav)
+        win = _open_settings(qml_create, shell_fakes["nav"])
         for page_id, object_name in (
             ("settings.general", "generalSettingsPage"),
             ("settings.timetracker", "timetrackerSettingsPage"),
@@ -80,7 +82,7 @@ def test_general_page_writes_settings_theme_and_restart_prompts(
     warnings = []
     conn = qml_engine.warnings.connect(lambda lst: warnings.extend(lst))
     try:
-        win = _open_settings(qml_create, nav)
+        win = _open_settings(qml_create, shell_fakes["nav"])
         page = _goto(win, nav, "settings.general", "generalSettingsPage")
 
         dpi = page.findChild(QObject, "autoDpiSwitch")
@@ -145,7 +147,7 @@ def test_general_page_directory_change_asks_move_confirmation(
     SettingsManager().set(config.USER_CONF_COVERS_PATH, str(old))
     shell_fakes["app_settings"].revert(config.USER_CONF_COVERS_PATH)
 
-    win = _open_settings(qml_create, nav)
+    win = _open_settings(qml_create, shell_fakes["nav"])
     page = _goto(win, nav, "settings.general", "generalSettingsPage")
     dialog = page.findChild(QObject, "moveDirectoryDialog")
 
@@ -180,36 +182,32 @@ def _variant_args(*values):
     return [Q_ARG("QVariant", value) for value in values]
 
 
-def test_general_page_env_manager_opens_in_settings_window_only(
+def test_general_page_env_manager_opens_in_main_window(
     qapp, qml_engine, qml_create, shell_fakes
 ):
     nav = shell_fakes["settings_nav"]
     env = shell_fakes["env_var_manager"]
 
-    main_win = qml_create(QML_DIR / "Main.qml")
-    assert QTest.qWaitForWindowExposed(main_win)
-    win = _open_settings(qml_create, nav)
+    win = _open_settings(qml_create, shell_fakes["nav"])
     page = _goto(win, nav, "settings.general", "generalSettingsPage")
 
     QMetaObject.invokeMethod(page.findChild(QObject, "manageEnvVarsButton"), "click")
-    settings_sheet = win.findChild(QObject, "envVarManagerSheet")
-    main_sheet = main_win.findChild(QObject, "envVarManagerSheet")
-    assert _wait_until(lambda: settings_sheet.property("opened") is True)
-    assert main_sheet.property("opened") is False
+    sheet = win.findChild(QObject, "envVarManagerSheet")
+    assert _wait_until(lambda: sheet.property("opened") is True)
 
     env.close()
-    assert _wait_until(lambda: settings_sheet.property("opened") is False)
+    assert _wait_until(lambda: sheet.property("opened") is False)
 
-    # 游戏检查器发起的管理面板仍只在主窗口打开
+    # 游戏检查器发起的管理面板同样在主窗口内打开
     env.open()
-    assert _wait_until(lambda: main_sheet.property("opened") is True)
-    assert settings_sheet.property("opened") is False
+    assert _wait_until(lambda: sheet.property("opened") is True)
     env.close()
+    assert _wait_until(lambda: sheet.property("opened") is False)
 
 
 def test_timetracker_page_dependents_follow_enable_switch(qapp, qml_engine, qml_create, shell_fakes):
     nav = shell_fakes["settings_nav"]
-    win = _open_settings(qml_create, nav)
+    win = _open_settings(qml_create, shell_fakes["nav"])
     page = _goto(win, nav, "settings.timetracker", "timetrackerSettingsPage")
 
     afk = page.findChild(QObject, "afkTimerSpin")
@@ -234,7 +232,7 @@ def test_savedata_page_login_flow_and_manage_button(qapp, qml_engine, qml_create
     warnings = []
     conn = qml_engine.warnings.connect(lambda lst: warnings.extend(lst))
     try:
-        win = _open_settings(qml_create, nav)
+        win = _open_settings(qml_create, shell_fakes["nav"])
         page = _goto(win, nav, "settings.savedata", "savedataSettingsPage")
         notice = win.findChild(QObject, "settingsNoticeDialog")
         sheet = win.findChild(QObject, "gdriveLoginSheet")
@@ -296,7 +294,7 @@ def test_emulation_system_info_and_about_pages(qapp, qml_engine, qml_create, she
     nav = shell_fakes["settings_nav"]
     about = shell_fakes["about"]
     system_info = shell_fakes["system_info"]
-    win = _open_settings(qml_create, nav)
+    win = _open_settings(qml_create, shell_fakes["nav"])
 
     page = _goto(win, nav, "settings.emulation", "emulationSettingsPage")
     field = page.findChild(QObject, "psx_pathField")

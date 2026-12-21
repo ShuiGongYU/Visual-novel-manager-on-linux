@@ -14,6 +14,7 @@ Item {
     property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: 0
+    property int bottomContentInset: Theme.contentInset
     default property alias pageContent: contentColumn.data
 
     readonly property Item dialogParent: overlayParent ? overlayParent : root
@@ -47,7 +48,7 @@ Item {
             width: scroll.availableWidth
             spacing: Theme.space2xl
             topPadding: root.topContentInset
-            bottomPadding: Theme.contentInset
+            bottomPadding: root.bottomContentInset
         }
     }
 }

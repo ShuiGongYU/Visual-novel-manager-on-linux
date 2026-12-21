@@ -34,6 +34,7 @@ from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from viewmodels.about_vm import AboutModel
 from viewmodels.app_settings_vm import AppSettingsModel
+from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
@@ -178,6 +179,7 @@ def _fake_specs() -> list[PageSpec]:
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
+        PageSpec("settings", "Settings", "settings", "manage", qml="pages/SettingsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
         PageSpec("settings.sources", "Library Sources", "folder", "settings", qml="pages/settings/LibrarySourcesPage.qml"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
@@ -380,6 +382,7 @@ def _create_singletons():
         on_refresh_entries=tracking_entries_vm.refreshApps,
     )
     import_center = ImportCenterViewModel()
+    auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
@@ -419,6 +422,7 @@ def _create_singletons():
         "Stats": stats_vm,
         "TrackingEntries": tracking_entries_vm,
         "ImportCenter": import_center,
+        "AutoMatch": auto_match_vm,
         "LibrarySources": library_sources,
         "ScanResult": scan_result,
         "GameLogs": game_logs,
@@ -432,30 +436,37 @@ def _create_singletons():
 def _capture_settings_only(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
+    _seed_fake_library_data()
     singletons = _create_singletons()
     engine, theme_ctrl = create_qml_engine(app, persist_theme=False, singletons=singletons)
-    theme_ctrl.set_mode("dark")
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
 
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "SettingsWindow.qml")))
-    settings_win = comp.create()
-    if not isinstance(settings_win, QQuickWindow):
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+    roots = engine.rootObjects()
+    if not roots or not isinstance(roots[0], QQuickWindow):
         return 1
-    settings_win.show()
-    QTest.qWaitForWindowExposed(settings_win)
-    _wait_ms(180)
-    settings_win.grabWindow().save(str(out_dir / "dark-settings.png"))
-    settings_win.close()
+    win = roots[0]
+    win.show()
+    QTest.qWaitForWindowExposed(win)
+    singletons["NavigationModel"].activate("settings")
+    _wait_ms(260)
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(200)
+        win.grabWindow().save(str(out_dir / f"{mode}-settings.png"))
+    win.close()
     return 0
 
 
 def _capture_logs_only(out_dir: Path, accent: str) -> int:
     out_dir.mkdir(parents=True, exist_ok=True)
     app = QGuiApplication(sys.argv[:1])
+    _seed_fake_library_data()
     singletons = _create_singletons()
     pm = GameProcessManager.get_instance()
     pm.monitor_timer.stop()
+    pm.active_runners.pop("Summer Pockets", None)
     pm.runners_logs["Summer Pockets"] = (
         "[INFO] Starting Proton-GE...\n"
         "[ENVIRONMENT] Prefix: /home/user/.local/share/vn-manager/prefixes/proton-ge\n"
@@ -469,18 +480,20 @@ def _capture_logs_only(out_dir: Path, accent: str) -> int:
     theme_ctrl.set_accent(accent)
     theme_ctrl.set_reduce_motion(True)
 
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "LogWindow.qml")))
-    log_win = comp.create()
-    if not isinstance(log_win, QQuickWindow):
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+    roots = engine.rootObjects()
+    if not roots or not isinstance(roots[0], QQuickWindow):
         return 1
-    log_win.setProperty("gameName", "Summer Pockets")
-    log_win.show()
-    QTest.qWaitForWindowExposed(log_win)
+    win = roots[0]
+    win.show()
+    QTest.qWaitForWindowExposed(win)
+    QMetaObject.invokeMethod(win, "openLogPage", Q_ARG("QVariant", "Summer Pockets"))
+    _wait_ms(240)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(180)
-        log_win.grabWindow().save(str(out_dir / f"{mode}-log-window.png"))
-    log_win.close()
+        _wait_ms(200)
+        win.grabWindow().save(str(out_dir / f"{mode}-log-page.png"))
+    win.close()
     return 0
 
 
@@ -512,14 +525,17 @@ def _capture_p46_settings(out_dir: Path, accent: str, lang: str = "en") -> int:
     warnings: list[str] = []
     engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
 
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "SettingsWindow.qml")))
-    settings_win = comp.create()
-    if not isinstance(settings_win, QQuickWindow):
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+    roots = engine.rootObjects()
+    if not roots or not isinstance(roots[0], QQuickWindow):
         return 1
+    settings_win = roots[0]
     settings_win.show()
     QTest.qWaitForWindowExposed(settings_win)
     settings_win.requestActivate()
     QTest.qWaitForWindowActive(settings_win)
+    singletons["NavigationModel"].activate("settings")
+    _wait_ms(260)
 
     for page_id, slug, height in _P46_SETTINGS_PAGES:
         settings_win.setHeight(height)
@@ -586,15 +602,18 @@ def _capture_p46_savedata(out_dir: Path, accent: str, lang: str = "en") -> int:
     warnings: list[str] = []
     engine.warnings.connect(lambda w: warnings.extend(str(item) for item in w))
 
-    comp = QQmlComponent(engine, QUrl.fromLocalFile(str(QML_DIR / "SavedataWindow.qml")))
-    win = comp.create()
-    if not isinstance(win, QQuickWindow):
+    engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+    roots = engine.rootObjects()
+    if not roots or not isinstance(roots[0], QQuickWindow):
         return 1
+    win = roots[0]
     win.show()
     QTest.qWaitForWindowExposed(win)
     win.requestActivate()
     QTest.qWaitForWindowActive(win)
+    mgmt.requestWindow()
     _wait_ms(300)
+    page = win.findChild(QObject, "savedataPage") or win
 
     def shot(slug: str) -> None:
         for mode in ("dark", "light"):
@@ -616,17 +635,17 @@ def _capture_p46_savedata(out_dir: Path, accent: str, lang: str = "en") -> int:
     mgmt._set_sync_text("")
 
     # 存档源配置面板
-    QMetaObject.invokeMethod(win, "_openConfigure", Q_ARG("QVariant", "CLANNAD"))
+    QMetaObject.invokeMethod(page, "_openConfigure", Q_ARG("QVariant", "CLANNAD"))
     shot("configure")
-    sheet = win.findChild(QObject, "savedataConfigSheet")
+    sheet = page.findChild(QObject, "savedataConfigSheet")
     if sheet is not None:
         QMetaObject.invokeMethod(sheet, "close")
     _wait_ms(200)
 
     # 复制到 prefix 面板
-    QMetaObject.invokeMethod(win, "_openCopy", Q_ARG("QVariant", "Summer Pockets"), Q_ARG("QVariant", "proton-ge"))
+    QMetaObject.invokeMethod(page, "_openCopy", Q_ARG("QVariant", "Summer Pockets"), Q_ARG("QVariant", "proton-ge"))
     shot("copy")
-    copy_sheet = win.findChild(QObject, "copyToPrefixSheet")
+    copy_sheet = page.findChild(QObject, "copyToPrefixSheet")
     if copy_sheet is not None:
         QMetaObject.invokeMethod(copy_sheet, "close")
     _wait_ms(200)
@@ -1020,10 +1039,53 @@ def _capture(
     QTest.qWaitForWindowExposed(main_win)
     main_win.requestActivate()
     QTest.qWaitForWindowActive(main_win)
+    lib_vm.set_selected_name("Summer Pockets")
+    _wait_ms(220)
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
         _wait_ms(180)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
+
+    # 滚动内容到顶栏与 Dock 下方（使用较矮窗口触发垂直滚动）
+    orig_h = main_win.height()
+    main_win.setHeight(600)
+    _wait_ms(180)
+    grid = main_win.findChild(QObject, "flatGridView")
+    if grid is not None:
+        grid.setProperty("contentY", 140)
+    _wait_ms(200)
+    for mode in ("light", "dark"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(180)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-main-scrolled.png"))
+    if grid is not None:
+        grid.setProperty("contentY", 0)
+    main_win.setHeight(orig_h)
+    _wait_ms(180)
+
+    # 筛选 Popover 展开态
+    filter_pop = main_win.findChild(QObject, "filterPopover")
+    if filter_pop is not None:
+        QMetaObject.invokeMethod(filter_pop, "openFromAnchor")
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(200)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-filter-popover.png"))
+        QMetaObject.invokeMethod(filter_pop, "close")
+        _wait_ms(160)
+
+    # 文件夹管理面板
+    lib_vm.createFolder("Favorites")
+    lib_vm.createFolder("Nakige")
+    folder_sheet = main_win.findChild(QObject, "folderManagerSheet")
+    if folder_sheet is not None:
+        QMetaObject.invokeMethod(folder_sheet, "open")
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(200)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-folder-manager.png"))
+        QMetaObject.invokeMethod(folder_sheet, "close")
+        _wait_ms(160)
 
     # 检查器编辑态、高级设置与图片管理二级面板截图
     lib_vm.set_selected_name("Summer Pockets")

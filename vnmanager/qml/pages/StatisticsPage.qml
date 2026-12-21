@@ -16,6 +16,7 @@ Item {
     property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
+    property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
 
     property int currentTab: 0
     property bool _indTipVisible: false
@@ -155,7 +156,7 @@ Item {
         anchors.topMargin: root.topContentInset
         anchors.leftMargin: Theme.contentInset
         anchors.rightMargin: Theme.contentInset
-        anchors.bottomMargin: Theme.contentInset
+        anchors.bottomMargin: root.bottomContentInset
         spacing: Theme.spaceMd
 
         RowLayout {

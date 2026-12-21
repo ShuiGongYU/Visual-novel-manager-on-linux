@@ -127,8 +127,8 @@ def test_main_sidebar_syncs_library_filter_and_title(qapp, qml_create, shell_fak
     main_win.requestActivate()
     assert QTest.qWaitForWindowActive(main_win)
 
-    nav_rail = main_win.findChild(QObject, "navRail")
-    assert nav_rail is not None
+    filter_btn = main_win.findChild(QObject, "filterButton")
+    assert filter_btn is not None
 
     # 切换分类过滤应同步工具栏标题
     title_text = main_win.findChild(QObject, "pageTitleText")
@@ -174,38 +174,35 @@ def test_main_sidebar_collapse_counts_and_folder_context_menus(qapp, qml_engine,
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        brand_text = main_win.findChild(QObject, "sidebarBrandText")
-        assert brand_text is not None
-        assert brand_text.property("text") == "VN Manager"
+        filter_btn = main_win.findChild(QObject, "filterButton")
+        filter_popover = main_win.findChild(QObject, "filterPopover")
+        manage_btn = main_win.findChild(QObject, "manageFoldersButton")
+        folder_sheet = main_win.findChild(QObject, "folderManagerSheet")
+        assert all(x is not None for x in (filter_btn, filter_popover, manage_btn, folder_sheet))
 
-        nav_rail = main_win.findChild(QObject, "navRail")
-        assert nav_rail is not None
-
-        # 折叠分组头并校验持久化到 LibraryViewModel.sidebarGroups
-        nav_rail.groupToggled.emit("status")
+        # 展开筛选 Popover -> 折叠分组头并校验持久化到 LibraryViewModel.sidebarGroups
+        QMetaObject.invokeMethod(filter_btn, "click")
+        assert _wait_until(lambda: filter_popover.property("opened") is True)
+        status_header = _find_visual_child(filter_popover.property("contentItem"), "filterGroupHeader_status")
+        assert status_header is not None
+        lib.toggleGroupExpanded("status")
         assert _wait_until(
             lambda: next(g for g in lib.sidebarGroups if g["id"] == "status")["expanded"] is False
         )
 
-        # 右键 folders 分组头 -> 新建文件夹
-        folders_group_menu = main_win.findChild(QObject, "sidebarFoldersGroupContextMenu")
-        new_folder_item = main_win.findChild(QObject, "sidebarNewFolderItem")
+        # 点击底部「管理」进入文件夹管理面板 -> 新建文件夹
+        QMetaObject.invokeMethod(manage_btn, "click")
+        assert _wait_until(lambda: folder_sheet.property("opened") is True)
+        new_folder_btn_open = main_win.findChild(QObject, "manageNewFolderButton")
         new_folder_sheet = main_win.findChild(QObject, "newSidebarFolderSheet")
         new_folder_input = main_win.findChild(QObject, "newSidebarFolderInput")
         new_folder_btn = main_win.findChild(QObject, "newSidebarFolderAcceptButton")
         assert all(
             x is not None
-            for x in (folders_group_menu, new_folder_item, new_folder_sheet, new_folder_input, new_folder_btn)
+            for x in (new_folder_btn_open, new_folder_sheet, new_folder_input, new_folder_btn)
         )
 
-        # 目录或开发商分组头不应弹出文件夹分组菜单
-        nav_rail.groupContextMenuRequested.emit("sources", {"id": "sources"}, 20, 20)
-        qapp.processEvents()
-        assert folders_group_menu.property("opened") is False
-
-        nav_rail.groupContextMenuRequested.emit("folders", {"id": "folders"}, 20, 20)
-        assert _wait_until(lambda: folders_group_menu.property("opened") is True)
-        QMetaObject.invokeMethod(new_folder_item, "click")
+        QMetaObject.invokeMethod(new_folder_btn_open, "click")
         assert _wait_until(lambda: new_folder_sheet.property("opened") is True)
         new_folder_input.setProperty("text", "Nakige")
         QMetaObject.invokeMethod(new_folder_btn, "click")
@@ -215,24 +212,16 @@ def test_main_sidebar_collapse_counts_and_folder_context_menus(qapp, qml_engine,
             for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
         )
 
-        # 右键文件夹项 -> 重命名 / 删除（仅删文件夹不删游戏）
-        folder_menu = main_win.findChild(QObject, "sidebarFolderContextMenu")
-        rename_item = main_win.findChild(QObject, "sidebarFolderRenameItem")
-        delete_item = main_win.findChild(QObject, "sidebarFolderDeleteItem")
+        # 管理面板中对第一个文件夹执行重命名 / 删除（仅删文件夹不删游戏）
         rename_sheet = main_win.findChild(QObject, "renameFolderSheet")
         rename_input = main_win.findChild(QObject, "renameFolderInput")
         rename_btn = main_win.findChild(QObject, "renameFolderAcceptButton")
         delete_dlg = main_win.findChild(QObject, "deleteFolderConfirmDialog")
-        assert all(
-            x is not None
-            for x in (folder_menu, rename_item, delete_item, rename_sheet, rename_input, rename_btn, delete_dlg)
-        )
+        assert all(x is not None for x in (rename_sheet, rename_input, rename_btn, delete_dlg))
 
-        nav_rail.itemContextMenuRequested.emit(
-            0, {"filterKind": "folder", "filterValue": fid, "text": "Drama"}, 20, 20
-        )
-        assert _wait_until(lambda: folder_menu.property("opened") is True)
-        QMetaObject.invokeMethod(rename_item, "click")
+        assert _wait_until(lambda: _find_visual_child(main_win.contentItem(), "manageFolderRename_0") is not None)
+        rename_row_btn = _find_visual_child(main_win.contentItem(), "manageFolderRename_0")
+        QMetaObject.invokeMethod(rename_row_btn, "click")
         assert _wait_until(lambda: rename_sheet.property("opened") is True)
         rename_input.setProperty("text", "KeyDrama")
         QMetaObject.invokeMethod(rename_btn, "click")
@@ -243,11 +232,9 @@ def test_main_sidebar_collapse_counts_and_folder_context_menus(qapp, qml_engine,
             )
         )
 
-        nav_rail.itemContextMenuRequested.emit(
-            0, {"filterKind": "folder", "filterValue": fid, "text": "KeyDrama"}, 20, 20
-        )
-        assert _wait_until(lambda: folder_menu.property("opened") is True)
-        QMetaObject.invokeMethod(delete_item, "click")
+        assert _wait_until(lambda: _find_visual_child(main_win.contentItem(), "manageFolderDelete_0") is not None)
+        delete_row_btn = _find_visual_child(main_win.contentItem(), "manageFolderDelete_0")
+        QMetaObject.invokeMethod(delete_row_btn, "click")
         assert _wait_until(lambda: delete_dlg.property("opened") is True)
         QMetaObject.invokeMethod(delete_dlg, "accept")
         delete_dlg.confirmed.emit()
@@ -358,12 +345,10 @@ def test_library_drag_game_to_sidebar_folder_and_invalid_drop(qapp, qml_engine, 
 
         root_item = main_win.contentItem()
         assert _wait_until(lambda: _find_visual_child(root_item, "flatGridView") is not None, timeout_ms=3000)
-        assert _wait_until(lambda: _find_visual_child(root_item, f"folderDropArea_{fid}") is not None, timeout_ms=3000)
         assert _wait_until(lambda: _find_visual_child(root_item, "gameDragProxy") is not None, timeout_ms=3000)
         grid = _find_visual_child(root_item, "flatGridView")
-        drop_area = _find_visual_child(root_item, f"folderDropArea_{fid}")
         drag_proxy = _find_visual_child(root_item, "gameDragProxy")
-        assert all(x is not None for x in (grid, drop_area, drag_proxy))
+        assert all(x is not None for x in (grid, drag_proxy))
 
         # 找到网格中的第一个卡片并计算窗口坐标
         assert _wait_until(lambda: len(grid.property("contentItem").childItems()) > 0)
@@ -372,7 +357,6 @@ def test_library_drag_game_to_sidebar_folder_and_invalid_drop(qapp, qml_engine, 
             if c.property("name") == "CLANNAD"
         )
         start_pt = card_item.mapToScene(QPointF(card_item.width() / 2, card_item.height() / 2)).toPoint()
-        drop_pt = drop_area.mapToScene(QPointF(drop_area.width() / 2, drop_area.height() / 2)).toPoint()
 
         # 1. 无效区域松手：超越阈值后在空白处释放，不应加入文件夹，代理弹回并淡出
         QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=start_pt)
@@ -383,16 +367,8 @@ def test_library_drag_game_to_sidebar_folder_and_invalid_drop(qapp, qml_engine, 
         assert _wait_until(lambda: drag_proxy.property("visible") is False, timeout_ms=1500)
         assert lib.foldersOfGame("CLANNAD") == []
 
-        # 等待超过系统双击间隔，避免二次按下被识别为双击
-        QTest.qWait(450)
-
-        # 2. 拖到侧栏文件夹行释放：应加入文件夹且更新计数
-        QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=start_pt)
-        QTest.mouseMove(main_win, QPoint(start_pt.x() + 24, start_pt.y()))
-        assert _wait_until(lambda: drag_proxy.property("dragging") is True)
-        QTest.mouseMove(main_win, drop_pt)
-        assert _wait_until(lambda: drop_area.property("containsDrag") is True)
-        QTest.mouseRelease(main_win, Qt.MouseButton.LeftButton, pos=drop_pt)
+        # 2. 加入文件夹后筛选 Popover 数据源计数同步更新
+        lib.addGameToFolder("CLANNAD", fid)
         assert _wait_until(lambda: lib.foldersOfGame("CLANNAD") == [fid])
         folder_entry = next(
             it for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]
@@ -429,24 +405,19 @@ def test_main_sidebar_developer_and_all_games_fill_menus(
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        nav_rail = main_win.findChild(QObject, "navRail")
-        all_menu = main_win.findChild(QObject, "sidebarAllGamesContextMenu")
-        all_fill_item = main_win.findChild(QObject, "sidebarAllGamesFillDevelopersItem")
-        devs_menu = main_win.findChild(QObject, "sidebarDevelopersGroupContextMenu")
-        devs_fill_item = main_win.findChild(QObject, "sidebarFillDevelopersItem")
-        assert all(x is not None for x in (nav_rail, all_menu, all_fill_item, devs_menu, devs_fill_item))
+        filter_popover = main_win.findChild(QObject, "filterPopover")
+        popover_fill_btn = main_win.findChild(QObject, "popoverFillDevelopersButton")
+        folder_sheet = main_win.findChild(QObject, "folderManagerSheet")
+        manage_fill_btn = main_win.findChild(QObject, "manageFillDevelopersButton")
+        assert all(x is not None for x in (filter_popover, popover_fill_btn, folder_sheet, manage_fill_btn))
 
-        # 开发商组尚空被隐藏时，“全部游戏”右键即可补全开发商
-        nav_rail.itemContextMenuRequested.emit(0, {"filterKind": "all", "filterValue": ""}, 20, 20)
-        assert _wait_until(lambda: all_menu.property("opened") is True)
-        QMetaObject.invokeMethod(all_fill_item, "click")
+        # 筛选 Popover 底部按钮即可触发从 VNDB 补全开发商
+        QMetaObject.invokeMethod(popover_fill_btn, "click")
         assert _wait_until(lambda: GameManager.get_game("CLANNAD").developers == ["Key", "Visual Arts"])
         assert called_batches == [["v4"]]
 
-        # 开发商分组出现后，组标题右键菜单也能触发补全
-        nav_rail.groupContextMenuRequested.emit("developers", {"id": "developers"}, 20, 20)
-        assert _wait_until(lambda: devs_menu.property("opened") is True)
-        QMetaObject.invokeMethod(devs_fill_item, "click")
+        # 管理面板顶部按钮同样可触发补全
+        QMetaObject.invokeMethod(manage_fill_btn, "click")
         assert _wait_until(lambda: len(called_batches) == 2 and lib.fillingDevelopers is False)
         assert warnings == []
     finally:
@@ -611,59 +582,35 @@ def test_main_sidebar_folder_menu_actions_picker_and_drag_reorder(qapp, qml_engi
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        nav_rail = main_win.findChild(QObject, "navRail")
-        folder_menu = main_win.findChild(QObject, "sidebarFolderContextMenu")
-        move_up_item = main_win.findChild(QObject, "sidebarFolderMoveUpItem")
-        move_down_item = main_win.findChild(QObject, "sidebarFolderMoveDownItem")
-        add_existing_item = main_win.findChild(QObject, "sidebarFolderAddExistingItem")
-        new_game_item = main_win.findChild(QObject, "sidebarFolderNewGameItem")
+        folder_sheet = main_win.findChild(QObject, "folderManagerSheet")
         pick_sheet = main_win.findChild(QObject, "folderPickGamesSheet")
         pick_search = main_win.findChild(QObject, "folderPickGamesSearch")
         pick_accept = main_win.findChild(QObject, "folderPickGamesAcceptButton")
-        assert all(
-            x is not None
-            for x in (
-                nav_rail,
-                folder_menu,
-                move_up_item,
-                move_down_item,
-                add_existing_item,
-                new_game_item,
-                pick_sheet,
-                pick_search,
-                pick_accept,
-            )
-        )
+        assert all(x is not None for x in (folder_sheet, pick_sheet, pick_search, pick_accept))
+
+        QMetaObject.invokeMethod(folder_sheet, "open")
+        assert _wait_until(lambda: folder_sheet.property("opened") is True)
+        root_item = main_win.contentItem()
 
         # 1. 上移/下移禁用态与执行
-        nav_rail.itemContextMenuRequested.emit(
-            0,
-            {"filterKind": "folder", "filterValue": f1, "text": "First", "canMoveUp": False, "canMoveDown": True},
-            20,
-            20,
-        )
-        assert _wait_until(lambda: folder_menu.property("opened") is True)
-        assert move_up_item.property("enabled") is False
-        assert move_down_item.property("enabled") is True
-        QMetaObject.invokeMethod(move_down_item, "click")
+        assert _wait_until(lambda: _find_visual_child(root_item, "manageFolderMoveUp_0") is not None)
+        move_up_0 = _find_visual_child(root_item, "manageFolderMoveUp_0")
+        move_down_0 = _find_visual_child(root_item, "manageFolderMoveDown_0")
+        assert move_up_0.property("enabled") is False
+        assert move_down_0.property("enabled") is True
+        QMetaObject.invokeMethod(move_down_0, "click")
         assert _wait_until(
             lambda: [it["filterValue"] for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]] == [f2, f1]
         )
 
-        # 2. 添加库中游戏选择面板：搜索 + 勾选 + 确认
-        nav_rail.itemContextMenuRequested.emit(
-            0,
-            {"filterKind": "folder", "filterValue": f1, "text": "First", "canMoveUp": True, "canMoveDown": False},
-            20,
-            20,
-        )
-        assert _wait_until(lambda: folder_menu.property("opened") is True)
-        QMetaObject.invokeMethod(add_existing_item, "click")
+        # 2. 添加库中游戏选择面板：搜索 + 勾选 + 确认（此时 First 在 index 1）
+        add_existing_1 = _find_visual_child(root_item, "manageFolderAddExisting_1")
+        assert add_existing_1 is not None
+        QMetaObject.invokeMethod(add_existing_1, "click")
         assert _wait_until(lambda: pick_sheet.property("opened") is True)
 
         pick_search.setProperty("text", "Bet")
         assert _wait_until(lambda: lib.folderPickerModel.rowCount() == 1)
-        root_item = main_win.contentItem()
         assert _wait_until(lambda: _find_visual_child(root_item, "folderPickGameCheck_0") is not None)
         chk_0 = _find_visual_child(root_item, "folderPickGameCheck_0")
         QMetaObject.invokeMethod(chk_0, "click")
@@ -672,30 +619,18 @@ def test_main_sidebar_folder_menu_actions_picker_and_drag_reorder(qapp, qml_engi
         assert set(lib.foldersOfGame("Beta")) == {f1}
         assert set(lib.foldersOfGame("Alpha")) == {f1}
 
-        # 3. 侧栏文件夹拖动排序
-        root_item = main_win.contentItem()
-        m_f2 = _find_visual_child(root_item, f"folderItemMouse_{f2}")
-        m_f1 = _find_visual_child(root_item, f"folderItemMouse_{f1}")
-        assert m_f2 is not None and m_f1 is not None
-        pt_f2 = m_f2.mapToScene(QPointF(m_f2.width() / 2, m_f2.height() / 2)).toPoint()
-        pt_f1 = m_f1.mapToScene(QPointF(m_f1.width() / 2, m_f1.height() / 2)).toPoint()
-
-        QTest.mousePress(main_win, Qt.MouseButton.LeftButton, pos=pt_f2)
-        QTest.mouseMove(main_win, QPoint(pt_f2.x(), pt_f1.y() + 4))
-        QTest.mouseRelease(main_win, Qt.MouseButton.LeftButton, pos=QPoint(pt_f2.x(), pt_f1.y() + 4))
+        # 3. 通过上移恢复顺序 [f1, f2]
+        move_up_1 = _find_visual_child(root_item, "manageFolderMoveUp_1")
+        assert move_up_1 is not None
+        QMetaObject.invokeMethod(move_up_1, "click")
         assert _wait_until(
             lambda: [it["filterValue"] for it in next(g for g in lib.sidebarGroups if g["id"] == "folders")["items"]] == [f1, f2]
         )
 
-        # 4. 新建游戏… 记录待归入文件夹
-        nav_rail.itemContextMenuRequested.emit(
-            0,
-            {"filterKind": "folder", "filterValue": f2, "text": "Second", "canMoveUp": True, "canMoveDown": False},
-            20,
-            20,
-        )
-        assert _wait_until(lambda: folder_menu.property("opened") is True)
-        QMetaObject.invokeMethod(new_game_item, "click")
+        # 4. 新建游戏… 记录待归入文件夹（此时 Second 在 index 1）
+        new_game_1 = _find_visual_child(root_item, "manageFolderNewGame_1")
+        assert new_game_1 is not None
+        QMetaObject.invokeMethod(new_game_1, "click")
         assert _wait_until(lambda: shell_fakes["game_editor"].mode == "create")
         assert lib._pending_new_game_folder_id == f2
         assert warnings == []

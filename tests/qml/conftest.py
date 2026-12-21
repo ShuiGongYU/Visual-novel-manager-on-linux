@@ -132,6 +132,7 @@ def _qml_session(qapp, tmp_path_factory):
         PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
         PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
+        PageSpec("settings", "Settings", "settings", "manage", qml="pages/SettingsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
         PageSpec("settings.sources", "Library Sources", "folder", "settings", qml="pages/settings/LibrarySourcesPage.qml"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),

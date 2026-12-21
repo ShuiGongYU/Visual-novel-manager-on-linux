@@ -284,22 +284,25 @@ def test_log_window_smoke_reuse_and_unwatch_on_close(
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        # 通过 Main.qml 打开独立日志窗口，重复触发不新建第二个窗口
+        # 通过 Main.qml 打开主窗口内日志子路由页，重复触发保持同一页面
         lib_vm.openLogs("CLANNAD")
-        raw_map = main_win.property("_logWindows")
-        win_map = raw_map.toVariant() if hasattr(raw_map, "toVariant") else raw_map
-        assert "CLANNAD" in win_map
-        log_win = win_map["CLANNAD"]
-        assert log_win.property("title") == "Execution Logs: CLANNAD"
+        assert _wait_until(lambda: main_win.property("_subRoute") == "logs")
+        assert main_win.property("_logGameName") == "CLANNAD"
+        title_text = main_win.findChild(QObject, "pageTitleText")
+        assert title_text is not None
+        assert title_text.property("text") == "Execution Logs: CLANNAD"
 
-        assert _wait_until(lambda: log_win.findChild(QObject, "logTextArea").property("text") == "first line")
+        log_area = main_win.findChild(QObject, "logTextArea")
+        assert _wait_until(lambda: log_area is not None and log_area.property("text") == "first line")
         lib_vm.openLogs("CLANNAD")
-        raw_map2 = main_win.property("_logWindows")
-        win_map2 = raw_map2.toVariant() if hasattr(raw_map2, "toVariant") else raw_map2
-        assert len(win_map2) == 1
+        assert main_win.property("_subRoute") == "logs"
+        assert main_win.property("_logGameName") == "CLANNAD"
 
-        # 关闭日志窗口后触发 unwatch
-        log_win.close()
+        # 返回后退出日志页并触发 unwatch
+        back_btn = main_win.findChild(QObject, "subRouteBackButton")
+        assert back_btn is not None
+        QMetaObject.invokeMethod(back_btn, "click")
+        assert _wait_until(lambda: main_win.property("_subRoute") == "")
         assert _wait_until(lambda: "CLANNAD" not in logs_vm._watches)
         assert warnings == []
     finally:

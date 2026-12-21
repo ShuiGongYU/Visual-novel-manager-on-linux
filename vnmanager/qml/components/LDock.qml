@@ -170,7 +170,7 @@ Control {
             y: -dockContent._stretchH / 2
             width: pillW.value + dockContent._stretchW
             height: parent.height + dockContent._stretchH
-            visible: itemRepeater.count > 0 && pillW.value > 0
+            visible: itemRepeater.count > 0 && pillW.value > 0 && root.currentId !== ""
 
             Rectangle {
                 id: settledPill

@@ -39,17 +39,15 @@ def test_live_language_switch_updates_main_and_settings_windows_without_warnings
         main_win = qml_create(QML_DIR / "Main.qml")
         assert QTest.qWaitForWindowExposed(main_win)
 
-        settings_win = qml_create(QML_DIR / "SettingsWindow.qml")
-        assert QTest.qWaitForWindowExposed(settings_win)
-
         nav = shell_fakes["nav"]
         settings_nav = shell_fakes["settings_nav"]
         assert nav.currentTitle == "All Games"
         assert settings_nav.currentTitle == "General"
 
-        # 通过 GeneralPage 的 languageCombo 切换到简体中文（index=2）
-        general_page = settings_win.findChild(QObject, "generalSettingsPage")
-        assert general_page is not None
+        # 切换到主窗口内设置页并通过 GeneralPage 的 languageCombo 切换简体中文
+        nav.activate("settings")
+        assert _wait_until(lambda: main_win.findChild(QObject, "generalSettingsPage") is not None)
+        general_page = main_win.findChild(QObject, "generalSettingsPage")
         combo = general_page.findChild(QObject, "languageCombo")
         assert combo is not None
 
@@ -60,26 +58,27 @@ def test_live_language_switch_updates_main_and_settings_windows_without_warnings
         assert _wait_until(lambda: lang_mgr.code == "zh_CN")
         assert SettingsManager().get(config.USER_CONF_LANGUAGE) == "zh_CN"
 
-        assert _wait_until(lambda: nav.currentTitle == "全部游戏")
-        main_texts = {item["text"] for item in nav.navRailItems if "text" in item}
-        assert {"全部游戏", "容器", "运行器", "统计"}.issubset(main_texts)
+        assert _wait_until(lambda: nav.currentTitle == "设置")
+        main_texts = {item["title"] for item in nav.dockItems}
+        assert {"全部游戏", "容器", "运行器", "统计", "设置"}.issubset(main_texts)
 
         assert _wait_until(lambda: settings_nav.currentTitle == "通用")
         settings_texts = {item["text"] for item in settings_nav.segmentedItems}
         assert {"通用", "时长统计", "存档", "模拟器", "系统信息", "关于"}.issubset(settings_texts)
 
-        nav_titles = [
+        dock_titles = [
             it.property("text")
             for it in _find_all_items(main_win.contentItem())
-            if it.property("text") in ("全部游戏", "容器", "运行器", "统计")
+            if it.property("text") in ("全部游戏", "容器", "运行器", "统计", "设置")
         ]
-        assert "全部游戏" in nav_titles
-        assert "容器" in nav_titles
+        assert "全部游戏" in dock_titles
+        assert "容器" in dock_titles
+        assert "设置" in dock_titles
 
         # 切回英文也立即恢复
         en_idx = next(i for i, item in enumerate(lang_mgr.languages) if item["code"] == "en")
         combo.activated.emit(en_idx)
-        assert _wait_until(lambda: nav.currentTitle == "All Games")
+        assert _wait_until(lambda: nav.currentTitle == "Settings")
         assert _wait_until(lambda: settings_nav.currentTitle == "General")
         assert warnings == []
     finally:

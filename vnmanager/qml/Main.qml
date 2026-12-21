@@ -6,7 +6,7 @@ import components 1.0
 import vnmanager.app 1.0
 import "dialogs"
 
-// VN Manager 主窗口外壳：浮动玻璃侧栏、浮动工具栏、跨页面交叉淡化区与退出同步确认
+// VN Manager 主窗口外壳：预烘焙封面底图、全窗口穿透内容区、悬浮玻璃顶栏与底部 Dock
 ApplicationWindow {
     id: root
 
@@ -18,93 +18,41 @@ ApplicationWindow {
     title: "VN Manager"
     color: Theme.windowBackground
 
-    readonly property int _sidebarWidth: Theme.space3xl * 7
-    readonly property int _toolbarHeight: Theme.controlHeightLg + Theme.spaceMd
+    readonly property int _toolbarHeight: Theme.controlHeightLg + Theme.spaceSm * 2
+    readonly property int _topContentInset: _toolbarHeight + Theme.floatInset * 2 + Theme.spaceSm
+    readonly property int _bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
     readonly property alias toast: globalToast
 
     property int _normalWidth: 1200
     property int _normalHeight: 800
     property int _activeSlot: 0
     property bool _initialized: false
-    readonly property color _ambientTintColor: (
-        NavigationModel.currentPageId === "library"
-        && LibraryViewModel.selectedCoverAccent.a > 0
-    ) ? LibraryViewModel.selectedCoverAccent : Theme.accent
-    // 侧栏导航模型：直接消费 LibraryViewModel.sidebarGroups 与 NavigationModel
-    readonly property var _sidebarModel: {
-        var result = []
-        var base = NavigationModel.navRailItems || []
-        var groups = LibraryViewModel.sidebarGroups || []
-        var total = LibraryViewModel.totalCount
 
-        for (var i = 0; i < base.length; ++i) {
-            var item = base[i]
-            if (item.section === undefined && item.pageId === "library") {
-                result.push({
-                    pageId: "library",
-                    text: item.text,
-                    icon: item.icon,
-                    filterKind: "all",
-                    filterValue: "",
-                    count: total
-                })
-            }
-        }
+    // 子路由（非 Dock 项）："" | "savedata" | "logs"
+    property string _subRoute: ""
+    property string _logGameName: ""
 
-        for (var g = 0; g < groups.length; ++g) {
-            var grp = groups[g]
-            result.push({
-                section: grp.title,
-                groupId: grp.id,
-                collapsible: true,
-                expanded: grp.expanded !== false
-            })
-            var grpItems = grp.items || []
-            for (var j = 0; j < grpItems.length; ++j) {
-                var entry = grpItems[j]
-                result.push({
-                    pageId: "library",
-                    text: entry.text,
-                    icon: entry.icon,
-                    count: entry.count,
-                    filterKind: entry.filterKind,
-                    filterValue: entry.filterValue,
-                    groupId: grp.id,
-                    canMoveUp: Boolean(entry.canMoveUp),
-                    canMoveDown: Boolean(entry.canMoveDown)
-                })
-            }
-        }
-
-        var manageHeaderPushed = false
-        for (var k = 0; k < base.length; ++k) {
-            var navItem = base[k]
-            if (navItem.section !== undefined) {
-                if (k > 0 && !manageHeaderPushed) {
-                    result.push({ section: navItem.section })
-                    manageHeaderPushed = true
-                }
-                continue
-            }
-            if (navItem.pageId !== "library") {
-                result.push({
-                    pageId: navItem.pageId,
-                    text: navItem.text,
-                    icon: navItem.icon
-                })
-            }
-        }
-        return result
-    }
-
-    property string _contextFolderId: ""
-    property string _contextFolderName: ""
-    property bool _contextFolderCanMoveUp: false
-    property bool _contextFolderCanMoveDown: false
     property string _renameFolderId: ""
     property string _pendingDeleteFolderId: ""
     property string _pendingDeleteFolderName: ""
     property string _pickerFolderName: ""
+    property string _shellErrorTitle: ""
+    property string _shellErrorMessage: ""
+    property bool _syncingSearch: false
+
+    readonly property string _backdropUrl: (
+        root._subRoute === ""
+        && NavigationModel.currentPageId === "library"
+    ) ? LibraryViewModel.selectedCoverBlurUrl : ""
+
+    readonly property var _folderItems: {
+        var groups = LibraryViewModel.sidebarGroups || []
+        for (var i = 0; i < groups.length; ++i) {
+            if (groups[i].id === "folders")
+                return groups[i].items || []
+        }
+        return []
+    }
 
     function _filterDisplayTitle() {
         var kind = LibraryViewModel.filterKind
@@ -132,39 +80,74 @@ ApplicationWindow {
         }
         return val
     }
-    property var _logWindows: ({})
-    property var _savedataWindow: null
-    property string _shellErrorTitle: ""
-    property string _shellErrorMessage: ""
-    property bool _syncingSearch: false
 
     function _syncToolbarSearch() {
         _syncingSearch = true
-        var page = NavigationModel.currentPageId
         var target = ""
-        if (page === "library")
-            target = LibraryViewModel.searchText
-        else if (page === "prefixes")
-            target = Prefixes.searchText
-        else if (page === "runners")
-            target = Runners.searchText
+        if (root._subRoute === "savedata") {
+            target = SavedataManagement.filterText
+        } else {
+            var page = NavigationModel.currentPageId
+            if (page === "library")
+                target = LibraryViewModel.searchText
+            else if (page === "prefixes")
+                target = Prefixes.searchText
+            else if (page === "runners")
+                target = Runners.searchText
+        }
         if (searchField.text !== target)
             searchField.text = target
         _syncingSearch = false
+    }
+
+    function _showSearchBar() {
+        if (root._subRoute === "savedata")
+            return true
+        if (root._subRoute !== "")
+            return false
+        var page = NavigationModel.currentPageId
+        return page === "library" || page === "prefixes" || page === "runners"
     }
 
     function showToast(text, kind, duration) {
         globalToast.show(text, kind, duration)
     }
 
-    function openSettings() {
-        if (!settingsLoader.active) {
-            settingsLoader.active = true
-        } else if (settingsLoader.item) {
-            settingsLoader.item.show()
-            settingsLoader.item.raise()
-            settingsLoader.item.requestActivate()
+    function notify(titleText, messageText) {
+        var settingsItem = _activeSlot === 0 ? slot0.item : slot1.item
+        if (settingsItem && typeof settingsItem.notify === "function") {
+            settingsItem.notify(titleText, messageText)
+            return
         }
+        root._shellErrorTitle = titleText
+        root._shellErrorMessage = messageText
+        shellErrorDialog.open()
+    }
+
+    function openSettings() {
+        root._subRoute = ""
+        root._logGameName = ""
+        NavigationModel.activate("settings")
+    }
+
+    function openSavedataPage() {
+        root._logGameName = ""
+        root._subRoute = "savedata"
+        _syncToolbarSearch()
+    }
+
+    function openLogPage(name) {
+        if (!name)
+            return
+        root._logGameName = name
+        root._subRoute = "logs"
+        _syncToolbarSearch()
+    }
+
+    function goBack() {
+        root._subRoute = ""
+        root._logGameName = ""
+        _syncToolbarSearch()
     }
 
     function openRunInPrefix() {
@@ -173,94 +156,10 @@ ApplicationWindow {
             activeLoader.item.openRunInPrefix()
     }
 
-    function _closeSettingsWindow() {
-        if (settingsLoader.item)
-            settingsLoader.item.close()
-        settingsLoader.active = false
-    }
-
-    function openLogWindow(name) {
-        if (!name)
-            return
-        var existing = _logWindows[name]
-        if (existing) {
-            existing.show()
-            existing.raise()
-            existing.requestActivate()
-            return
-        }
-        var comp = Qt.createComponent(Qt.resolvedUrl("LogWindow.qml"))
-        if (comp.status !== Component.Ready)
-            return
-        var win = comp.createObject(null, { gameName: name })
-        if (!win)
-            return
-        var map = _logWindows
-        map[name] = win
-        _logWindows = map
-        win.windowClosed.connect(function(closedName) {
-            var cur = root._logWindows
-            if (cur[closedName]) {
-                delete cur[closedName]
-                root._logWindows = cur
-            }
-            win.destroy()
-        })
-        win.show()
-    }
-
-    function openSavedataWindow() {
-        if (_savedataWindow) {
-            _savedataWindow.show()
-            _savedataWindow.raise()
-            _savedataWindow.requestActivate()
-            return
-        }
-        var comp = Qt.createComponent(Qt.resolvedUrl("SavedataWindow.qml"))
-        if (comp.status !== Component.Ready)
-            return
-        var win = comp.createObject(null)
-        if (!win)
-            return
-        _savedataWindow = win
-        win.show()
-    }
-
-    function _closeSavedataWindow() {
-        if (_savedataWindow) {
-            _savedataWindow.close()
-            _savedataWindow.destroy()
-            _savedataWindow = null
-        }
-    }
-
-    function _closeLogWindows() {
-        var map = _logWindows
-        for (var key in map) {
-            if (map[key])
-                map[key].close()
-        }
-        _logWindows = ({})
-    }
-
-    function _syncSidebarIndex() {
-        var curPage = NavigationModel.currentPageId
-        var curKind = LibraryViewModel.filterKind
-        var curValue = LibraryViewModel.filterValue
-        for (var i = 0; i < _sidebarModel.length; i++) {
-            var item = _sidebarModel[i]
-            if (item.section !== undefined)
-                continue
-            if (curPage === "library") {
-                if (item.pageId === "library" && item.filterKind === curKind && item.filterValue === curValue) {
-                    navRail.currentIndex = i
-                    return
-                }
-            } else if (item.pageId === curPage) {
-                navRail.currentIndex = i
-                return
-            }
-        }
+    function openFolderManager() {
+        if (filterPopover.opened)
+            filterPopover.close()
+        folderManagerSheet.open()
     }
 
     function _configureLoadedPage(item) {
@@ -273,7 +172,9 @@ ApplicationWindow {
         if ("overlayParent" in item)
             item.overlayParent = mainCanvas
         if ("topContentInset" in item)
-            item.topContentInset = root._toolbarHeight + Theme.floatInset * 2 + Theme.spaceSm
+            item.topContentInset = root._topContentInset
+        if ("bottomContentInset" in item)
+            item.bottomContentInset = root._bottomContentInset
     }
 
     function _syncPage() {
@@ -285,6 +186,7 @@ ApplicationWindow {
             slot0.setSource(src, { navModel: NavigationModel })
             return
         }
+        sweepTransition.trigger()
         var nextSlot = 1 - _activeSlot
         var targetLoader = nextSlot === 0 ? slot0 : slot1
         targetLoader.setSource(src, { navModel: NavigationModel })
@@ -304,9 +206,6 @@ ApplicationWindow {
     onClosing: function(close) {
         GameEditor.flush()
         if (WindowController.forceClose) {
-            root._closeSettingsWindow()
-            root._closeLogWindows()
-            root._closeSavedataWindow()
             close.accepted = true
             return
         }
@@ -323,15 +222,7 @@ ApplicationWindow {
             return
         }
 
-        root._closeSettingsWindow()
-        root._closeLogWindows()
-        root._closeSavedataWindow()
         close.accepted = true
-    }
-
-    Shortcut {
-        sequence: "Ctrl+F"
-        onActivated: searchField.forceActiveFocus()
     }
 
     onVisibleChanged: {
@@ -340,47 +231,33 @@ ApplicationWindow {
     }
 
     Shortcut {
+        sequence: "Ctrl+F"
+        onActivated: if (searchField.visible) searchField.forceActiveFocus()
+    }
+
+    Shortcut {
         sequence: "Ctrl+,"
         onActivated: root.openSettings()
-    }
-
-    Loader {
-        id: settingsLoader
-        active: false
-        source: Qt.resolvedUrl("SettingsWindow.qml")
-    }
-
-    Connections {
-        target: settingsLoader.item
-        function onClosing() {
-            Qt.callLater(function() {
-                settingsLoader.active = false
-            })
-        }
     }
 
     Connections {
         target: NavigationModel
         function onCurrentPageIdChanged() {
+            if (root._subRoute !== "") {
+                root._subRoute = ""
+                root._logGameName = ""
+            }
+            if (filterPopover.opened)
+                filterPopover.close()
             root._syncPage()
-            root._syncSidebarIndex()
             root._syncToolbarSearch()
-        }
-        function onNavItemsChanged() {
-            root._syncSidebarIndex()
         }
     }
 
     Connections {
         target: LibraryViewModel
-        function onSidebarGroupsChanged() {
-            root._syncSidebarIndex()
-        }
-        function onFilterChanged() {
-            root._syncSidebarIndex()
-        }
         function onSearchTextChanged() {
-            if (NavigationModel.currentPageId === "library" && searchField.text !== LibraryViewModel.searchText) {
+            if (root._subRoute === "" && NavigationModel.currentPageId === "library" && searchField.text !== LibraryViewModel.searchText) {
                 root._syncingSearch = true
                 searchField.text = LibraryViewModel.searchText
                 root._syncingSearch = false
@@ -390,14 +267,14 @@ ApplicationWindow {
             root.showToast(text, kind)
         }
         function onLogsRequested(name) {
-            root.openLogWindow(name)
+            root.openLogPage(name)
         }
     }
 
     Connections {
         target: Prefixes
         function onSearchTextChanged() {
-            if (NavigationModel.currentPageId === "prefixes" && searchField.text !== Prefixes.searchText) {
+            if (root._subRoute === "" && NavigationModel.currentPageId === "prefixes" && searchField.text !== Prefixes.searchText) {
                 root._syncingSearch = true
                 searchField.text = Prefixes.searchText
                 root._syncingSearch = false
@@ -411,9 +288,23 @@ ApplicationWindow {
     Connections {
         target: Runners
         function onSearchTextChanged() {
-            if (NavigationModel.currentPageId === "runners" && searchField.text !== Runners.searchText) {
+            if (root._subRoute === "" && NavigationModel.currentPageId === "runners" && searchField.text !== Runners.searchText) {
                 root._syncingSearch = true
                 searchField.text = Runners.searchText
+                root._syncingSearch = false
+            }
+        }
+    }
+
+    Connections {
+        target: SavedataManagement
+        function onWindowRequested() {
+            root.openSavedataPage()
+        }
+        function onFilterTextChanged() {
+            if (root._subRoute === "savedata" && searchField.text !== SavedataManagement.filterText) {
+                root._syncingSearch = true
+                searchField.text = SavedataManagement.filterText
                 root._syncingSearch = false
             }
         }
@@ -440,13 +331,6 @@ ApplicationWindow {
     }
 
     Connections {
-        target: SavedataManagement
-        function onWindowRequested() {
-            root.openSavedataWindow()
-        }
-    }
-
-    Connections {
         target: ImportCenter
         function onErrorOccurred(title, message) {
             root._shellErrorTitle = title
@@ -456,19 +340,11 @@ ApplicationWindow {
         function onToastRequested(text, kind) {
             root.showToast(text, kind)
         }
-        function onOpenedChanged() {
-            if (ImportCenter.opened && settingsLoader.active && settingsLoader.item && settingsLoader.item.visible) {
-                root.raise()
-                root.requestActivate()
-            }
-        }
     }
 
     Connections {
         target: LibrarySources
         function onErrorOccurred(title, message) {
-            if (settingsLoader.active && settingsLoader.item && settingsLoader.item.active)
-                return
             root._shellErrorTitle = title
             root._shellErrorMessage = message
             shellErrorDialog.open()
@@ -478,17 +354,9 @@ ApplicationWindow {
     Connections {
         target: ScanResult
         function onErrorOccurred(title, message) {
-            if (settingsLoader.active && settingsLoader.item && settingsLoader.item.active)
-                return
             root._shellErrorTitle = title
             root._shellErrorMessage = message
             shellErrorDialog.open()
-        }
-        function onOpenedChanged() {
-            if (ScanResult.opened && settingsLoader.active && settingsLoader.item && settingsLoader.item.visible) {
-                root.raise()
-                root.requestActivate()
-            }
         }
     }
 
@@ -506,24 +374,27 @@ ApplicationWindow {
         id: mainCanvas
         anchors.fill: parent
 
+        // 底层底图与铺满整个窗口的内容区（供顶栏、Dock 与浮层实时玻璃折射）
         Item {
             id: backdropHost
             anchors.fill: parent
 
-            LAmbientBackdrop {
-                id: ambientBackdrop
-                objectName: "mainAmbientBackdrop"
+            LCoverBackdrop {
+                id: coverBackdrop
+                objectName: "mainCoverBackdrop"
                 anchors.fill: parent
-                tintColor: root._ambientTintColor
+                source: root._backdropUrl
+                fallbackColor: Theme.windowBackground
             }
 
             Item {
+                id: pageHost
                 anchors.fill: parent
-                anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2
 
                 CrossFade {
                     id: pageFade
                     anchors.fill: parent
+                    visible: root._subRoute === ""
                     currentIndex: root._activeSlot
 
                     Loader {
@@ -538,150 +409,61 @@ ApplicationWindow {
                         onLoaded: root._configureLoadedPage(item)
                     }
                 }
+
+                Loader {
+                    id: savedataLoader
+                    anchors.fill: parent
+                    active: root._subRoute === "savedata"
+                    visible: active
+                    source: Qt.resolvedUrl("pages/SavedataPage.qml")
+                    onLoaded: root._configureLoadedPage(item)
+                }
+
+                Loader {
+                    id: logLoader
+                    anchors.fill: parent
+                    active: root._subRoute === "logs"
+                    visible: active
+                    source: Qt.resolvedUrl("pages/LogPage.qml")
+                    onLoaded: {
+                        root._configureLoadedPage(item)
+                        if (item)
+                            item.gameName = root._logGameName
+                    }
+                }
+
+                Connections {
+                    target: root
+                    function on_LogGameNameChanged() {
+                        if (logLoader.item)
+                            logLoader.item.gameName = root._logGameName
+                    }
+                }
             }
-        }
 
-        // 左侧浮动玻璃侧栏
-        LGlass {
-            id: floatingSidebar
-            level: "thick"
-            radius: Theme.radiusPanel
-            sourceItem: backdropHost
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            anchors.margins: Theme.floatInset
-            width: root._sidebarWidth
-
-            ColumnLayout {
+            LSweepTransition {
+                id: sweepTransition
                 anchors.fill: parent
-                anchors.margins: Theme.spaceMd
-                spacing: Theme.spaceMd
-
-                Item {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spaceMd
-                    Layout.rightMargin: Theme.spaceMd
-                    Layout.topMargin: Theme.spaceXs
-                    implicitHeight: brandRow.implicitHeight
-
-                    LWindowDragArea {
-                        anchors.fill: parent
-                        targetWindow: root
-                    }
-
-                    RowLayout {
-                        id: brandRow
-                        anchors.fill: parent
-                        spacing: Theme.spaceSm
-
-                        Image {
-                            objectName: "sidebarBrandIcon"
-                            source: Qt.resolvedUrl("theme/app_icon.png")
-                            Layout.preferredWidth: Theme.iconLg
-                            Layout.preferredHeight: Theme.iconLg
-                            sourceSize: Qt.size(Theme.iconLg * 2, Theme.iconLg * 2)
-                            fillMode: Image.PreserveAspectFit
-                            smooth: true
-                        }
-
-                        Text {
-                            objectName: "sidebarBrandText"
-                            Layout.fillWidth: true
-                            text: "VN Manager"
-                            font: Theme.title2
-                            color: Theme.label
-                            elide: Text.ElideRight
-                        }
-                    }
-                }
-
-                Flickable {
-                    id: sidebarScroll
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    contentWidth: width
-                    contentHeight: navRail.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: LScrollBar {}
-                    onContentHeightChanged: {
-                        if (contentHeight <= height && contentY !== 0)
-                            contentY = 0
-                    }
-
-                    LNavRail {
-                        id: navRail
-                        objectName: "navRail"
-                        width: sidebarScroll.width
-                        model: root._sidebarModel
-                        onActivated: function(idx) {
-                            var item = model[idx]
-                            if (!item || !item.pageId)
-                                return
-                            if (item.pageId === "library") {
-                                LibraryViewModel.setFilter(
-                                    item.filterKind !== undefined ? item.filterKind : "all",
-                                    item.filterValue !== undefined ? item.filterValue : ""
-                                )
-                            }
-                            NavigationModel.activate(item.pageId)
-                        }
-                        onGroupToggled: function(groupId) {
-                            LibraryViewModel.toggleGroupExpanded(groupId)
-                        }
-                        onItemContextMenuRequested: function(_idx, itemData, mx, my) {
-                            if (!itemData)
-                                return
-                            if (itemData.filterKind === "folder") {
-                                root._contextFolderId = String(itemData.filterValue || "")
-                                root._contextFolderName = String(itemData.text || "")
-                                root._contextFolderCanMoveUp = Boolean(itemData.canMoveUp)
-                                root._contextFolderCanMoveDown = Boolean(itemData.canMoveDown)
-                                sidebarFolderMenu.openAt(navRail, mx, my)
-                            } else if (itemData.filterKind === "all") {
-                                sidebarAllGamesMenu.openAt(navRail, mx, my)
-                            }
-                        }
-                        onGroupContextMenuRequested: function(groupId, _groupData, mx, my) {
-                            if (groupId === "folders")
-                                sidebarFoldersGroupMenu.openAt(navRail, mx, my)
-                            else if (groupId === "developers")
-                                sidebarDevelopersGroupMenu.openAt(navRail, mx, my)
-                        }
-                        onGameDroppedOnFolder: function(gameName, folderId) {
-                            LibraryViewModel.addGameToFolder(gameName, folderId)
-                        }
-                        onFolderReordered: function(folderId, targetIndex) {
-                            LibraryViewModel.reorderFolder(folderId, targetIndex)
-                        }
-                    }
-                }
-
-                LSidebarImportProgress {
-                    Layout.fillWidth: true
-                }
-
-                LSidebarMatchProgress {
-                    Layout.fillWidth: true
-                }
+                sourceItem: pageHost
             }
         }
 
-        // 顶部浮动玻璃工具栏（支持窄窗响应式折叠按钮文字，保证右侧窗口控制永不溢出）
+        // 顶部悬浮玻璃栏（同行控件统一等高 Theme.controlHeightLg）
         LGlass {
             id: floatingToolbar
+            objectName: "floatingToolbar"
             level: "regular"
             radius: Theme.radiusPanel
             sourceItem: backdropHost
-            anchors.left: floatingSidebar.right
+            anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.margins: Theme.floatInset
             height: root._toolbarHeight
+            z: 20
 
-            readonly property bool _compact: width < 860
-            readonly property bool _tight: width < 680
+            readonly property bool _compact: width < 960
+            readonly property bool _tight: width < 760
 
             LWindowDragArea {
                 anchors.fill: parent
@@ -690,15 +472,50 @@ ApplicationWindow {
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: Theme.spaceLg
+                anchors.leftMargin: Theme.spaceMd
                 anchors.rightMargin: Theme.spaceMd
                 spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
+
+                LButton {
+                    id: backButton
+                    objectName: "subRouteBackButton"
+                    visible: root._subRoute !== ""
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    variant: "bordered"
+                    iconName: "chevron-left"
+                    text: floatingToolbar._tight ? "" : qsTr("Back")
+                    tooltipText: floatingToolbar._tight ? qsTr("Back") : ""
+                    onClicked: root.goBack()
+                }
+
+                LButton {
+                    id: filterButton
+                    objectName: "filterButton"
+                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    variant: "bordered"
+                    iconName: "sliders-horizontal"
+                    text: floatingToolbar._tight ? "" : qsTr("Filter")
+                    tooltipText: floatingToolbar._tight ? qsTr("Filter") : ""
+                    onClicked: {
+                        if (filterPopover.opened)
+                            filterPopover.close()
+                        else
+                            filterPopover.openFromAnchor()
+                    }
+                }
 
                 Text {
                     objectName: "pageTitleText"
                     Layout.minimumWidth: 48
-                    Layout.maximumWidth: floatingToolbar._tight ? 120 : 220
+                    Layout.maximumWidth: root._showSearchBar()
+                        ? (floatingToolbar._tight ? 140 : 240)
+                        : Math.max(240, Math.round(floatingToolbar.width * 0.6))
                     text: {
+                        if (root._subRoute === "savedata")
+                            return qsTr("Manage Savedata files")
+                        if (root._subRoute === "logs")
+                            return qsTr("Execution Logs: %1").arg(root._logGameName)
                         if (NavigationModel.currentPageId === "library" && LibraryViewModel.filterKind !== "all")
                             return root._filterDisplayTitle()
                         return NavigationModel.currentTitle
@@ -713,27 +530,86 @@ ApplicationWindow {
                     Layout.minimumWidth: Theme.spaceXs
                 }
 
+                LTextField {
+                    id: searchField
+                    objectName: "searchField"
+                    visible: root._showSearchBar()
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    Layout.minimumWidth: 120
+                    Layout.preferredWidth: floatingToolbar._compact ? 180 : Theme.space3xl * 8
+                    Layout.maximumWidth: floatingToolbar._compact ? 240 : Theme.space3xl * 11
+                    leadingIcon: "search"
+                    placeholderText: {
+                        if (root._subRoute === "savedata")
+                            return qsTr("Search games...")
+                        var page = NavigationModel.currentPageId
+                        if (page === "library")
+                            return qsTr("Search games...")
+                        if (page === "prefixes")
+                            return qsTr("Search prefixes...")
+                        if (page === "runners")
+                            return qsTr("Search installed runners...")
+                        return qsTr("Search...")
+                    }
+                    onTextChanged: {
+                        if (root._syncingSearch)
+                            return
+                        if (root._subRoute === "savedata") {
+                            if (SavedataManagement.filterText !== text)
+                                SavedataManagement.filterText = text
+                            return
+                        }
+                        var page = NavigationModel.currentPageId
+                        if (page === "library" && LibraryViewModel.searchText !== text)
+                            LibraryViewModel.searchText = text
+                        else if (page === "prefixes" && Prefixes.searchText !== text)
+                            Prefixes.searchText = text
+                        else if (page === "runners" && Runners.searchText !== text)
+                            Runners.searchText = text
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: Theme.spaceXs
+                }
+
                 RowLayout {
-                    visible: NavigationModel.currentPageId === "library"
+                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
                     spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
 
                     LButton {
                         objectName: "runInPrefixButton"
                         visible: LibraryViewModel.hasPrefixes
+                        Layout.preferredHeight: Theme.controlHeightLg
                         variant: "bordered"
                         iconName: "terminal"
                         text: floatingToolbar._compact ? "" : qsTr("Run in prefix")
                         tooltipText: floatingToolbar._compact ? qsTr("Run in prefix") : ""
                         onClicked: root.openRunInPrefix()
                     }
+
+                    LButton {
+                        objectName: "importButton"
+                        Layout.preferredHeight: Theme.controlHeightLg
+                        variant: "bordered"
+                        iconName: "download"
+                        text: floatingToolbar._compact ? "" : qsTr("Import")
+                        tooltipText: floatingToolbar._compact ? qsTr("Import") : ""
+                        onClicked: ImportCenter.openCenter("folder")
+                    }
                 }
 
                 LButton {
                     id: sortBtn
                     objectName: "sortButton"
-                    visible: NavigationModel.currentPageId === "library"
+                    visible: root._subRoute === "" && (
+                        NavigationModel.currentPageId === "library"
                         || NavigationModel.currentPageId === "prefixes"
                         || NavigationModel.currentPageId === "runners"
+                    )
+                    Layout.preferredHeight: Theme.controlHeightLg
                     variant: "bordered"
                     iconName: "sliders-horizontal"
                     text: floatingToolbar._compact ? "" : qsTr("Sort by")
@@ -749,67 +625,22 @@ ApplicationWindow {
                     }
                 }
 
-                LTextField {
-                    id: searchField
-                    objectName: "searchField"
-                    visible: NavigationModel.currentPageId === "library"
-                        || NavigationModel.currentPageId === "prefixes"
-                        || NavigationModel.currentPageId === "runners"
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 96
-                    Layout.preferredWidth: floatingToolbar._compact ? 140 : Theme.space3xl * 6
-                    Layout.maximumWidth: floatingToolbar._compact ? 180 : Theme.space3xl * 8
-                    leadingIcon: "search"
-                    placeholderText: {
-                        var page = NavigationModel.currentPageId
-                        if (page === "library")
-                            return qsTr("Search games...")
-                        if (page === "prefixes")
-                            return qsTr("Search prefixes...")
-                        if (page === "runners")
-                            return qsTr("Search installed runners...")
-                        return qsTr("Search...")
-                    }
-                    onTextChanged: {
-                        if (root._syncingSearch)
-                            return
-                        var page = NavigationModel.currentPageId
-                        if (page === "library" && LibraryViewModel.searchText !== text)
-                            LibraryViewModel.searchText = text
-                        else if (page === "prefixes" && Prefixes.searchText !== text)
-                            Prefixes.searchText = text
-                        else if (page === "runners" && Runners.searchText !== text)
-                            Runners.searchText = text
-                    }
-                }
-
-                RowLayout {
-                    visible: NavigationModel.currentPageId === "library"
-                    spacing: floatingToolbar._compact ? Theme.spaceXs : Theme.spaceSm
-
-                    LButton {
-                        objectName: "importButton"
-                        variant: "bordered"
-                        iconName: "download"
-                        text: floatingToolbar._compact ? "" : qsTr("Import")
-                        tooltipText: floatingToolbar._compact ? qsTr("Import") : ""
-                        onClicked: ImportCenter.openCenter("folder")
-                    }
-
-                    LButton {
-                        id: addGameButton
-                        objectName: "addGameButton"
-                        variant: "prominent"
-                        iconName: "plus"
-                        text: floatingToolbar._tight ? "" : qsTr("Add Game")
-                        tooltipText: floatingToolbar._tight ? qsTr("Add Game") : ""
-                        onClicked: addGameMenu.openAt(addGameButton, 0, addGameButton.height)
-                    }
+                LButton {
+                    id: addGameButton
+                    objectName: "addGameButton"
+                    visible: root._subRoute === "" && NavigationModel.currentPageId === "library"
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    variant: "prominent"
+                    iconName: "plus"
+                    text: floatingToolbar._tight ? "" : qsTr("Add Game")
+                    tooltipText: floatingToolbar._tight ? qsTr("Add Game") : ""
+                    onClicked: addGameMenu.openAt(addGameButton, 0, addGameButton.height + Theme.spaceXs)
                 }
 
                 LButton {
                     objectName: "createPrefixToolbarButton"
-                    visible: NavigationModel.currentPageId === "prefixes"
+                    visible: root._subRoute === "" && NavigationModel.currentPageId === "prefixes"
+                    Layout.preferredHeight: Theme.controlHeightLg
                     variant: "prominent"
                     iconName: "plus"
                     text: floatingToolbar._tight ? "" : qsTr("Create Prefix")
@@ -819,7 +650,8 @@ ApplicationWindow {
 
                 LButton {
                     objectName: "downloadRunnerToolbarButton"
-                    visible: NavigationModel.currentPageId === "runners"
+                    visible: root._subRoute === "" && NavigationModel.currentPageId === "runners"
+                    Layout.preferredHeight: Theme.controlHeightLg
                     variant: "prominent"
                     iconName: "download"
                     text: floatingToolbar._tight ? "" : qsTr("Download")
@@ -827,18 +659,405 @@ ApplicationWindow {
                     onClicked: Runners.openDownload()
                 }
 
-                LIconButton {
-                    id: settingsBtn
-                    objectName: "settingsButton"
-                    iconName: "settings"
-                    tooltipText: qsTr("Settings")
-                    onClicked: root.openSettings()
-                }
-
                 LWindowControls {
+                    Layout.preferredHeight: Theme.controlHeightLg
                     targetWindow: root
                 }
             }
+        }
+
+        // Dock 上方悬浮后台任务进度条（批量导入 / 自动匹配）
+        ColumnLayout {
+            id: taskProgressHost
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: mainDock.top
+            anchors.bottomMargin: Theme.spaceSm
+            width: Math.min(Theme.space3xl * 12, parent.width - Theme.contentInset * 2)
+            spacing: Theme.spaceXs
+            z: 18
+
+            LSidebarImportProgress {
+                Layout.fillWidth: true
+            }
+
+            LSidebarMatchProgress {
+                Layout.fillWidth: true
+            }
+        }
+
+        // 底部悬浮玻璃 Dock（由 NavigationModel.dockItems 驱动）
+        LDock {
+            id: mainDock
+            objectName: "mainDock"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Theme.floatInset
+            sourceItem: backdropHost
+            model: NavigationModel.dockItems
+            currentId: root._subRoute === "" ? NavigationModel.currentPageId : ""
+            z: 20
+            onActivated: function(pageId) {
+                root._subRoute = ""
+                root._logGameName = ""
+                NavigationModel.activate(pageId)
+            }
+        }
+
+        // 顶栏左侧「筛选」Popover：全部游戏、状态/目录/文件夹/开发商筛选与折叠持久化
+        LPopover {
+            id: filterPopover
+            objectName: "filterPopover"
+            parent: mainCanvas
+            anchorItem: filterButton
+            sourceItem: backdropHost
+            preferredEdge: "bottom"
+            popupWidth: Theme.space3xl * 10
+            popupHeight: Math.min(
+                Math.max(Theme.space3xl * 10, root.height - root._topContentInset - root._bottomContentInset),
+                Theme.space3xl * 19
+            )
+
+            ColumnLayout {
+                anchors.fill: parent
+                spacing: Theme.spaceSm
+
+                // 顶部：全部游戏
+                LListRow {
+                    objectName: "filterAllGamesRow"
+                    Layout.fillWidth: true
+                    iconName: "gamepad-2"
+                    title: qsTr("All Games")
+                    selected: LibraryViewModel.filterKind === "all"
+                    onClicked: {
+                        LibraryViewModel.setFilter("all", "")
+                        filterPopover.close()
+                    }
+
+                    LBadge {
+                        text: String(LibraryViewModel.totalCount)
+                        numeric: true
+                        variant: LibraryViewModel.filterKind === "all" ? "accent" : "neutral"
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: Theme.borderWidth
+                    color: Theme.separator
+                }
+
+                // 中部：可折叠分组滚动列表
+                Flickable {
+                    id: filterScroll
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    contentWidth: width
+                    contentHeight: filterGroupsCol.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: LScrollBar {}
+
+                    ColumnLayout {
+                        id: filterGroupsCol
+                        width: filterScroll.width
+                        spacing: Theme.spaceSm
+
+                        Repeater {
+                            model: LibraryViewModel.sidebarGroups || []
+
+                            ColumnLayout {
+                                id: groupBlock
+                                required property var modelData
+                                readonly property string groupId: String(modelData.id || "")
+                                readonly property bool expanded: modelData.expanded !== false
+                                readonly property var groupItems: modelData.items || []
+
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceXs
+
+                                RowLayout {
+                                    objectName: "filterGroupHeader_" + groupBlock.groupId
+                                    Layout.fillWidth: true
+                                    spacing: Theme.spaceXs
+
+                                    MouseArea {
+                                        Layout.fillWidth: true
+                                        implicitHeight: Theme.controlHeightSm
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: LibraryViewModel.toggleGroupExpanded(groupBlock.groupId)
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            spacing: Theme.spaceXs
+
+                                            LIcon {
+                                                name: groupBlock.expanded ? "chevron-down" : "chevron-right"
+                                                size: Theme.iconSm
+                                                color: Theme.secondaryLabel
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: String(groupBlock.modelData.title || "")
+                                                font: Theme.subheadline
+                                                color: Theme.secondaryLabel
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: groupBlock.expanded ? groupBlock.groupItems : []
+
+                                    LListRow {
+                                        id: filterEntryRow
+                                        required property var modelData
+                                        readonly property bool isCurrent: (
+                                            LibraryViewModel.filterKind === String(modelData.filterKind || "")
+                                            && LibraryViewModel.filterValue === String(modelData.filterValue || "")
+                                        )
+                                        Layout.fillWidth: true
+                                        iconName: String(modelData.icon || "")
+                                        title: String(modelData.text || "")
+                                        selected: isCurrent
+                                        onClicked: {
+                                            LibraryViewModel.setFilter(
+                                                String(modelData.filterKind || "all"),
+                                                String(modelData.filterValue || "")
+                                            )
+                                            filterPopover.close()
+                                        }
+
+                                        LBadge {
+                                            visible: filterEntryRow.modelData.count !== undefined
+                                            text: String(filterEntryRow.modelData.count || 0)
+                                            numeric: true
+                                            variant: filterEntryRow.isCurrent ? "accent" : "neutral"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: Theme.borderWidth
+                    color: Theme.separator
+                }
+
+                // 底部操作入口：管理文件夹 / 从 VNDB 补全开发商
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceXs
+
+                    LButton {
+                        id: manageFoldersBtn
+                        objectName: "manageFoldersButton"
+                        Layout.fillWidth: true
+                        variant: "bordered"
+                        iconName: "folder"
+                        text: qsTr("Manage")
+                        onClicked: root.openFolderManager()
+                    }
+
+                    LButton {
+                        objectName: "popoverFillDevelopersButton"
+                        variant: "plain"
+                        iconName: "refresh-cw"
+                        enabled: !LibraryViewModel.fillingDevelopers
+                        tooltipText: qsTr("Fill Developers from VNDB")
+                        onClicked: LibraryViewModel.fillDevelopers()
+                    }
+                }
+            }
+        }
+
+        // 文件夹与开发商管理面板（承接原侧栏右键菜单全部能力）
+        LSheet {
+            id: folderManagerSheet
+            objectName: "folderManagerSheet"
+            parent: mainCanvas
+            sourceItem: backdropHost
+            title: qsTr("Manage Folders")
+            sheetWidth: Math.min(Theme.space3xl * 20, mainCanvas.width - Theme.space2xl * 2)
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+
+                LButton {
+                    objectName: "manageNewFolderButton"
+                    variant: "prominent"
+                    iconName: "plus"
+                    text: qsTr("New Folder...")
+                    onClicked: {
+                        newSidebarFolderInput.text = ""
+                        newSidebarFolderSheet.open()
+                        newSidebarFolderInput.forceActiveFocus()
+                    }
+                }
+
+                LButton {
+                    objectName: "manageFillDevelopersButton"
+                    variant: "bordered"
+                    iconName: "refresh-cw"
+                    enabled: !LibraryViewModel.fillingDevelopers
+                    text: qsTr("Fill Developers from VNDB")
+                    onClicked: LibraryViewModel.fillDevelopers()
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                height: Theme.borderWidth
+                color: Theme.separator
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: root._folderItems.length === 0
+                text: qsTr("No custom folders yet. Click \"New Folder...\" to create one.")
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            ListView {
+                id: manageFolderList
+                objectName: "manageFolderList"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(Theme.space3xl * 10, Math.max(Theme.space3xl * 3, contentHeight))
+                visible: root._folderItems.length > 0
+                clip: true
+                spacing: Theme.spaceXs
+                model: root._folderItems
+                ScrollBar.vertical: LScrollBar {}
+
+                delegate: Rectangle {
+                    id: folderRow
+                    required property var modelData
+                    required property int index
+                    readonly property string folderId: String(modelData.filterValue || "")
+                    readonly property string folderName: String(modelData.text || "")
+                    readonly property bool canUp: Boolean(modelData.canMoveUp)
+                    readonly property bool canDown: Boolean(modelData.canMoveDown)
+
+                    width: manageFolderList.width
+                    height: Theme.controlHeightXl
+                    radius: Theme.radiusControl
+                    color: Theme.secondaryFill
+                    border.width: Theme.borderWidth
+                    border.color: Theme.separator
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: Theme.spaceMd
+                        anchors.rightMargin: Theme.spaceSm
+                        spacing: Theme.spaceXs
+
+                        LIcon {
+                            name: "folder"
+                            size: Theme.iconMd
+                            color: Theme.accent
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: folderRow.folderName
+                            font: Theme.body
+                            color: Theme.label
+                            elide: Text.ElideRight
+                        }
+
+                        LBadge {
+                            text: String(folderRow.modelData.count || 0)
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderAddExisting_" + folderRow.index
+                            iconName: "layers"
+                            tooltipText: qsTr("Add Existing Games…")
+                            onClicked: {
+                                root._pickerFolderName = folderRow.folderName
+                                LibraryViewModel.openFolderPicker(folderRow.folderId)
+                                folderPickGamesSearch.text = ""
+                                folderPickGamesSheet.open()
+                                folderPickGamesSearch.forceActiveFocus()
+                            }
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderNewGame_" + folderRow.index
+                            iconName: "plus"
+                            tooltipText: qsTr("New Game…")
+                            onClicked: {
+                                folderManagerSheet.close()
+                                LibraryViewModel.setPendingNewGameFolder(folderRow.folderId)
+                                GameEditor.startCreate()
+                            }
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderMoveUp_" + folderRow.index
+                            iconName: "chevron-right"
+                            iconRotation: -90
+                            enabled: folderRow.canUp
+                            tooltipText: qsTr("Move Up")
+                            onClicked: LibraryViewModel.moveFolder(folderRow.folderId, -1)
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderMoveDown_" + folderRow.index
+                            iconName: "chevron-right"
+                            iconRotation: 90
+                            enabled: folderRow.canDown
+                            tooltipText: qsTr("Move Down")
+                            onClicked: LibraryViewModel.moveFolder(folderRow.folderId, 1)
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderRename_" + folderRow.index
+                            iconName: "pencil"
+                            tooltipText: qsTr("Rename...")
+                            onClicked: {
+                                root._renameFolderId = folderRow.folderId
+                                renameFolderInput.text = folderRow.folderName
+                                renameFolderSheet.open()
+                                renameFolderInput.forceActiveFocus()
+                                renameFolderInput.selectAll()
+                            }
+                        }
+
+                        LIconButton {
+                            objectName: "manageFolderDelete_" + folderRow.index
+                            iconName: "trash-2"
+                            tooltipText: qsTr("Delete")
+                            onClicked: {
+                                root._pendingDeleteFolderId = folderRow.folderId
+                                root._pendingDeleteFolderName = folderRow.folderName
+                                deleteFolderDialog.ask(
+                                    qsTr("Delete Folder"),
+                                    qsTr("Delete folder \"%1\"? Games will not be deleted.").arg(folderRow.folderName)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            footerData: [
+                Item { Layout.fillWidth: true },
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Close")
+                    onClicked: folderManagerSheet.close()
+                }
+            ]
         }
 
         LAddGameMenu {
@@ -920,8 +1139,8 @@ ApplicationWindow {
             id: mainDropArea
             objectName: "mainDropArea"
             anchors.fill: parent
-            anchors.leftMargin: root._sidebarWidth + Theme.floatInset * 2
-            anchors.topMargin: root._toolbarHeight + Theme.floatInset * 2
+            anchors.topMargin: root._topContentInset
+            anchors.bottomMargin: root._bottomContentInset
             z: 5
 
             onEntered: function(drag) {
@@ -993,15 +1212,16 @@ ApplicationWindow {
             parent: mainCanvas
             sourceItem: backdropHost
             anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: Theme.spaceXl
-            z: 10
+            anchors.bottom: mainDock.top
+            anchors.bottomMargin: Theme.spaceSm
+            z: 25
         }
 
         EnvVarManagerSheet {
             id: envVarManagerSheet
             parent: mainCanvas
             sourceItem: backdropHost
+            matchAnyOwner: true
         }
 
         ImportCenterSheet {
@@ -1026,139 +1246,6 @@ ApplicationWindow {
             id: consoleSheet
             parent: mainCanvas
             sourceItem: backdropHost
-        }
-
-        // 侧栏文件夹项右键菜单
-        LMenu {
-            id: sidebarFolderMenu
-            objectName: "sidebarFolderContextMenu"
-            sourceItem: backdropHost
-
-            LMenu {
-                id: sidebarFolderAddGameSubMenu
-                objectName: "sidebarFolderAddGameSubMenu"
-                title: qsTr("Add Game…")
-                sourceItem: backdropHost
-
-                LMenuItem {
-                    objectName: "sidebarFolderAddExistingItem"
-                    iconName: "layers"
-                    text: qsTr("Add Existing Games…")
-                    onTriggered: {
-                        root._pickerFolderName = root._contextFolderName
-                        LibraryViewModel.openFolderPicker(root._contextFolderId)
-                        folderPickGamesSearch.text = ""
-                        folderPickGamesSheet.open()
-                        folderPickGamesSearch.forceActiveFocus()
-                    }
-                }
-
-                LMenuItem {
-                    objectName: "sidebarFolderNewGameItem"
-                    iconName: "plus"
-                    text: qsTr("New Game…")
-                    onTriggered: {
-                        LibraryViewModel.setPendingNewGameFolder(root._contextFolderId)
-                        GameEditor.startCreate()
-                    }
-                }
-            }
-
-            LMenuSeparator {}
-
-            LMenuItem {
-                objectName: "sidebarFolderMoveUpItem"
-                enabled: root._contextFolderCanMoveUp
-                text: qsTr("Move Up")
-                onTriggered: LibraryViewModel.moveFolder(root._contextFolderId, -1)
-            }
-
-            LMenuItem {
-                objectName: "sidebarFolderMoveDownItem"
-                enabled: root._contextFolderCanMoveDown
-                text: qsTr("Move Down")
-                onTriggered: LibraryViewModel.moveFolder(root._contextFolderId, 1)
-            }
-
-            LMenuSeparator {}
-
-            LMenuItem {
-                objectName: "sidebarFolderRenameItem"
-                iconName: "pencil"
-                text: qsTr("Rename...")
-                onTriggered: {
-                    root._renameFolderId = root._contextFolderId
-                    renameFolderInput.text = root._contextFolderName
-                    renameFolderSheet.open()
-                    renameFolderInput.forceActiveFocus()
-                    renameFolderInput.selectAll()
-                }
-            }
-
-            LMenuSeparator {}
-
-            LMenuItem {
-                objectName: "sidebarFolderDeleteItem"
-                iconName: "trash-2"
-                destructive: true
-                text: qsTr("Delete")
-                onTriggered: {
-                    root._pendingDeleteFolderId = root._contextFolderId
-                    root._pendingDeleteFolderName = root._contextFolderName
-                    deleteFolderDialog.ask(
-                        qsTr("Delete Folder"),
-                        qsTr("Delete folder \"%1\"? Games will not be deleted.").arg(root._contextFolderName)
-                    )
-                }
-            }
-        }
-
-        // 侧栏文件夹分组头右键菜单
-        LMenu {
-            id: sidebarFoldersGroupMenu
-            objectName: "sidebarFoldersGroupContextMenu"
-            sourceItem: backdropHost
-
-            LMenuItem {
-                objectName: "sidebarNewFolderItem"
-                iconName: "plus"
-                text: qsTr("New Folder...")
-                onTriggered: {
-                    newSidebarFolderInput.text = ""
-                    newSidebarFolderSheet.open()
-                    newSidebarFolderInput.forceActiveFocus()
-                }
-            }
-        }
-
-        // 侧栏开发商分组头右键菜单
-        LMenu {
-            id: sidebarDevelopersGroupMenu
-            objectName: "sidebarDevelopersGroupContextMenu"
-            sourceItem: backdropHost
-
-            LMenuItem {
-                objectName: "sidebarFillDevelopersItem"
-                iconName: "refresh-cw"
-                enabled: !LibraryViewModel.fillingDevelopers
-                text: qsTr("Fill Developers from VNDB")
-                onTriggered: LibraryViewModel.fillDevelopers()
-            }
-        }
-
-        // 侧栏“全部游戏”右键菜单（开发商组为空隐藏时也可触发补全）
-        LMenu {
-            id: sidebarAllGamesMenu
-            objectName: "sidebarAllGamesContextMenu"
-            sourceItem: backdropHost
-
-            LMenuItem {
-                objectName: "sidebarAllGamesFillDevelopersItem"
-                iconName: "refresh-cw"
-                enabled: !LibraryViewModel.fillingDevelopers
-                text: qsTr("Fill Developers from VNDB")
-                onTriggered: LibraryViewModel.fillDevelopers()
-            }
         }
 
         // 重命名文件夹表单
@@ -1398,9 +1485,7 @@ ApplicationWindow {
                     }
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                }
+                Item { Layout.fillWidth: true }
 
                 LButton {
                     objectName: "cancelQuitButton"
@@ -1465,7 +1550,6 @@ ApplicationWindow {
                 root.visibility = Window.Maximized
         }
         _syncPage()
-        _syncSidebarIndex()
         _syncToolbarSearch()
     }
 }

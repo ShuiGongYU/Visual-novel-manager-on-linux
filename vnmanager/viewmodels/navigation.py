@@ -223,6 +223,19 @@ class NavigationModel(QAbstractListModel):
 
     segmentedItems = Property("QVariantList", get_segmented_items, notify=navItemsChanged)
 
+    def get_dock_items(self) -> list[dict[str, str]]:
+        """构造 LDock 所需的平铺导航项数组。"""
+        return [
+            {
+                "id": spec.page_id,
+                "title": self._tr(spec.title),
+                "icon": spec.icon,
+            }
+            for spec in self._pages
+        ]
+
+    dockItems = Property("QVariantList", get_dock_items, notify=navItemsChanged)
+
     def get_current_nav_rail_index(self) -> int:
         for idx, item in enumerate(self.get_nav_rail_items()):
             if item.get("pageId") == self._current_page_id:

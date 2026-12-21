@@ -18,6 +18,7 @@ Item {
     property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
+    property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
 
     readonly property int _minCellWidth: Theme.space3xl * 5 + Theme.spaceLg
     readonly property int _cardAspectH: Math.round((_minCellWidth - Theme.spaceMd) * 1.5)
@@ -292,7 +293,7 @@ Item {
 
         footer: Item {
             width: 1
-            height: Theme.contentInset
+            height: root.bottomContentInset
         }
 
         delegate: GameCoverCard {

@@ -69,6 +69,13 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
             qml="pages/StatisticsPage.qml",
         ),
         PageSpec(
+            page_id="settings",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Settings"),
+            icon="settings",
+            section="manage",
+            qml="pages/SettingsPage.qml",
+        ),
+        PageSpec(
             page_id="settings.general",
             title=QT_TRANSLATE_NOOP("NavigationModel", "General"),
             icon="settings",

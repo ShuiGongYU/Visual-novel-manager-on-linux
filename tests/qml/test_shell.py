@@ -40,17 +40,22 @@ def test_main_and_settings_window_smoke_no_warnings(qapp, qml_engine, qml_create
         QTest.keyClick(main_win, Qt.Key.Key_F, Qt.KeyboardModifier.ControlModifier)
         assert _wait_until(lambda: search_field.property("activeFocus") is True)
 
+        # Dock 含 5 个导航项（包含 settings）
+        dock = main_win.findChild(QObject, "mainDock")
+        assert dock is not None
+        dock_ids = [item["id"] for item in nav.dockItems]
+        assert dock_ids == ["library", "prefixes", "runners", "statistics", "settings"]
+
         nav.activate("statistics")
         assert _wait_until(lambda: title_text.property("text") == "Statistics")
         assert _wait_until(lambda: search_field.property("visible") is False)
 
-        # 单独加载 SettingsWindow 冒烟
-        settings_win = qml_create(QML_DIR / "SettingsWindow.qml")
-        assert QTest.qWaitForWindowExposed(settings_win)
-        settings_win.requestActivate()
-        assert QTest.qWaitForWindowActive(settings_win)
+        # Ctrl+, 切换到主窗口内设置页
+        QTest.keyClick(main_win, Qt.Key.Key_Comma, Qt.KeyboardModifier.ControlModifier)
+        assert _wait_until(lambda: nav.currentPageId == "settings")
+        assert _wait_until(lambda: main_win.findChild(QObject, "settingsPage") is not None)
         settings_nav.activate("settings.about")
-        assert _wait_until(lambda: settings_win.findChild(QObject, "aboutSettingsPage") is not None)
+        assert _wait_until(lambda: main_win.findChild(QObject, "aboutSettingsPage") is not None)
 
         assert warnings == []
     finally:

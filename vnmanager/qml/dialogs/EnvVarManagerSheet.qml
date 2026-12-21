@@ -10,8 +10,9 @@ LSheet {
     id: root
     objectName: "envVarManagerSheet"
 
-    // 与 EnvVarManager.owner 一致的面板才响应打开请求
+    // 与 EnvVarManager.owner 一致的面板才响应打开请求；单窗口模式下可开启 matchAnyOwner
     property string owner: ""
+    property bool matchAnyOwner: false
 
     title: qsTr("Manage Environment Variables")
     // 窄窗口（如设置窗口）内不超出父级宽度
@@ -26,7 +27,7 @@ LSheet {
         target: EnvVarManager
 
         function onOpenedChanged() {
-            if (EnvVarManager.opened && !root.opened && EnvVarManager.owner === root.owner)
+            if (EnvVarManager.opened && !root.opened && (root.matchAnyOwner || EnvVarManager.owner === root.owner))
                 root.open()
             else if (!EnvVarManager.opened && root.opened)
                 root.close()
