@@ -118,6 +118,8 @@ LSheet {
 
         ListView {
             id: envListView
+            // 避免隐形高亮项空转重绘
+            highlightResizeDuration: 0
             objectName: "envVarListView"
             anchors.fill: parent
             anchors.margins: Theme.spaceXs
@@ -133,6 +135,7 @@ LSheet {
 
                 readonly property bool rowVisible: Boolean(modelData.visible)
                 readonly property bool rowSelected: EnvVarManager.selectedIndex === index
+                readonly property var rowState: EnvVarManager.rowStates[index] || modelData
 
                 width: ListView.view.width
                 height: rowVisible ? (Theme.controlHeightMd + Theme.spaceXs * 2) : 0
@@ -187,7 +190,7 @@ LSheet {
                         Layout.fillWidth: true
                         Layout.preferredWidth: Theme.space3xl * 3
                         clearable: false
-                        text: String(rowItem.modelData.value || "")
+                        text: String(rowItem.rowState.value || "")
                         onActiveFocusChanged: if (activeFocus) EnvVarManager.selectedIndex = rowItem.index
                         onEditingFinished: EnvVarManager.setField(rowItem.index, "value", text)
                     }
@@ -198,8 +201,7 @@ LSheet {
                         Layout.preferredWidth: Theme.space3xl * 3 + Theme.spaceMd
                         model: ["both", "proton", "wine"]
                         currentIndex: {
-                            var req = String(rowItem.modelData.req || "both")
-                            var idx = model.indexOf(req)
+                            var idx = model.indexOf(String(rowItem.rowState.req || "both"))
                             return idx >= 0 ? idx : 0
                         }
                         onActivated: function(idx) {
@@ -215,7 +217,7 @@ LSheet {
                         LCheckBox {
                             id: globalCheck
                             anchors.centerIn: parent
-                            checked: Boolean(rowItem.modelData.global)
+                            checked: Boolean(rowItem.rowState.global)
                             onToggled: {
                                 EnvVarManager.selectedIndex = rowItem.index
                                 EnvVarManager.setField(rowItem.index, "global", checked)

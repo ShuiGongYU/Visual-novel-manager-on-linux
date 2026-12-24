@@ -17,7 +17,6 @@ VndbTitleSearchResult = TitleSearchResult
 
 class VndbManager:
     API_URL = config.VNDB_API_URL
-    _DEV_BATCH_SIZE = 100
 
     @staticmethod
     def get_covers_dir() -> Path:
@@ -247,44 +246,6 @@ class VndbManager:
             if isinstance(item, dict) and item.get("name")
         ]
         return normalize_str_list(names)
-
-    @staticmethod
-    def fetch_developers_batch(
-        vndb_ids: list[str],
-        timeout: float = 10.0,
-    ) -> Optional[dict[str, list[str]]]:
-        """按每批 100 个 VNDB ID 批量查询开发商；请求或解析失败时返回 None。"""
-        clean_ids = normalize_str_list(vndb_ids)
-        if not clean_ids:
-            return {}
-
-        endpoint = f"{VndbManager.API_URL}/vn"
-        mapped: dict[str, list[str]] = {}
-        try:
-            for start in range(0, len(clean_ids), VndbManager._DEV_BATCH_SIZE):
-                chunk = clean_ids[start : start + VndbManager._DEV_BATCH_SIZE]
-                if len(chunk) == 1:
-                    filters: list[Any] = ["id", "=", chunk[0]]
-                else:
-                    filters = ["or", *(["id", "=", vid] for vid in chunk)]
-                payload = {
-                    "filters": filters,
-                    "fields": "id, developers.name",
-                    "results": len(chunk),
-                }
-                response = requests.post(endpoint, json=payload, timeout=timeout)
-                response.raise_for_status()
-                data = response.json()
-                for vn in data.get("results", []):
-                    if not isinstance(vn, dict):
-                        continue
-                    vid = str(vn.get("id") or "").strip()
-                    if vid:
-                        mapped[vid] = VndbManager.get_developers(vn)
-            return mapped
-        except Exception as exc:
-            logger.error("[VNDB Error] Batch developer lookup failed: %s", exc)
-            return None
 
     @staticmethod
     def get_original_title(data):

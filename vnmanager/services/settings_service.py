@@ -10,6 +10,7 @@ from core.logging_manager import setup_logging
 from core.metadata.merger import default_field_priorities, normalize_field_priorities
 from core.pc98_manager import Pc98Manager
 from core.prefix_manager import PrefixManager
+from core.screenshot_storage import SCREENSHOT_LOCATIONS
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
 
@@ -96,6 +97,7 @@ _SCHEMA: dict[str, SettingRule] = {
     config.USER_CONF_AUTO_DPI_UTILITIES: _bool(),
     config.USER_CONF_SGDB_API_KEY: _str(),
     config.USER_CONF_NAME_AUTOCOMPLETE: SettingRule("enum", "vndb", choices=NAME_AUTOCOMPLETE_SOURCES),
+    config.USER_CONF_SCREENSHOT_LOCATION: SettingRule("enum", "app", choices=SCREENSHOT_LOCATIONS),
     config.USER_CONF_LOG_TO_FILE: _bool(),
     config.USER_CONF_LOGS_WINE: _bool(True),
     config.USER_CONF_LOG_LEVEL: SettingRule("enum", "INFO", choices=LOG_LEVELS, plain=False),
@@ -111,7 +113,7 @@ _SCHEMA: dict[str, SettingRule] = {
     _nested(config.USER_CONF_TIMETRACKER, "timetracking"): _bool(),
     _nested(config.USER_CONF_TIMETRACKER, config.USER_CONF_TIMETRACKER_AFK_TIMER): _int(0, 0, 999),
     _nested(config.USER_CONF_TIMETRACKER, config.USER_CONF_TIMETRACKER_PERIODIC_SAVE): _int(3, 1, 999),
-    _nested(config.USER_CONF_TIMETRACKER, config.USER_CONF_TIMETRACKER_AUTOSTART): _bool(),
+    _nested(config.USER_CONF_TIMETRACKER, config.USER_CONF_TIMETRACKER_AUTOSTART): _bool(True),
     _nested(config.USER_CONF_TIMETRACKER, config.USER_CONF_TIMETRACKER_GDRIVE_SYNC): _bool(),
     _nested(config.USER_CONF_SAVEDATA, config.USER_CONF_SAVEDATA_ENABLED): _bool(),
     _nested(config.USER_CONF_SAVEDATA, config.USER_CONF_SAVEDATA_AUTO_DETECT): _bool(),
@@ -131,11 +133,25 @@ _SCHEMA: dict[str, SettingRule] = {
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_VNDB_ENABLED): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_ENABLED): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_YMGAL_ENABLED): _bool(True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BLUR_SENSITIVE): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_TIMEOUT): _int(10, 1, 120),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_TOKEN): _str(strip=True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_FIELD_PRIORITIES): SettingRule(
         "priority_map", default_field_priorities
     ),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_TOKEN): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_USER_ID): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_USERNAME): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_AVATAR_PATH): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_ACCESS_TOKEN): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_REFRESH_TOKEN): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_EXPIRES_AT): _int(0, 0, 2**32),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_USER_ID): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_USERNAME): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_NICKNAME): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_AVATAR_PATH): _str(strip=True),
+    _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_BANGUMI_REAUTH_REQUIRED): _bool(False),
 }
 for _key in _EMULATOR_KEYS:
     _SCHEMA[_nested(config.USER_CONF_EMULATION, _key)] = _str()

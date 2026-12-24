@@ -26,6 +26,10 @@ LSheet {
         return -1
     }
 
+    function openLibraryPicker() {
+        addLibraryFolderDialog.open()
+    }
+
     onClosed: {
         if (ImportCenter.opened)
             ImportCenter.close()
@@ -36,10 +40,6 @@ LSheet {
 
         function onFolderPickerRequested() {
             adHocFolderDialog.open()
-        }
-
-        function onLibraryPickerRequested() {
-            addLibraryFolderDialog.open()
         }
 
         function onOpenedChanged() {
@@ -185,13 +185,15 @@ LSheet {
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.space3xl * 10
         radius: Theme.radiusCard
-        color: Theme.contentBackground
+        color: Theme.detailSectionBg
         border.width: Theme.borderWidth
         border.color: Theme.separator
         clip: true
 
         ListView {
             id: candidateListView
+            // 避免隐形高亮项空转重绘
+            highlightResizeDuration: 0
             objectName: "batchCandidateList"
             anchors.fill: parent
             anchors.margins: Theme.spaceXs
@@ -315,7 +317,7 @@ LSheet {
             objectName: "manualAddButton"
             variant: "plain"
             text: qsTr("Manual Add…")
-            onClicked: manualAddMenu.popup(manualAddButton, 0, -manualAddMenu.implicitHeight)
+            onClicked: manualAddMenu.toggleAt(manualAddButton, 0, -manualAddMenu.implicitHeight - Theme.spaceSm)
         },
         Item { Layout.fillWidth: true },
         LButton {
@@ -325,7 +327,7 @@ LSheet {
         },
         LButton {
             objectName: "startBatchImportButton"
-            variant: "primary"
+            variant: "prominent"
             enabled: !ImportCenter.scanning && ImportCenter.batchSelectedCount > 0 && ImportCenter.batchDefaultPrefix !== "" && !ImportCenter.importing
             text: ImportCenter.batchSelectedCount > 0
                 ? qsTr("Import Selected (%1)").arg(ImportCenter.batchSelectedCount)
@@ -337,6 +339,7 @@ LSheet {
     LMenu {
         id: manualAddMenu
         objectName: "manualAddMenu"
+        sourceItem: root.sourceItem
 
         LMenuItem {
             objectName: "manualAddExeItem"
@@ -362,6 +365,8 @@ LSheet {
     FolderDialog {
         id: addLibraryFolderDialog
         objectName: "addLibraryFolderDialog"
+        // 面板未打开时查不到所属窗口，非原生选择框会弹不出来
+        parentWindow: root.parent ? root.parent.Window.window : null
         title: qsTr("Select Game Library Folder")
         onAccepted: ImportCenter.addLibraryAndScan(selectedFolder.toString())
     }

@@ -8,6 +8,8 @@ from pathlib import Path
 _SESSION_HOME = tempfile.mkdtemp(prefix="vnmanager_pytest_home_")
 os.environ["HOME"] = _SESSION_HOME
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
+# 与 launcher.py 保持一致
+os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _APP_DIR = _REPO_ROOT / "vnmanager"
@@ -65,16 +67,12 @@ def _reset_singletons():
     SettingsManager._settings = {}
     SavedataManager._instance = None
     LogManager._instance = None
-    from services.cover_blur_service import CoverBlurService
     from services.managed_thread import ManagedThread
     from services.metadata.auto_match_service import AutoMatchService
 
     if AutoMatchService._instance is not None:
         AutoMatchService._instance.cancel()
         AutoMatchService._instance = None
-    if CoverBlurService._instance is not None:
-        CoverBlurService._instance.cancel_pending()
-        CoverBlurService._instance = None
     ManagedThread.shutdown_all(timeout_ms=2000)
 
 
@@ -89,8 +87,7 @@ def isolated_app_env(tmp_path, monkeypatch):
     dxvk_dir = data_dir / "runners" / "dxvk"
     prefixes_dir = data_dir / "prefixes"
     covers_dir = data_dir / "covers"
-    cache_dir = tmp_path / "vnmanager_cache"
-    cover_blur_cache_dir = cache_dir / "cover_blur"
+    collection_covers_dir = data_dir / "collection_covers"
     log_dir = data_dir / "tracking"
     pc98_dir = data_dir / "emulation" / "pc98"
     pc98_system_dir = pc98_dir / "system"
@@ -102,6 +99,7 @@ def isolated_app_env(tmp_path, monkeypatch):
         dxvk_dir,
         prefixes_dir,
         covers_dir,
+        collection_covers_dir,
         log_dir,
         pc98_system_dir,
     ):
@@ -122,8 +120,7 @@ def isolated_app_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DXVK_DIR", dxvk_dir)
     monkeypatch.setattr(config, "PREFIXES_DIR", prefixes_dir)
     monkeypatch.setattr(config, "COVERS_DIR", covers_dir)
-    monkeypatch.setattr(config, "CACHE_DIR", cache_dir)
-    monkeypatch.setattr(config, "COVER_BLUR_CACHE_DIR", cover_blur_cache_dir)
+    monkeypatch.setattr(config, "COLLECTION_COVERS_DIR", collection_covers_dir)
     monkeypatch.setattr(config, "LOG_DIR", log_dir)
     monkeypatch.setattr(config, "PC98_DIR", pc98_dir)
     monkeypatch.setattr(config, "PC98_SYSTEM_DIR", pc98_system_dir)

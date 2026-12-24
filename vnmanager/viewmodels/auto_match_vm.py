@@ -11,6 +11,7 @@ class AutoMatchViewModel(QObject):
     """侧栏元数据自动匹配进度与结果汇总视图模型。"""
 
     stateChanged = Signal()
+    recordsPullRequested = Signal(list)
 
     def __init__(
         self,
@@ -32,6 +33,7 @@ class AutoMatchViewModel(QObject):
         self._service.matched.connect(self._on_matched)
         self._service.skipped.connect(self._on_skipped)
         self._service.finished.connect(self._on_finished)
+        self._service.batchRecordsPullRequested.connect(self.recordsPullRequested)
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -74,6 +76,14 @@ class AutoMatchViewModel(QObject):
         )
 
     summaryText = Property(str, get_summary_text, notify=stateChanged)
+
+    @Slot(str, result=int)
+    def completeLibrarySource(self, source: str) -> int:
+        """按单一来源（vndb / bangumi）补全尚无详情的游戏，返回实际排队数。"""
+        if self._running:
+            return 0
+        count = int(self._service.complete_library_source(source))
+        return max(0, count)
 
     @Slot()
     def cancel(self) -> None:

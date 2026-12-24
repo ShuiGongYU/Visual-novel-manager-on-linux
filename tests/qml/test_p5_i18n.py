@@ -60,7 +60,7 @@ def test_live_language_switch_updates_main_and_settings_windows_without_warnings
 
         assert _wait_until(lambda: nav.currentTitle == "设置")
         main_texts = {item["title"] for item in nav.dockItems}
-        assert {"全部游戏", "容器", "运行器", "统计", "设置"}.issubset(main_texts)
+        assert {"全部游戏", "运行环境", "统计", "设置"}.issubset(main_texts)
 
         assert _wait_until(lambda: settings_nav.currentTitle == "通用")
         settings_texts = {item["text"] for item in settings_nav.segmentedItems}
@@ -69,10 +69,10 @@ def test_live_language_switch_updates_main_and_settings_windows_without_warnings
         dock_titles = [
             it.property("text")
             for it in _find_all_items(main_win.contentItem())
-            if it.property("text") in ("全部游戏", "容器", "运行器", "统计", "设置")
+            if it.property("text") in ("全部游戏", "运行环境", "统计", "设置")
         ]
         assert "全部游戏" in dock_titles
-        assert "容器" in dock_titles
+        assert "运行环境" in dock_titles
         assert "设置" in dock_titles
 
         # 切回英文也立即恢复

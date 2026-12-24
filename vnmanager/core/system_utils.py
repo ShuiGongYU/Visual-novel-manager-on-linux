@@ -68,6 +68,9 @@ class SystemUtils:
         clean_env.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
         clean_env.pop("QT_QPA_PLATFORM", None)
         clean_env.pop("QT_QPA_FONTDIR", None)
+        clean_env.pop("QSG_TRANSIENT_IMAGES", None)
+        clean_env.pop("QSG_ATLAS_WIDTH", None)
+        clean_env.pop("QSG_ATLAS_HEIGHT", None)
 
         appdir = os.environ.get("APPDIR")
         if appdir:

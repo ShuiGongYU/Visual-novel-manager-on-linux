@@ -10,6 +10,8 @@ Control {
     property string busyText: qsTr("Processing...")
     property string doneText: qsTr("Confirmed")
     property bool destructive: true
+    // 叠在图片上时改用不透明浅色轨道
+    property bool onMedia: false
     property real threshold: Theme.slideConfirmThreshold
     property Item sourceItem: null
     property real _progress: 0.0
@@ -109,9 +111,9 @@ Control {
             Rectangle {
                 anchors.fill: parent
                 radius: Theme.radiusCapsule
-                color: Theme.fill
+                color: root.onMedia ? Theme.heroPillBg : Theme.fill
                 border.width: Theme.borderWidth
-                border.color: Theme.separator
+                border.color: root.onMedia ? Theme.heroPillBorder : Theme.separator
 
                 // 填充色止于滑块中心，滑块本身始终保持中性透明玻璃质感
                 Rectangle {
@@ -153,7 +155,9 @@ Control {
                         id: hintBase
                         text: root.phase === "done" ? root.doneText : (root.phase === "busy" ? root.busyText : root.text)
                         font: Theme.headline
-                        color: root.phase === "idle" ? Theme.secondaryLabel : Theme.accentOn
+                        color: root.phase !== "idle"
+                            ? Theme.accentOn
+                            : (root.onMedia ? Theme.heroPillFg : Theme.secondaryLabel)
                     }
 
                     Item {
@@ -175,7 +179,7 @@ Control {
                             x: -shimmerWindow.x
                             text: root.text
                             font: Theme.headline
-                            color: Theme.label
+                            color: root.onMedia ? Theme.heroPillFg : Theme.label
                         }
                     }
                 }

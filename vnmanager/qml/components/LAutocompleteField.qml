@@ -174,20 +174,22 @@ FocusScope {
         property bool _active: false
 
         exit: Transition {
-            PauseAnimation { duration: Motion.exitDurationQuick }
+            PauseAnimation { duration: Motion.exitDurationDroplet }
         }
 
-        SpringValue {
-            id: openSpring
-            preset: Motion.quick
-            value: 0
-            target: suggestionPopup._active ? 1 : 0
+        LDropletMorph {
+            id: droplet
+            objectName: "autocompleteDropletMorph"
+            active: suggestionPopup._active
+            popupVisible: suggestionPopup.visible
+            anchorItem: field
+            glassItem: bgGlass
+            hasNeck: true
+            fallbackRadius: field._radius
         }
 
         onAboutToShow: {
-            if (!visible) {
-                openSpring.jump(0)
-            }
+            droplet.prepareOpen()
             _active = true
         }
 
@@ -199,10 +201,10 @@ FocusScope {
             _active = false
         }
 
-        onOpened: bgGlass.updateCaptureRect()
-
-        scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * openSpring.value)
-        opacity: openSpring.value
+        onOpened: {
+            droplet.updateSourceRect()
+            bgGlass.updateCaptureRect()
+        }
 
         background: LGlass {
             id: bgGlass
@@ -210,12 +212,32 @@ FocusScope {
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem
             active: suggestionPopup._active
+            morphEnabled: true
+            morphHasNeck: droplet.neckActive
+            morphSourceRect: droplet.sourceRect
+            morphSourceRadius: droplet.sourceRadius
+            morphProgress: droplet.progress
         }
 
         contentItem: ListView {
             id: suggestionList
+            // 避免隐形高亮项空转重绘
+            highlightResizeDuration: 0
             objectName: "autocompleteList"
             clip: true
+            opacity: droplet.contentOpacity
+            transform: [
+                Translate {
+                    x: droplet.contentOffsetX
+                    y: droplet.contentOffsetY
+                },
+                Scale {
+                    origin.x: suggestionList.width * 0.5
+                    origin.y: suggestionList.height * 0.5
+                    xScale: droplet.contentScale
+                    yScale: droplet.contentScale
+                }
+            ]
             model: suggestionPopup.visible ? root.model : []
             currentIndex: root.highlightedIndex
             ScrollBar.vertical: LScrollBar {}

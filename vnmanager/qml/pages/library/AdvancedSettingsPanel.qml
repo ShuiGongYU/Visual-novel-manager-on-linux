@@ -12,7 +12,6 @@ ColumnLayout {
     objectName: "advancedSettingsPanel"
 
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     readonly property var adv: GameEditor.advanced
 
@@ -373,7 +372,6 @@ ColumnLayout {
         id: copyRegistryDialog
         objectName: "copyRegistryDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Theme.space3xl * 12
         title: qsTr("Copy Registry Data to Prefix")

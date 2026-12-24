@@ -374,6 +374,12 @@ class SourceScanService(QObject):
             AutoMatchService.get_instance().enqueue_cards(
                 auto_match_targets,
                 save_local_meta=self._active_options.save_local_meta,
+                pull_records=True,
+            )
+        if self._active_options.auto_fetch_metadata:
+            # 已在库的游戏每次扫描都会命中，只对新入库的游戏直接拉取
+            AutoMatchService.get_instance().request_record_pull(
+                [i.game_name for i in result.items if i.status == ScanItemStatus.SUCCESS]
             )
 
         self._set_running(False)

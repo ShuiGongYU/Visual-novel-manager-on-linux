@@ -183,203 +183,205 @@ ColumnLayout {
     }
 
     // VNDB 图库页
-    ColumnLayout {
+    CrossFade {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: root.tabIndex === 0
-        spacing: Theme.spaceSm
+        currentIndex: root.tabIndex
 
-        RowLayout {
-            Layout.fillWidth: true
+        ColumnLayout {
+            anchors.fill: parent
             spacing: Theme.spaceSm
 
-            LAutocompleteField {
-                id: vndbSearchField
-                objectName: "imageVndbSearchField"
-                sourceItem: root.backdropSource
+            RowLayout {
                 Layout.fillWidth: true
-                model: root.imagesVm.vndbSuggestions.results
-                loading: root.imagesVm.vndbSuggestions.loading
-                placeholderText: qsTr("Game name or VNDB ID")
-                onTextEdited: function(txt) {
-                    root.imagesVm.vndbQuery = txt
-                    root.imagesVm.vndbSuggestions.textEdited(txt)
+                spacing: Theme.spaceSm
+
+                LAutocompleteField {
+                    id: vndbSearchField
+                    objectName: "imageVndbSearchField"
+                    sourceItem: root.backdropSource
+                    Layout.fillWidth: true
+                    model: root.imagesVm.vndbSuggestions.results
+                    loading: root.imagesVm.vndbSuggestions.loading
+                    placeholderText: qsTr("Game name or VNDB ID")
+                    onTextEdited: function(txt) {
+                        root.imagesVm.vndbQuery = txt
+                        root.imagesVm.vndbSuggestions.textEdited(txt)
+                    }
+                    onAccepted: function(idx) {
+                        root.imagesVm.selectVndbSuggestion(idx)
+                    }
                 }
-                onAccepted: function(idx) {
-                    root.imagesVm.selectVndbSuggestion(idx)
+
+                LButton {
+                    objectName: "imageVndbSearchButton"
+                    variant: "bordered"
+                    text: qsTr("Search")
+                    onClicked: {
+                        vndbSearchField.inputField.forceActiveFocus()
+                        root.imagesVm.vndbSuggestions.searchNow(vndbSearchField.text)
+                    }
                 }
             }
 
-            LButton {
-                objectName: "imageVndbSearchButton"
-                variant: "bordered"
-                text: qsTr("Search")
-                onClicked: {
-                    vndbSearchField.inputField.forceActiveFocus()
-                    root.imagesVm.vndbSuggestions.searchNow(vndbSearchField.text)
-                }
+            Text {
+                Layout.fillWidth: true
+                visible: root.imagesVm.vndbStatus !== ""
+                text: root.imagesVm.vndbStatus
+                font: Theme.callout
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
             }
-        }
 
-        Text {
-            Layout.fillWidth: true
-            visible: root.imagesVm.vndbStatus !== ""
-            text: root.imagesVm.vndbStatus
-            font: Theme.callout
-            color: Theme.secondaryLabel
-            wrapMode: Text.WordWrap
-        }
+            GridView {
+                id: vndbGrid
+                objectName: "imageVndbGrid"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                readonly property int columns: Math.max(1, Math.floor(width / (Theme.space3xl * 5 + Theme.spaceLg)))
+                cellWidth: Math.floor(width / columns)
+                cellHeight: Theme.space3xl * 6 + Theme.spaceXl
+                model: root.imagesVm.vndbImages
+                ScrollBar.vertical: LScrollBar {}
 
-        GridView {
-            id: vndbGrid
-            objectName: "imageVndbGrid"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            readonly property int columns: Math.max(1, Math.floor(width / (Theme.space3xl * 5 + Theme.spaceLg)))
-            cellWidth: Math.floor(width / columns)
-            cellHeight: Theme.space3xl * 6 + Theme.spaceXl
-            model: root.imagesVm.vndbImages
-            ScrollBar.vertical: LScrollBar {}
+                delegate: Item {
+                    required property var modelData
+                    width: vndbGrid.cellWidth
+                    height: vndbGrid.cellHeight
 
-            delegate: Item {
-                required property var modelData
-                width: vndbGrid.cellWidth
-                height: vndbGrid.cellHeight
-
-                LCard {
-                    anchors.fill: parent
-                    anchors.margins: Theme.spaceXs
-                    padding: Theme.spaceSm
-
-                    ColumnLayout {
+                    LCard {
                         anchors.fill: parent
-                        spacing: Theme.spaceXs
+                        anchors.margins: Theme.spaceXs
+                        padding: Theme.spaceSm
 
-                        Image {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            source: String(modelData.thumbUrl || "")
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            sourceSize: Qt.size(320, 300)
-                        }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: Theme.spaceXs
 
-                        LComboBox {
-                            sourceItem: root.backdropSource
-                            Layout.fillWidth: true
-                            model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
-                            currentIndex: Number(modelData.role || 0)
-                            onActivated: function(idx) {
-                                root.imagesVm.setRole(String(modelData.key), idx)
+                            Image {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                source: String(modelData.thumbUrl || "")
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                sourceSize: Qt.size(320, 300)
+                            }
+
+                            LComboBox {
+                                sourceItem: root.backdropSource
+                                Layout.fillWidth: true
+                                model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
+                                currentIndex: Number(modelData.role || 0)
+                                onActivated: function(idx) {
+                                    root.imagesVm.setRole(String(modelData.key), idx)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
 
-    // SteamGridDB 图库页
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        visible: root.tabIndex === 1
-        spacing: Theme.spaceSm
-
-        RowLayout {
-            Layout.fillWidth: true
+        // SteamGridDB 图库页
+        ColumnLayout {
+            anchors.fill: parent
             spacing: Theme.spaceSm
 
-            LAutocompleteField {
-                id: sgdbSearchField
-                objectName: "imageSgdbSearchField"
-                sourceItem: root.backdropSource
+            RowLayout {
                 Layout.fillWidth: true
-                model: root.imagesVm.sgdbSuggestions.results
-                loading: root.imagesVm.sgdbSuggestions.loading
-                placeholderText: qsTr("Game name")
-                onTextEdited: function(txt) {
-                    root.imagesVm.sgdbQuery = txt
-                    root.imagesVm.sgdbSuggestions.textEdited(txt)
+                spacing: Theme.spaceSm
+
+                LAutocompleteField {
+                    id: sgdbSearchField
+                    objectName: "imageSgdbSearchField"
+                    sourceItem: root.backdropSource
+                    Layout.fillWidth: true
+                    model: root.imagesVm.sgdbSuggestions.results
+                    loading: root.imagesVm.sgdbSuggestions.loading
+                    placeholderText: qsTr("Game name")
+                    onTextEdited: function(txt) {
+                        root.imagesVm.sgdbQuery = txt
+                        root.imagesVm.sgdbSuggestions.textEdited(txt)
+                    }
+                    onAccepted: function(idx) {
+                        root.imagesVm.selectSgdbSuggestion(idx)
+                    }
                 }
-                onAccepted: function(idx) {
-                    root.imagesVm.selectSgdbSuggestion(idx)
+
+                LButton {
+                    objectName: "imageSgdbSearchButton"
+                    variant: "bordered"
+                    text: qsTr("Search")
+                    onClicked: {
+                        sgdbSearchField.inputField.forceActiveFocus()
+                        root.imagesVm.sgdbSuggestions.searchNow(sgdbSearchField.text)
+                    }
                 }
             }
 
-            LButton {
-                objectName: "imageSgdbSearchButton"
-                variant: "bordered"
-                text: qsTr("Search")
-                onClicked: {
-                    sgdbSearchField.inputField.forceActiveFocus()
-                    root.imagesVm.sgdbSuggestions.searchNow(sgdbSearchField.text)
-                }
+            Text {
+                Layout.fillWidth: true
+                visible: root.imagesVm.sgdbStatus !== ""
+                text: root.imagesVm.sgdbStatus
+                font: Theme.callout
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
             }
-        }
 
-        Text {
-            Layout.fillWidth: true
-            visible: root.imagesVm.sgdbStatus !== ""
-            text: root.imagesVm.sgdbStatus
-            font: Theme.callout
-            color: Theme.secondaryLabel
-            wrapMode: Text.WordWrap
-        }
+            GridView {
+                id: sgdbGrid
+                objectName: "imageSgdbGrid"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                readonly property int columns: Math.max(1, Math.floor(width / (Theme.space3xl * 5 + Theme.spaceLg)))
+                cellWidth: Math.floor(width / columns)
+                cellHeight: Theme.space3xl * 7 + Theme.spaceMd
+                model: root.imagesVm.sgdbImages
+                ScrollBar.vertical: LScrollBar {}
 
-        GridView {
-            id: sgdbGrid
-            objectName: "imageSgdbGrid"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            readonly property int columns: Math.max(1, Math.floor(width / (Theme.space3xl * 5 + Theme.spaceLg)))
-            cellWidth: Math.floor(width / columns)
-            cellHeight: Theme.space3xl * 7 + Theme.spaceMd
-            model: root.imagesVm.sgdbImages
-            ScrollBar.vertical: LScrollBar {}
+                delegate: Item {
+                    required property var modelData
+                    width: sgdbGrid.cellWidth
+                    height: sgdbGrid.cellHeight
 
-            delegate: Item {
-                required property var modelData
-                width: sgdbGrid.cellWidth
-                height: sgdbGrid.cellHeight
-
-                LCard {
-                    anchors.fill: parent
-                    anchors.margins: Theme.spaceXs
-                    padding: Theme.spaceSm
-
-                    ColumnLayout {
+                    LCard {
                         anchors.fill: parent
-                        spacing: Theme.spaceXs
+                        anchors.margins: Theme.spaceXs
+                        padding: Theme.spaceSm
 
-                        Image {
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            source: String(modelData.thumbUrl || "")
-                            fillMode: Image.PreserveAspectFit
-                            asynchronous: true
-                            sourceSize: Qt.size(320, 300)
-                        }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: Theme.spaceXs
 
-                        Text {
-                            Layout.fillWidth: true
-                            visible: String(modelData.meta || "") !== ""
-                            text: String(modelData.meta || "")
-                            font: Theme.footnote
-                            color: Theme.secondaryLabel
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                        }
+                            Image {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                source: String(modelData.thumbUrl || "")
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                sourceSize: Qt.size(320, 300)
+                            }
 
-                        LComboBox {
-                            sourceItem: root.backdropSource
-                            Layout.fillWidth: true
-                            model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
-                            currentIndex: Number(modelData.role || 0)
-                            onActivated: function(idx) {
-                                root.imagesVm.setRole(String(modelData.key), idx)
+                            Text {
+                                Layout.fillWidth: true
+                                visible: String(modelData.meta || "") !== ""
+                                text: String(modelData.meta || "")
+                                font: Theme.footnote
+                                color: Theme.secondaryLabel
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                            }
+
+                            LComboBox {
+                                sourceItem: root.backdropSource
+                                Layout.fillWidth: true
+                                model: [qsTr("None"), qsTr("Vertical cover"), qsTr("Horizontal layout")]
+                                currentIndex: Number(modelData.role || 0)
+                                onActivated: function(idx) {
+                                    root.imagesVm.setRole(String(modelData.key), idx)
+                                }
                             }
                         }
                     }

@@ -8,6 +8,8 @@ TextField {
 
     property string leadingIcon: ""
     property bool clearable: true
+    // 传入后以悬浮玻璃胶囊作底
+    property Item sourceItem: null
 
     readonly property int _radius: leadingIcon !== "" ? Theme.radiusCapsule : Theme.radiusControl
 
@@ -15,7 +17,7 @@ TextField {
     implicitWidth: Theme.space3xl * 7
     font: Theme.body
     color: Theme.label
-    placeholderTextColor: Theme.tertiaryLabel
+    placeholderTextColor: sourceItem !== null ? Theme.secondaryLabel : Theme.tertiaryLabel
     selectionColor: Theme.accentSubtle
     selectedTextColor: Theme.label
     verticalAlignment: TextInput.AlignVCenter
@@ -28,30 +30,26 @@ TextField {
     leftPadding: leadingIcon !== "" ? (Theme.spaceMd + Theme.iconSm + Theme.spaceSm) : Theme.spaceMd
     rightPadding: (clearable && text.length > 0) ? (Theme.spaceMd + Theme.iconSm + Theme.spaceSm) : Theme.spaceMd
 
-    background: Rectangle {
-        radius: root._radius
-        color: root.activeFocus ? Theme.fill : (root.hovered ? Theme.hoverFill : Theme.secondaryFill)
-        border.width: root.activeFocus ? Theme.focusRingWidth : Theme.borderWidth
-        border.color: root.activeFocus ? Theme.focusRing : Theme.separator
+    background: Item {
+        readonly property bool _useGlass: root.sourceItem !== null
 
-        Behavior on color {
-            enabled: !Motion.reduceMotion
-            ColorAnimation { duration: Motion.colorDuration }
-        }
-        Behavior on border.color {
-            enabled: !Motion.reduceMotion
-            ColorAnimation { duration: Motion.colorDuration }
-        }
-
-        Rectangle {
+        Loader {
             anchors.fill: parent
-            anchors.margins: Theme.borderWidth
-            radius: Math.max(2, root._radius - Theme.borderWidth)
-            visible: !Theme.reduceTransparency
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.50) }
-                GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
+            active: parent._useGlass
+            sourceComponent: LGlass {
+                level: "thin"
+                material: "tinted"
+                radius: root._radius
+                sourceItem: root.sourceItem
             }
+        }
+
+        LControlSurface {
+            anchors.fill: parent
+            radius: root._radius
+            filled: !parent._useGlass
+            hovered: root.hovered
+            editing: root.activeFocus
         }
     }
 

@@ -28,6 +28,7 @@ Button {
 
     SpringValue {
         id: liftSpring
+        epsilon: Motion.pixelEpsilon
         preset: Motion.press
         value: 0.0
         target: (root._liftEnabled && root.hovered && !root.down) ? Theme.hoverLiftOffset : 0.0
@@ -46,15 +47,18 @@ Button {
     background: Item {
         readonly property bool _useGlass: root.sourceItem !== null && (root.hovered || root.down) && !Theme.reduceTransparency
 
-        LGlass {
+        Loader {
             anchors.fill: parent
+            active: parent._useGlass || item !== null
             visible: parent._useGlass
-            level: "thin"
-            material: "tinted"
-            radius: Theme.radiusCapsule
-            sourceItem: root.sourceItem
-            showShadow: false
-            captureSyncValue: liftSpring.value
+            sourceComponent: LGlass {
+                level: "thin"
+                material: "tinted"
+                radius: Theme.radiusCapsule
+                sourceItem: root.sourceItem
+                showShadow: false
+                captureSyncValue: liftSpring.value
+            }
         }
 
         Rectangle {
@@ -91,9 +95,17 @@ Button {
         }
     }
 
-    LToolTip {
-        visible: root.tooltipText !== "" && root.hovered && root.enabled
-        text: root.tooltipText
-        sourceItem: root.sourceItem
+    // 首次悬停才创建，创建后保留
+    Loader {
+        id: tipLoader
+        readonly property bool _wanted: root.tooltipText !== "" && root.hovered && root.enabled
+        active: _wanted || item !== null
+
+        sourceComponent: LToolTip {
+            parent: root
+            visible: tipLoader._wanted
+            text: root.tooltipText
+            sourceItem: root.sourceItem && root.sourceItem.isGlassBackdrop ? root.sourceItem.sourceItem : root.sourceItem
+        }
     }
 }

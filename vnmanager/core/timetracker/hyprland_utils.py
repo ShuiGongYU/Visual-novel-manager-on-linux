@@ -139,6 +139,7 @@ class HyprlandUtils(DesktopUtilsInterface):
                 "class": str(client.get("class") or ""),
                 "initial_class": str(client.get("initialClass") or ""),
                 "xwayland": bool(client.get("xwayland", False)),
+                "stable_id": str(client.get("stableId") or "").strip(),
             }
         return windows
 
@@ -262,6 +263,13 @@ class HyprlandUtils(DesktopUtilsInterface):
         wid = self._normalize_address(wid)
         with self._lock:
             return self._windows.get(wid, {}).get("pid", 0)
+
+    def get_window_stable_id(self, wid) -> str:
+        """返回 Hyprland 窗口的 stableId，供 grim -T 定向截图使用。"""
+        self._ensure_windows_current()
+        wid = self._normalize_address(wid)
+        with self._lock:
+            return str(self._windows.get(wid, {}).get("stable_id") or "").strip()
 
     def get_active_window_id(self):
         with self._lock:

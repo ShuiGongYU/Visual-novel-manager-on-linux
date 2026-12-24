@@ -21,7 +21,9 @@ _KEY_BANGUMI = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_
 _KEY_YMGAL = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_YMGAL_ENABLED}"
 _KEY_TIMEOUT = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TIMEOUT}"
 _KEY_TOKEN = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TOKEN}"
+_KEY_BGM_AUTO_SYNC = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE}"
 _KEY_PRIORITIES = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}"
+_KEY_BLUR = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BLUR_SENSITIVE}"
 
 
 class MetadataSettingsViewModel(QObject):
@@ -111,6 +113,26 @@ class MetadataSettingsViewModel(QObject):
         self._write(_KEY_TOKEN, str(value or ""))
 
     bangumiToken = Property(str, get_bangumi_token, set_bangumi_token, notify=changed)
+
+    def get_bangumi_auto_sync_state(self) -> bool:
+        return bool(self._read(_KEY_BGM_AUTO_SYNC))
+
+    def set_bangumi_auto_sync_state(self, value: bool) -> None:
+        self._write(_KEY_BGM_AUTO_SYNC, bool(value))
+
+    bangumiAutoSyncState = Property(
+        bool, get_bangumi_auto_sync_state, set_bangumi_auto_sync_state, notify=changed
+    )
+
+    def get_blur_sensitive_images(self) -> bool:
+        return bool(self._read(_KEY_BLUR))
+
+    def set_blur_sensitive_images(self, value: bool) -> None:
+        self._write(_KEY_BLUR, bool(value))
+
+    blurSensitiveImages = Property(
+        bool, get_blur_sensitive_images, set_blur_sensitive_images, notify=changed
+    )
 
     def get_field_priorities(self) -> list[dict[str, Any]]:
         priorities = normalize_field_priorities(self._read(_KEY_PRIORITIES))

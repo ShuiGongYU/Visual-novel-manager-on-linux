@@ -5,7 +5,7 @@ import theme 1.0
 import vnmanager.app 1.0
 
 // 侧栏底部自动匹配进度块：匹配中显示进度与取消，完成后显示摘要并自动淡出
-Rectangle {
+LGlass {
     id: root
     objectName: "sidebarMatchProgress"
 
@@ -20,10 +20,9 @@ Rectangle {
     visible: opacity > 0.01
     opacity: opacitySpring.value
     implicitHeight: root._shown ? contentCol.implicitHeight + Theme.spaceSm * 2 : 0
+    level: "regular"
+    material: "tinted"
     radius: Theme.radiusCard
-    color: Theme.contentBackground
-    border.width: Theme.borderWidth
-    border.color: Theme.separator
 
     Timer {
         id: autoHideTimer

@@ -5,16 +5,21 @@ import theme 1.0
 import vnmanager.app 1.0
 
 // 侧栏底部导入进度块：显示后台批量导入进度、可点击展开跳过/失败详情
-Rectangle {
+LGlass {
     id: root
     objectName: "sidebarImportProgress"
 
-    visible: ImportCenter.importing || ImportCenter.importResultVisible
+    LReveal {
+        id: blockReveal
+        shown: ImportCenter.importing || ImportCenter.importResultVisible
+    }
+
+    visible: blockReveal.present
+    opacity: blockReveal.value
     implicitHeight: contentCol.implicitHeight + Theme.spaceSm * 2
+    level: "regular"
+    material: "tinted"
     radius: Theme.radiusCard
-    color: Theme.contentBackground
-    border.width: Theme.borderWidth
-    border.color: Theme.separator
 
     MouseArea {
         anchors.fill: parent

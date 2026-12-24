@@ -142,6 +142,8 @@ LSheet {
 
         ListView {
             id: itemsListView
+            // 避免隐形高亮项空转重绘
+            highlightResizeDuration: 0
             objectName: "scanResultListView"
             anchors.fill: parent
             anchors.margins: Theme.spaceSm

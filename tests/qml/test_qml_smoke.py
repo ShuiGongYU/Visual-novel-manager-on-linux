@@ -66,8 +66,6 @@ _COMPONENT_SNIPPETS = [
     ("LPopover", "LPopover {}"),
     ("LSlideToConfirm", 'LSlideToConfirm { text: "右滑确认" }'),
     ("LDateReel", 'LDateReel { mode: "range" }'),
-    ("LSweepTransition", "LSweepTransition {}"),
-    ("LCoverBackdrop", "LCoverBackdrop {}"),
 ]
 
 

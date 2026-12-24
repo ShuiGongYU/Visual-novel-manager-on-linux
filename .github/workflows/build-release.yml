@@ -64,18 +64,27 @@ jobs:
     uses: ./.github/workflows/build-appimage.yml
     with:
       version: ${{ needs.validate.outputs.version }}
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+      VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
 
   flatpak:
     needs: validate
     uses: ./.github/workflows/build-flatpak.yml
     with:
       version: ${{ needs.validate.outputs.version }}
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+      VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
 
   arch:
     needs: validate
     uses: ./.github/workflows/build-arch.yml
     with:
       version: ${{ needs.validate.outputs.version }}
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+      VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
 
   publish-release:
     needs: [validate, appimage, flatpak, arch]

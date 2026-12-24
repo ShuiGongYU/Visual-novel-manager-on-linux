@@ -21,13 +21,14 @@ Switch {
 
     SpringValue {
         id: thumbSpring
+        epsilon: Motion.pixelEpsilon
         objectName: "thumbSpring"
         preset: Motion.lens
         target: root.checked ? (root._trackWidth - root._thumbSize - root._thumbPad) : root._thumbPad
     }
 
     readonly property real _ratio: Math.max(0.0, Math.min(1.0, (thumbSpring.value - root._thumbPad) / root._travel))
-    readonly property bool _lensTargetActive: root._opticsEnabled && (root.down || !thumbSpring.settled)
+    readonly property bool _lensTargetActive: root._opticsEnabled && (root.down || !thumbSpring.arrived)
 
     SpringValue {
         id: lensSpring

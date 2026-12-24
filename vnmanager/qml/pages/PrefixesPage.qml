@@ -11,7 +11,6 @@ Item {
 
     property var navModel: NavigationModel
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
@@ -26,7 +25,9 @@ Item {
     }
 
     onVisibleChanged: {
-        if (!visible && prefixInspector.opened)
+        if (visible)
+            Prefixes.refresh()
+        else if (prefixInspector.opened)
             prefixInspector.close()
     }
 
@@ -45,6 +46,26 @@ Item {
         }
     }
 
+    LReveal { id: emptyReveal; shown: Prefixes.count === 0 }
+    LReveal { id: noMatchReveal; shown: Prefixes.count > 0 && Prefixes.filteredCount === 0 }
+
+    // 离开页面或切换分段时检查器与页面同时退场
+    Connections {
+        target: NavigationModel
+        function onCurrentPageIdChanged() {
+            if (NavigationModel.currentPageId !== "environment" && prefixInspector.opened)
+                prefixInspector.close()
+        }
+    }
+
+    Connections {
+        target: WindowController
+        function onEnvironmentTabChanged() {
+            if (WindowController.environmentTab !== "prefixes" && prefixInspector.opened)
+                prefixInspector.close()
+        }
+    }
+
     // 空白区域右键菜单（列表未填满时直接创建 Prefix）
     MouseArea {
         anchors.fill: parent
@@ -57,6 +78,8 @@ Item {
 
     ListView {
         id: prefixesList
+        // 避免隐形高亮项空转重绘
+        highlightResizeDuration: 0
         objectName: "prefixesListView"
         anchors.fill: parent
         anchors.leftMargin: Theme.contentInset
@@ -96,6 +119,7 @@ Item {
             required property string type
             required property string updateDate
             required property var usedBy
+            required property bool runnerMissing
 
             width: ListView.view ? ListView.view.width : 0
             height: rowItem.implicitHeight
@@ -119,6 +143,13 @@ Item {
                 }
 
                 LBadge {
+                    objectName: "runnerMissingBadge"
+                    visible: rowWrap.runnerMissing
+                    text: qsTr("Runner Missing")
+                    variant: "danger"
+                }
+
+                LBadge {
                     visible: (rowWrap.usedBy || []).length > 0
                     text: String((rowWrap.usedBy || []).length)
                     variant: "neutral"
@@ -134,7 +165,8 @@ Item {
         objectName: "emptyPrefixesCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: Prefixes.count === 0
+        visible: emptyReveal.present
+        opacity: emptyReveal.value
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 13)
         padding: Theme.space2xl
 
@@ -196,7 +228,8 @@ Item {
         objectName: "noMatchPrefixesCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: Prefixes.count > 0 && Prefixes.filteredCount === 0
+        visible: noMatchReveal.present
+        opacity: noMatchReveal.value
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 12)
         padding: Theme.space2xl
 
@@ -262,6 +295,51 @@ Item {
                     id: inspectorCol
                     width: inspectorScroll.width
                     spacing: Theme.spaceLg
+
+                    // 运行器丢失提示
+                    Rectangle {
+                        objectName: "runnerMissingBanner"
+                        Layout.fillWidth: true
+                        visible: Boolean(Prefixes.selected.runnerMissing)
+                        implicitHeight: missingCol.implicitHeight + Theme.spaceMd * 2
+                        radius: Theme.radiusPanel
+                        color: Theme.dangerSubtle
+
+                        ColumnLayout {
+                            id: missingCol
+                            anchors.fill: parent
+                            anchors.margins: Theme.spaceMd
+                            spacing: Theme.spaceSm
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: Theme.spaceSm
+
+                                LIcon {
+                                    name: "triangle-alert"
+                                    size: Theme.iconMd
+                                    color: Theme.danger
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Configured runner is missing or invalid.")
+                                    font: Theme.headline
+                                    color: Theme.danger
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+
+                            LButton {
+                                objectName: "replaceRunnerButton"
+                                variant: "bordered"
+                                destructive: true
+                                iconName: "refresh-cw"
+                                text: qsTr("Change Runner")
+                                onClicked: PrefixEditor.openEdit(Prefixes.selectedName)
+                            }
+                        }
+                    }
 
                     LFormSection {
                         Layout.fillWidth: true
@@ -404,6 +482,26 @@ Item {
                                 wrapMode: Text.WordWrap
                             }
                         }
+
+                        LFormRow {
+                            label: qsTr("Environment Variables")
+                            Text {
+                                objectName: "prefixEnvVarsValue"
+                                Layout.preferredWidth: Math.min(implicitWidth, Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5))
+                                Layout.maximumWidth: Math.max(Theme.space3xl * 4, inspectorScroll.width - Theme.space3xl * 5)
+                                horizontalAlignment: Text.AlignRight
+                                text: String(Prefixes.selected.envvarText || "") || qsTr("None")
+                                font: Theme.callout
+                                color: Theme.secondaryLabel
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                    }
+
+                    PrefixLifecycleSections {
+                        Layout.fillWidth: true
+                        backdropSource: root.backdropSource
+                        overlayParent: root.overlayParent ? root.overlayParent : root
                     }
 
                     ColumnLayout {
@@ -517,6 +615,19 @@ Item {
             onTriggered: Prefixes.browseFiles()
         }
         LMenuItem {
+            iconName: "save"
+            text: qsTr("Create Backup")
+            onTriggered: Prefixes.createBackup()
+        }
+        LMenuItem {
+            iconName: "copy"
+            text: qsTr("Clone Prefix")
+            onTriggered: {
+                cloneNameField.text = Prefixes.selectedName + "-copy"
+                clonePrefixDialog.open()
+            }
+        }
+        LMenuItem {
             iconName: "trash-2"
             text: qsTr("Delete Prefix")
             onTriggered: {
@@ -558,10 +669,59 @@ Item {
     }
 
     LDialog {
+        id: clonePrefixDialog
+        objectName: "clonePrefixDialog"
+        parent: root.overlayParent ? root.overlayParent : root
+        sourceItem: root.backdropSource
+        implicitWidth: Theme.space3xl * 12
+        title: qsTr("Clone Prefix")
+
+        ColumnLayout {
+            width: clonePrefixDialog.availableWidth
+            spacing: Theme.spaceMd
+
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Clone %1 to a new independent prefix (game associations are not copied).").arg(Prefixes.selectedName)
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            LTextField {
+                id: cloneNameField
+                objectName: "clonePrefixNameField"
+                Layout.fillWidth: true
+                placeholderText: qsTr("New prefix name")
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.spaceSm
+                Item { Layout.fillWidth: true }
+                LButton {
+                    variant: "bordered"
+                    text: qsTr("Cancel")
+                    onClicked: clonePrefixDialog.reject()
+                }
+                LButton {
+                    objectName: "confirmClonePrefixButton"
+                    variant: "prominent"
+                    enabled: cloneNameField.text.trim() !== ""
+                    text: qsTr("Clone")
+                    onClicked: {
+                        Prefixes.cloneSelected(cloneNameField.text.trim())
+                        clonePrefixDialog.accept()
+                    }
+                }
+            }
+        }
+    }
+
+    LDialog {
         id: deletePrefixDialog
         objectName: "deletePrefixDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete?")
@@ -572,7 +732,7 @@ Item {
 
             Text {
                 Layout.fillWidth: true
-                text: qsTr("Delete Prefix %1?").arg(Prefixes.selectedName)
+                text: qsTr("Delete Prefix %1? Its backups will also be deleted.").arg(Prefixes.selectedName)
                 font: Theme.body
                 color: Theme.secondaryLabel
                 wrapMode: Text.WordWrap
@@ -614,7 +774,6 @@ Item {
         id: errorDialog
         objectName: "prefixErrorDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Theme.space3xl * 12
         title: root._errorTitle

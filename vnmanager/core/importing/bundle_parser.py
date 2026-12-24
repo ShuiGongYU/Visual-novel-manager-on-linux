@@ -126,6 +126,10 @@ class ConfigBundleParser:
                     "runner_type": str(prefix.get("type") or ""),
                     "codecs": str(prefix.get("codecs") or ""),
                     "winetricks": str(prefix.get("winetricks") or ""),
+                    "fonts": bool(prefix.get("fonts", False)),
+                    "dpi": bool(prefix.get("dpi", False)),
+                    "wayland": bool(prefix.get("wayland", False)),
+                    "threetwop": bool(prefix.get("threetwop", False)),
                     "envvar": dict(game.get("envvar")) if isinstance(game.get("envvar"), dict) else {},
                 }
             )

@@ -30,11 +30,17 @@ if [ ! -x "$LRELEASE" ]; then
 fi
 
 "$LRELEASE" vnmanager/locale/vnmanager_zh_CN.ts -qm vnmanager/locale/vnmanager_zh_CN.qm
+PYTHON="$PYTHON" bash tools/stamp_bangumi_creds.sh
 
 rm -rf "$WORK_DIR" "$DIST_DIR" "$APPDIR"
 mkdir -p "$APPDIR/usr/bin/tools" "$APPDIR/usr/share/applications"
 
 PYSIDE_QML_DIR="$("$PYTHON" -c 'from pathlib import Path; import PySide6; print(Path(PySide6.__file__).resolve().parent / "Qt" / "qml")')"
+
+EXTRA_HIDDEN_IMPORTS=()
+if [ -f "$ROOT_DIR/vnmanager/core/accounts/bangumi_app_creds.py" ]; then
+    EXTRA_HIDDEN_IMPORTS+=(--hidden-import core.accounts.bangumi_app_creds)
+fi
 
 "$PYTHON" -m PyInstaller --noconfirm --windowed \
     --distpath "$DIST_DIR" \
@@ -47,6 +53,7 @@ PYSIDE_QML_DIR="$("$PYTHON" -c 'from pathlib import Path; import PySide6; print(
     --add-data "$ROOT_DIR/vnmanager/assets:assets" \
     --add-data "$ROOT_DIR/vnmanager/locale:locale" \
     --hidden-import PySide6.QtGraphs \
+    "${EXTRA_HIDDEN_IMPORTS[@]}" \
     --exclude-module PySide6.QtWidgets \
     --exclude-module PySide6.QtWebEngineCore \
     --exclude-module PySide6.QtWebEngineQuick \

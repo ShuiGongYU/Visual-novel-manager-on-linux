@@ -122,7 +122,7 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
     mgr = PrefixManager("p-edit")
 
     # 改名冲突抛 ValueError
-    with pytest.raises(ValueError, match="Could not rename prefix"):
+    with pytest.raises(ValueError, match="already exists"):
         PrefixService.plan_edit(
             mgr,
             {"name": "p-other", "codecs": "", "winetricks": "", "dpi": True, "wayland": False},

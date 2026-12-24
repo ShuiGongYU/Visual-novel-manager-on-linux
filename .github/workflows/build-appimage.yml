@@ -7,6 +7,11 @@ on:
         description: Release tag written into VERSION before building
         type: string
         default: ''
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID:
+        required: false
+      VNMANAGER_BANGUMI_CLIENT_SECRET:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -25,6 +30,12 @@ jobs:
       - name: Stamp Version
         if: inputs.version != ''
         run: bash tools/stamp_version.sh "${{ inputs.version }}"
+
+      - name: Inject Bangumi OAuth Credentials
+        env:
+          VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+          VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
+        run: bash tools/stamp_bangumi_creds.sh
 
       - name: Set up Python 3.13
         uses: actions/setup-python@v5
@@ -50,6 +61,10 @@ jobs:
 
       - name: Build Main VN Manager Binary
         run: |
+          EXTRA_HIDDEN_IMPORTS=()
+          if [ -f vnmanager/core/accounts/bangumi_app_creds.py ]; then
+            EXTRA_HIDDEN_IMPORTS+=(--hidden-import core.accounts.bangumi_app_creds)
+          fi
           python -m PyInstaller --noconfirm --windowed \
             --paths . \
             --paths vnmanager \
@@ -58,6 +73,7 @@ jobs:
             --add-data "vnmanager/assets:assets" \
             --add-data "vnmanager/locale:locale" \
             --hidden-import PySide6.QtGraphs \
+            "${EXTRA_HIDDEN_IMPORTS[@]}" \
             --exclude-module PySide6.QtWidgets \
             --exclude-module PySide6.QtWebEngineCore \
             --exclude-module PySide6.QtWebEngineQuick \
@@ -100,6 +116,7 @@ jobs:
           test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/install.sh
           test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/metadata.json
           test -f VN-Manager.AppDir/usr/bin/_internal/assets/gnome_extension/vnmanager-window-tracker@vnmanager/extension.js
+          test -f VN-Manager.AppDir/usr/bin/_internal/assets/game_import_jsons/bgi.json
           test -f VN-Manager.AppDir/usr/bin/_internal/qml/Main.qml
           test -f VN-Manager.AppDir/usr/bin/_internal/qml/components/shaders/liquid_glass.frag.qsb
           test -f "VN-Manager.AppDir/usr/bin/_internal/qml/theme/fonts/Inter[opsz,wght].ttf"

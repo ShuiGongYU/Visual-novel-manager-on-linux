@@ -263,6 +263,19 @@ class GameSessionService(QObject):
                     "GameSessionService", "Select a valid prefix in game settings."
                 ),
             )
+        if issue.code == "prefix_busy":
+            return (
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Prefix '%1' is currently busy (%2).",
+                )
+                .replace("%1", p.get("prefix", ""))
+                .replace("%2", p.get("reason", "")),
+                QCoreApplication.translate(
+                    "GameSessionService",
+                    "Wait for the ongoing prefix operation to finish and try again.",
+                ),
+            )
         if issue.code == "missing_runner":
             return (
                 QCoreApplication.translate("GameSessionService", "Runner path not found: %1").replace(

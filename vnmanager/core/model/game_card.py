@@ -122,6 +122,15 @@ class GameCard:
     status: str = "not_started"
     tags: list[str] = field(default_factory=list)
     developers: list[str] = field(default_factory=list)
+    detail_id: str = ""
+    my_rating: int = 0
+    comment: str = ""
+    private_comment: bool = False
+    notes: list[Dict[str, str]] = field(default_factory=list)
+    public_note_id: str = ""
+    meta_locks: Dict[str, Any] = field(default_factory=dict)
+    meta_field_sources: Dict[str, str] = field(default_factory=dict)
+    meta_locked_sources: list[str] = field(default_factory=list)
     pre_launch_args: str = ""
     disable_network: bool = False
     timetracker_autostart: bool | None = None
@@ -142,6 +151,33 @@ class GameCard:
             self.status = "not_started"
         self.tags = normalize_str_list(self.tags)
         self.developers = normalize_str_list(self.developers)
+        self.detail_id = str(self.detail_id or "").strip()
+        self.comment = str(self.comment or "")
+        self.private_comment = self.private_comment is True
+        try:
+            self.my_rating = min(10, max(0, int(self.my_rating or 0)))
+        except (TypeError, ValueError, OverflowError):
+            self.my_rating = 0
+
+        from core.model.game_notes import sync_notes_and_comment
+
+        self.notes, self.public_note_id, self.comment = sync_notes_and_comment(
+            self.notes,
+            self.public_note_id,
+            self.comment,
+            legacy_key=self.name,
+            prefer_comment=False,
+        )
+
+        from core.metadata.user_overrides import (
+            normalize_meta_field_sources,
+            normalize_meta_locked_sources,
+            normalize_meta_locks,
+        )
+
+        self.meta_locks = normalize_meta_locks(self.meta_locks)
+        self.meta_field_sources = normalize_meta_field_sources(self.meta_field_sources)
+        self.meta_locked_sources = normalize_meta_locked_sources(self.meta_locked_sources)
 
     @classmethod
     def from_dict(cls, name: str, data: dict):

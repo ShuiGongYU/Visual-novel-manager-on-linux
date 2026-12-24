@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QEvent, QObject, Property, QUrl, Signal, Slot
-from PySide6.QtQml import QQmlComponent
+from PySide6.QtQml import QQmlComponent, QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickWindow
 
 from app import create_qml_engine
@@ -10,12 +10,21 @@ from core import config
 from core.importing.repositories import ScanResultRepository
 from core.timetracker.log_manager import LogManager
 from viewmodels.about_vm import AboutModel
+from viewmodels.accounts_vm import AccountsModel
 from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
+from viewmodels.collection_sync_vm import CollectionSyncModel
+from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.record_pull_vm import RecordPullModel
+from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from core.metadata.bangumi_reviews import ReviewsPage
+from viewmodels.game_detail_vm import GameDetailViewModel
+from viewmodels.game_reviews_vm import GameReviewsViewModel
+from viewmodels.game_screenshots_vm import GameScreenshots
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
@@ -74,11 +83,13 @@ class FakeWindowController(QObject):
 
     forceCloseChanged = Signal()
     criticalThreadsFinished = Signal()
+    environmentTabChanged = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._has_critical = False
         self._force_close = False
+        self._environment_tab = "prefixes"
         self._geometry = {"width": 1100, "height": 720, "maximized": False}
         self.saved_geometries: list[tuple[int, int, bool]] = []
         self.wait_called = 0
@@ -86,9 +97,27 @@ class FakeWindowController(QObject):
     def reset(self, *, has_critical: bool = False) -> None:
         self._has_critical = has_critical
         self.set_force_close(False)
+        self.set_environment_tab("prefixes")
         self._geometry = {"width": 1100, "height": 720, "maximized": False}
         self.saved_geometries.clear()
         self.wait_called = 0
+
+    def get_environment_tab(self) -> str:
+        return self._environment_tab
+
+    def set_environment_tab(self, tab: str) -> None:
+        clean = (tab or "").strip()
+        if clean not in ("prefixes", "runners") or clean == self._environment_tab:
+            return
+        self._environment_tab = clean
+        self.environmentTabChanged.emit()
+
+    environmentTab = Property(
+        str,
+        get_environment_tab,
+        set_environment_tab,
+        notify=environmentTabChanged,
+    )
 
     def get_force_close(self) -> bool:
         return self._force_close
@@ -129,11 +158,12 @@ def _qml_session(qapp, tmp_path_factory):
     events = GameEvents()
     specs = [
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
-        PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
-        PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
+        PageSpec("collections", "Collections", "heart", "library", qml="pages/CollectionsPage.qml"),
+        PageSpec("environment", "Environment", "layers", "manage", qml="pages/EnvironmentPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings", "Settings", "settings", "manage", qml="pages/SettingsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
+        PageSpec("settings.metadata", "Metadata", "search", "settings", qml="pages/settings/MetadataPage.qml"),
         PageSpec("settings.sources", "Library Sources", "folder", "settings", qml="pages/settings/LibrarySourcesPage.qml"),
         PageSpec("settings.timetracker", "Timetracker", "clock", "settings", qml="pages/settings/TimetrackerPage.qml"),
         PageSpec("settings.savedata", "Savedata", "cloud", "settings", qml="pages/settings/SavedataPage.qml"),
@@ -158,6 +188,10 @@ def _qml_session(qapp, tmp_path_factory):
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(env_var_manager=env_var_manager)
     metadata_settings = MetadataSettingsViewModel()
+    accounts_vm = AccountsModel()
+    collection_sync_vm = CollectionSyncModel()
+    comment_publish_vm = CommentPublishModel()
+    record_pull_vm = RecordPullModel(is_game_busy=comment_publish_vm.isGameBusy)
     gdrive_auth = GdriveAuthModel(worker_factory=FakeAuthWorker)
     system_info = SystemInfoModel(worker_factory=FakeInfoWorker)
     about = AboutModel(worker_factory=FakeInfoWorker)
@@ -178,6 +212,13 @@ def _qml_session(qapp, tmp_path_factory):
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
     library_vm = LibraryViewModel(events=events)
+    collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    game_detail = GameDetailViewModel()
+    game_reviews = GameReviewsViewModel(
+        fetch_fn=lambda *_, **__: ReviewsPage(items=[], total=0, status="empty"),
+        token_provider=lambda: "",
+    )
+    game_screenshots = GameScreenshots()
     game_editor = GameEditorViewModel(
         events=events,
         console=console,
@@ -186,10 +227,24 @@ def _qml_session(qapp, tmp_path_factory):
     )
     win_ctrl = FakeWindowController()
 
+    collection_sync_vm.syncCompleted.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    comment_publish_vm.localStatusUpdated.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    record_pull_vm.recordsApplied.connect(lambda: (library_vm.refresh(), game_detail.refresh()))
+    auto_match_vm.recordsPullRequested.connect(record_pull_vm.pullForImported)
+    game_detail.manualMatchApplied.connect(record_pull_vm.pullForManualMatch)
+    library_vm.gameStatusChanged.connect(comment_publish_vm.syncStatus)
+    game_detail.myRatingChanged.connect(comment_publish_vm.syncRating)
+    library_vm.foldersChanged.connect(collections_vm.refresh)
+    collections_vm.foldersChanged.connect(library_vm.syncFolders)
+    metadata_settings.changed.connect(game_detail.refresh)
     game_editor.savedataManagementRequested.connect(savedata_management.requestWindow)
     gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.saved.connect(collections_vm.onGameSaved)
     game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
+    game_editor.modeChanged.connect(
+        lambda: collections_vm.clearPendingNewGameCollection() if game_editor.mode == "" else None
+    )
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.deleted.connect(lambda *_: prefixes_vm.refresh())
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
@@ -247,6 +302,10 @@ def _qml_session(qapp, tmp_path_factory):
             "Runners": runners_vm,
             "AppSettings": app_settings,
             "MetadataSettings": metadata_settings,
+            "Accounts": accounts_vm,
+            "CollectionSync": collection_sync_vm,
+            "CommentPublish": comment_publish_vm,
+            "RecordPull": record_pull_vm,
             "GdriveAuth": gdrive_auth,
             "SystemInfo": system_info,
             "About": about,
@@ -259,6 +318,10 @@ def _qml_session(qapp, tmp_path_factory):
             "ScanResult": scan_result,
             "GameLogs": game_logs,
             "LibraryViewModel": library_vm,
+            "Collections": collections_vm,
+            "GameDetail": game_detail,
+            "GameReviews": game_reviews,
+            "GameScreenshots": game_screenshots,
             "GameEditor": game_editor,
             "WindowController": win_ctrl,
             "CliSync": cli_sync,
@@ -276,6 +339,10 @@ def _qml_session(qapp, tmp_path_factory):
         "prefix_editor": prefix_editor,
         "runners": runners_vm,
         "app_settings": app_settings,
+        "accounts": accounts_vm,
+        "collection_sync": collection_sync_vm,
+        "comment_publish": comment_publish_vm,
+        "record_pull": record_pull_vm,
         "gdrive_auth": gdrive_auth,
         "system_info": system_info,
         "about": about,
@@ -288,6 +355,10 @@ def _qml_session(qapp, tmp_path_factory):
         "scan_result": scan_result,
         "game_logs": game_logs,
         "library_vm": library_vm,
+        "collections_vm": collections_vm,
+        "game_detail": game_detail,
+        "game_reviews": game_reviews,
+        "game_screenshots": game_screenshots,
         "game_editor": game_editor,
         "win_ctrl": win_ctrl,
     }
@@ -333,7 +404,15 @@ def shell_fakes(_qml_session):
     lib.setFilter("all", "")
     lib.set_selected_name("")
     lib.refresh()
+    fakes["collections_vm"].set_current_id("")
+    fakes["collections_vm"].set_search_text("")
+    fakes["collections_vm"].set_view_mode("wall")
+    fakes["collections_vm"].refresh()
     fakes["game_editor"].close()
+    fakes["game_detail"].clear()
+    fakes["collection_sync"].cancel()
+    fakes["comment_publish"].cancelPrompt()
+    fakes["record_pull"].cancelPrompt()
     fakes["env_var_manager"].close()
     fakes["prefix_editor"].cancel()
     fakes["prefixes"].set_search_text("")
@@ -343,7 +422,7 @@ def shell_fakes(_qml_session):
     fakes["runners"].download.cancel()
     fakes["runners"].set_search_text("")
     fakes["runners"].set_sort_key("newest")
-    fakes["runners"].set_runner_type("wine")
+    fakes["runners"].set_filter_type("all")
     fakes["runners"].select("")
     fakes["runners"].refresh()
     fakes["tracking_entries"].form.cancel()
@@ -368,6 +447,7 @@ def reset_qml_theme(qml_theme_controller):
     qml_theme_controller.set_mode(config.DEFAULT_THEME_MODE)
     qml_theme_controller.set_accent(config.DEFAULT_THEME_ACCENT)
     qml_theme_controller.set_reduce_motion(config.DEFAULT_REDUCE_MOTION)
+    qml_theme_controller.set_reduce_transparency(config.DEFAULT_REDUCE_TRANSPARENCY)
     LanguageManager.get_instance().apply("en")
 
 
@@ -398,3 +478,18 @@ def qml_create(qapp, qml_engine):
     qapp.processEvents()
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     qapp.processEvents()
+
+
+@pytest.fixture
+def ensure_popup():
+    """创建页面内按需装载的弹层，owner 为同一 QML 文件内的任意对象。"""
+
+    def _ensure(owner: QObject, popup_id: str) -> QObject:
+        expression = QQmlExpression(qmlContext(owner), owner, f"{popup_id}.ensure()")
+        popup = expression.evaluate()
+        if isinstance(popup, tuple):
+            popup = popup[0]
+        assert not expression.hasError(), expression.error().toString()
+        return popup
+
+    return _ensure

@@ -17,41 +17,11 @@ ComboBox {
     rightPadding: Theme.spaceXl + Theme.spaceSm
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
-    background: Rectangle {
+    background: LControlSurface {
         radius: root._radius
-        color: root.down ? Theme.pressedFill : (root.hovered ? Theme.hoverFill : Theme.fill)
-        border.width: Theme.borderWidth
-        border.color: Theme.separator
-
-        Behavior on color {
-            enabled: !Motion.reduceMotion
-            ColorAnimation { duration: Motion.colorDuration }
-        }
-        Behavior on border.color {
-            enabled: !Motion.reduceMotion
-            ColorAnimation { duration: Motion.colorDuration }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: Theme.borderWidth
-            radius: Math.max(2, root._radius - Theme.borderWidth)
-            visible: !Theme.reduceTransparency
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.65) }
-                GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.0) }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: root._radius
-            color: Qt.rgba(0, 0, 0, 0)
-            border.width: Theme.focusRingWidth
-            border.color: Theme.focusRing
-            visible: root.visualFocus
-        }
+        hovered: root.hovered
+        pressed: root.down
+        focusRingVisible: root.visualFocus
     }
 
     indicator: LIcon {
@@ -120,6 +90,7 @@ ComboBox {
 
     popup: Popup {
         id: comboPopup
+        objectName: "comboPopup"
         y: root.height + Theme.spaceXs
         width: Math.max(root.width, Theme.space3xl * 4)
         implicitHeight: Math.min(Theme.space3xl * 8, contentItem.implicitHeight + topPadding + bottomPadding)
@@ -128,21 +99,28 @@ ComboBox {
         property bool _active: false
 
         exit: Transition {
-            PauseAnimation { duration: Motion.exitDurationQuick }
+            PauseAnimation { duration: Motion.exitDurationDroplet }
         }
 
-        SpringValue {
-            id: popupSpring
-            preset: Motion.quick
-            value: 0
-            target: comboPopup._active ? 1 : 0
+        LDropletMorph {
+            id: droplet
+            objectName: "comboDropletMorph"
+            active: comboPopup._active
+            popupVisible: comboPopup.visible
+            anchorItem: root
+            glassItem: bgGlass
+            hasNeck: true
+            fallbackRadius: root._radius
         }
 
         onAboutToShow: {
-            if (!visible) {
-                popupSpring.jump(0)
-            }
+            droplet.prepareOpen()
             _active = true
+        }
+
+        onOpened: {
+            droplet.updateSourceRect()
+            bgGlass.updateCaptureRect()
         }
 
         onAboutToHide: {
@@ -153,21 +131,38 @@ ComboBox {
             _active = false
         }
 
-        transformOrigin: Item.Top
-        scale: Motion.reduceMotion ? 1.0 : (0.96 + 0.04 * popupSpring.value)
-        opacity: popupSpring.value
-
         background: LGlass {
+            id: bgGlass
             level: "regular"
             material: "tinted"
             radius: Theme.radiusPanel
             sourceItem: root.sourceItem
             active: comboPopup._active
-            captureSyncValue: popupSpring.value
+            morphEnabled: true
+            morphHasNeck: droplet.neckActive
+            morphSourceRect: droplet.sourceRect
+            morphSourceRadius: droplet.sourceRadius
+            morphProgress: droplet.progress
         }
 
         contentItem: ListView {
+            id: comboList
+            // 避免隐形高亮项空转重绘
+            highlightResizeDuration: 0
             clip: true
+            opacity: droplet.contentOpacity
+            transform: [
+                Translate {
+                    x: droplet.contentOffsetX
+                    y: droplet.contentOffsetY
+                },
+                Scale {
+                    origin.x: comboList.width * 0.5
+                    origin.y: comboList.height * 0.5
+                    xScale: droplet.contentScale
+                    yScale: droplet.contentScale
+                }
+            ]
             implicitHeight: contentHeight
             model: comboPopup.visible ? root.delegateModel : null
             currentIndex: root.highlightedIndex

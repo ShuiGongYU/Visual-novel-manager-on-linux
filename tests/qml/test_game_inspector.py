@@ -28,23 +28,7 @@ def test_inspector_edit_autosave_to_json_no_warnings(
     warnings = []
     conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
     try:
-        win = qml_create(
-            f"""
-import QtQuick
-import QtQuick.Controls.Basic
-
-ApplicationWindow {{
-    width: 960
-    height: 680
-    visible: true
-    Loader {{
-        objectName: "pageLoader"
-        anchors.fill: parent
-        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
-    }}
-}}
-"""
-        )
+        win = qml_create(QML_DIR / "Main.qml")
         assert QTest.qWaitForWindowExposed(win)
         win.requestActivate()
         assert QTest.qWaitForWindowActive(win)
@@ -238,23 +222,7 @@ def test_inspector_status_tags_and_developers_no_warnings(
     warnings = []
     conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
     try:
-        win = qml_create(
-            f"""
-import QtQuick
-import QtQuick.Controls.Basic
-
-ApplicationWindow {{
-    width: 960
-    height: 760
-    visible: true
-    Loader {{
-        objectName: "pageLoader"
-        anchors.fill: parent
-        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
-    }}
-}}
-"""
-        )
+        win = qml_create(QML_DIR / "Main.qml")
         assert QTest.qWaitForWindowExposed(win)
         win.requestActivate()
         assert QTest.qWaitForWindowActive(win)
@@ -307,76 +275,9 @@ ApplicationWindow {{
         assert _wait_until(lambda: GameManager.get_game("CLANNAD").tags == ["Pure", "Nakige"])
         assert "Nakige" in lib.allTags
 
-        # 空开发商游戏展示 "—" 且无 VNDB ID 时刷新按钮禁用
-        refresh_devs_btn = win.findChild(QObject, "inspectorRefreshDevelopersButton")
-        assert refresh_devs_btn is not None
-        assert refresh_devs_btn.property("enabled") is True
-
+        # 空开发商游戏展示 "—"
         editor.load("NoDevVN")
         assert _wait_until(lambda: devs_text.property("text") == "—")
-        assert _wait_until(lambda: refresh_devs_btn.property("enabled") is False)
-        assert warnings == []
-    finally:
-        qml_engine.warnings.disconnect(conn)
-
-
-def test_inspector_refresh_developers_button_fills_current_game_only(
-    qapp, qml_engine, qml_create, shell_fakes, monkeypatch
-):
-    from core.vndb_manager import VndbManager
-
-    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
-    GameManager.add_game("/games/b.exe", "OtherVN", config.NATIVE_PREFIX_NAME, "v5")
-    lib = shell_fakes["library_vm"]
-    lib.refresh()
-    editor: GameEditorViewModel = shell_fakes["game_editor"]
-
-    called_ids = []
-
-    def _fake_batch(ids):
-        called_ids.append(list(ids))
-        return {"v4": ["Key"]}
-
-    monkeypatch.setattr(VndbManager, "fetch_developers_batch", staticmethod(_fake_batch))
-
-    warnings = []
-    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
-    try:
-        win = qml_create(
-            f"""
-import QtQuick
-import QtQuick.Controls.Basic
-
-ApplicationWindow {{
-    width: 960
-    height: 760
-    visible: true
-    Loader {{
-        objectName: "pageLoader"
-        anchors.fill: parent
-        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
-    }}
-}}
-"""
-        )
-        assert QTest.qWaitForWindowExposed(win)
-        win.requestActivate()
-        assert QTest.qWaitForWindowActive(win)
-
-        editor.load("CLANNAD")
-        detail = win.findChild(QObject, "gameDetailPage")
-        devs_text = win.findChild(QObject, "inspectorDevelopersText")
-        refresh_btn = win.findChild(QObject, "inspectorRefreshDevelopersButton")
-        assert all(x is not None for x in (detail, devs_text, refresh_btn))
-        assert _wait_until(lambda: detail.property("opened") is True)
-        assert _wait_until(lambda: refresh_btn.property("enabled") is True)
-
-        QMetaObject.invokeMethod(refresh_btn, "click")
-        assert _wait_until(lambda: GameManager.get_game("CLANNAD").developers == ["Key"])
-        assert _wait_until(lambda: devs_text.property("text") == "Key")
-        assert called_ids == [["v4"]]
-        assert GameManager.get_game("OtherVN").developers == []
-        assert _wait_until(lambda: lib.fillingDevelopers is False)
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
@@ -392,23 +293,7 @@ def test_inspector_many_tags_collapse_and_expand(qapp, qml_engine, qml_create, s
     warnings = []
     conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
     try:
-        win = qml_create(
-            f"""
-import QtQuick
-import QtQuick.Controls.Basic
-
-ApplicationWindow {{
-    width: 960
-    height: 760
-    visible: true
-    Loader {{
-        objectName: "pageLoader"
-        anchors.fill: parent
-        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
-    }}
-}}
-"""
-        )
+        win = qml_create(QML_DIR / "Main.qml")
         assert QTest.qWaitForWindowExposed(win)
         win.requestActivate()
         assert QTest.qWaitForWindowActive(win)
@@ -419,6 +304,7 @@ ApplicationWindow {{
         flow = win.findChild(QObject, "inspectorTagsFlow")
         assert clip is not None and toggle is not None and flow is not None
         assert _wait_until(lambda: toggle.property("visible") is True)
+        assert _wait_until(lambda: clip.property("height") > 0 and clip.property("settled") is True)
         collapsed_height = clip.property("height")
         assert collapsed_height < flow.property("implicitHeight")
 

@@ -96,11 +96,11 @@ def test_runners_download_model_arch_split_pagination_stale_discard_and_confirm(
     class _FakeWineMgr:
         WINE_RUNNERS_PATH = config.WINE_RUNNERS_DIR
 
-        def get_runner_download(self, rel, arch, progress_callback=None):
+        def get_runner_download(self, rel, arch, progress_callback=None, cancel_event=None):
             progress_callback(100)
             return installed_tar
 
-        def extract_tar(self, path, base_dir, tag, compression="gz"):
+        def extract_tar(self, path, base_dir, tag, compression="gz", cancel_event=None):
             extracted.append((tag, compression))
             d = config.WINE_RUNNERS_DIR / f"wine-{tag}-amd64"
             (d / "bin").mkdir(parents=True, exist_ok=True)
@@ -150,12 +150,12 @@ def test_runners_download_model_arch_split_pagination_stale_discard_and_confirm(
     assert dl.canPrev is True
 
     # 切到 Proton 并确认选中入队下载与解压，完成后刷新列表
-    vm.set_runner_type("proton")
+    vm.set_filter_type("proton")
     vm.openDownload()
     workers[-1].releasesReady.emit(1, [{"tag": "GE-Proton9-20"}], "")
     assert [it["label"] for it in dl.items] == ["GE-Proton9-20"]
 
-    vm.set_runner_type("wine")
+    vm.set_filter_type("wine")
     vm.openDownload()
     workers[-1].releasesReady.emit(
         1,

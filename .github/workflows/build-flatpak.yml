@@ -7,6 +7,11 @@ on:
         description: Release tag written into VERSION before building
         type: string
         default: ''
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID:
+        required: false
+      VNMANAGER_BANGUMI_CLIENT_SECRET:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -23,6 +28,12 @@ jobs:
       - name: Stamp Version
         if: inputs.version != ''
         run: bash tools/stamp_version.sh "${{ inputs.version }}"
+
+      - name: Inject Bangumi OAuth Credentials
+        env:
+          VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+          VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
+        run: bash tools/stamp_bangumi_creds.sh
 
       - name: Install Flatpak tooling
         run: |

@@ -57,6 +57,7 @@ class GameEditorViewModel(QObject):
     prefixesChanged = Signal()
     missingPrefixChanged = Signal()
     envVarsChanged = Signal()
+    envVarStatesChanged = Signal()
     savedataChanged = Signal()
     mediaChanged = Signal()
     statusTextChanged = Signal()
@@ -112,6 +113,7 @@ class GameEditorViewModel(QObject):
         self._is_running = False
         self._current_card: Optional[GameCard] = None
         self._create_mode_defaults: Optional[dict[str, str]] = None
+        self._pending_source_ids: dict[str, str] = {}
 
         self._name = ""
         self._path = ""
@@ -127,6 +129,7 @@ class GameEditorViewModel(QObject):
         self._prefixes: list[dict[str, str]] = []
         self._missing_prefix = ""
         self._env_vars: list[dict[str, Any]] = []
+        self._env_var_states: dict[str, bool] = {}
         self._status_text = ""
 
         self._loading = False
@@ -456,6 +459,11 @@ class GameEditorViewModel(QObject):
 
     envVars = Property("QVariantList", get_env_vars, notify=envVarsChanged)
 
+    def get_env_var_states(self) -> dict[str, bool]:
+        return dict(self._env_var_states)
+
+    envVarStates = Property("QVariantMap", get_env_var_states, notify=envVarStatesChanged)
+
     def get_savedata_summary(self) -> str:
         if self._current_card is None:
             return ""
@@ -582,7 +590,9 @@ class GameEditorViewModel(QObject):
                 }
             )
         self._env_vars = built
+        self._env_var_states = {item["id"]: bool(item["checked"]) for item in built}
         self.envVarsChanged.emit()
+        self.envVarStatesChanged.emit()
 
     def _collect_checked_env_vars(self) -> dict[str, str]:
         env_vars_list = SettingsManager().get(
@@ -599,6 +609,7 @@ class GameEditorViewModel(QObject):
         self._autosave_timer.stop()
         self._text_edit_pending = False
         self._text_edit_active = False
+        self._pending_source_ids.clear()
         self._set_status_text("")
         self._name_suggestions.set_source(self._configured_autocomplete_source())
         self._name_suggestions.clear()
@@ -819,20 +830,38 @@ class GameEditorViewModel(QObject):
 
         self._set_status_text("")
         old_vndb = (self._current_card.vndb or "").strip()
+        input_vndb = (self._metadata_id or "").strip()
+        vndb_edited_here = input_vndb != old_vndb
+
+        latest_json_card = None if is_new_game else GameManager.get_game(original_name)
 
         self._current_card.name = new_name
         self._current_card.path = self._path
         self._current_card.prefix = self._prefix or ""
-        self._current_card.vndb = (self._metadata_id or "").strip()
         self._current_card.gdrive = bool(self._gdrive)
 
-        if old_vndb != self._current_card.vndb:
-            logger.info(
-                "Metadata ID changed for %s. Clearing the old cover path.",
-                self._current_card.name,
-            )
-            self._current_card.cover_path = ""
-            self._current_card.cover_source_url = ""
+        cover_locked = bool(latest_json_card and "cover" in latest_json_card.meta_locks)
+        if vndb_edited_here:
+            self._current_card.vndb = input_vndb
+            if cover_locked and latest_json_card is not None:
+                self._current_card.cover_path = latest_json_card.cover_path
+                self._current_card.cover_source_url = latest_json_card.cover_source_url
+            else:
+                logger.info(
+                    "Metadata ID changed for %s. Clearing the old cover path.",
+                    self._current_card.name,
+                )
+                self._current_card.cover_path = ""
+                self._current_card.cover_source_url = ""
+        elif latest_json_card is not None:
+            self._current_card.vndb = latest_json_card.vndb
+            self._current_card.cover_path = latest_json_card.cover_path
+            self._current_card.cover_source_url = latest_json_card.cover_source_url
+            if self._metadata_id != latest_json_card.vndb:
+                self._metadata_id = latest_json_card.vndb
+                self.metadataIdChanged.emit()
+        else:
+            self._current_card.vndb = input_vndb
 
         self._current_card.envvar = self._collect_checked_env_vars()
         self._current_card.gamescope.enabled = "true" if self._gamescope_enabled else "false"
@@ -852,17 +881,34 @@ class GameEditorViewModel(QObject):
                 )
                 GameManager.update_game(self._current_card.name, self._current_card.to_dict())
                 self._create_mode_defaults = None
+                self._pending_source_ids.clear()
                 self._original_name = self._current_card.name
                 self.originalNameChanged.emit()
                 self._set_mode("edit")
             else:
                 logger.debug("Updating game: %s", original_name)
-                latest_json_card = GameManager.get_game(original_name)
-                if latest_json_card:
+                if latest_json_card is not None:
                     self._current_card.status = latest_json_card.status
                     self._current_card.tags = list(latest_json_card.tags)
                     self._current_card.developers = list(latest_json_card.developers)
                     self._current_card.last_played = latest_json_card.last_played
+                    self._current_card.detail_id = latest_json_card.detail_id
+                    self._current_card.my_rating = latest_json_card.my_rating
+                    self._current_card.comment = latest_json_card.comment
+                    self._current_card.private_comment = latest_json_card.private_comment
+                    self._current_card.notes = [dict(n) for n in latest_json_card.notes]
+                    self._current_card.public_note_id = latest_json_card.public_note_id
+                    self._current_card.meta_locks = dict(latest_json_card.meta_locks)
+                    self._current_card.meta_field_sources = dict(latest_json_card.meta_field_sources)
+                    self._current_card.meta_locked_sources = list(latest_json_card.meta_locked_sources)
+                    self._current_card.ogtitle = latest_json_card.ogtitle
+                    self._current_card.layout_path = latest_json_card.layout_path
+                    self._current_card.layout_source_url = latest_json_card.layout_source_url
+                    if "bangumi" not in self._pending_source_ids:
+                        self._current_card.bangumi = latest_json_card.bangumi
+                    if "ymgal" not in self._pending_source_ids:
+                        self._current_card.ymgal = latest_json_card.ymgal
+                self._pending_source_ids.clear()
                 GameManager.update_game(original_name, self._current_card.to_dict())
                 if self._original_name != self._current_card.name:
                     self._original_name = self._current_card.name
@@ -874,8 +920,10 @@ class GameEditorViewModel(QObject):
 
         new_vndb = self._current_card.vndb
         sgdb_id = self._get_sgdb_id(new_vndb)
-        if sgdb_id is not None:
-            if new_vndb != old_vndb:
+        if vndb_edited_here:
+            if not is_new_game:
+                self._metadata_service.discard_source_detail(self._current_card.name, {"vndb"})
+            if sgdb_id is not None:
                 if not self._metadata_service.fetch_sgdb_cover(self._current_card.name, sgdb_id):
                     self.errorOccurred.emit(
                         self._tr("No API Key"),
@@ -883,15 +931,15 @@ class GameEditorViewModel(QObject):
                             "No SteamGridDB API key is set.\n\nPlease add your key in Settings."
                         ),
                     )
-        elif new_vndb.lower().startswith("sgdb"):
-            logger.warning("Invalid SteamGridDB ID: %s", new_vndb)
-        elif new_vndb and new_vndb != old_vndb:
-            logger.debug("Fetching VNDB data")
-            self._metadata_service.fetch_vndb(
-                self._current_card.name,
-                new_vndb,
-                self._current_card.cover_path,
-            )
+            elif new_vndb.lower().startswith("sgdb"):
+                logger.warning("Invalid SteamGridDB ID: %s", new_vndb)
+            elif new_vndb:
+                logger.debug("Fetching VNDB data")
+                self._metadata_service.fetch_vndb(
+                    self._current_card.name,
+                    new_vndb,
+                    self._current_card.cover_path,
+                )
 
         self.mediaChanged.emit()
         self.savedataChanged.emit()
@@ -934,7 +982,11 @@ class GameEditorViewModel(QObject):
         prefix_type = self._all_prefixes.get(next_prefix, {}).get("type", "wine")
         if self._current_card is not None:
             if self._create_mode_defaults is not None:
-                active_vars = self._create_mode_defaults
+                # 写入游戏的变量优先于容器，同名的全局默认值需让位
+                prefix_vars = self._all_prefixes.get(next_prefix, {}).get("envvar") or {}
+                active_vars = {
+                    k: v for k, v in self._create_mode_defaults.items() if k not in prefix_vars
+                }
             else:
                 active_vars = self._collect_checked_env_vars()
                 self._current_card.envvar = dict(active_vars)
@@ -961,7 +1013,9 @@ class GameEditorViewModel(QObject):
         if not changed:
             return
         self._env_vars = updated
-        self.envVarsChanged.emit()
+        self._env_var_states[var_id] = next_checked
+        # 仅广播勾选映射，避免 Repeater 重建复选框吞掉动画
+        self.envVarStatesChanged.emit()
         if not self._loading:
             self._schedule_autosave()
 
@@ -992,8 +1046,10 @@ class GameEditorViewModel(QObject):
             if self._current_card is not None and raw_id:
                 if source == "bangumi":
                     self._current_card.bangumi = raw_id
+                    self._pending_source_ids["bangumi"] = raw_id
                 else:
                     self._current_card.ymgal = raw_id
+                    self._pending_source_ids["ymgal"] = raw_id
             meta_id = ""
         else:
             title = str(data.get("title") or chosen.get("title") or "")
@@ -1247,7 +1303,22 @@ class GameEditorViewModel(QObject):
             self._current_card.ogtitle = updated.ogtitle
             self._current_card.cover_path = updated.cover_path
             self._current_card.cover_source_url = updated.cover_source_url
+            self._current_card.layout_path = updated.layout_path
+            self._current_card.layout_source_url = updated.layout_source_url
             self._current_card.developers = list(updated.developers)
+            self._current_card.detail_id = updated.detail_id
+            self._current_card.meta_locks = dict(updated.meta_locks)
+            self._current_card.meta_field_sources = dict(updated.meta_field_sources)
+            self._current_card.meta_locked_sources = list(updated.meta_locked_sources)
+            if "bangumi" not in self._pending_source_ids:
+                self._current_card.bangumi = updated.bangumi
+            if "ymgal" not in self._pending_source_ids:
+                self._current_card.ymgal = updated.ymgal
+            if not self._text_edit_active and not self._text_edit_pending:
+                self._current_card.vndb = updated.vndb
+                if self._metadata_id != updated.vndb:
+                    self._metadata_id = updated.vndb
+                    self.metadataIdChanged.emit()
         self.mediaChanged.emit()
 
     def _on_game_started(self, name: str) -> None:

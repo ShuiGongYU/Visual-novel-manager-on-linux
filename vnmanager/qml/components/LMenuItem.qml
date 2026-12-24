@@ -34,6 +34,9 @@ MenuItem {
         color: root._activeHighlight ? Theme.accent : Qt.rgba(0, 0, 0, 0)
     }
 
+    // 勾选由内容区自绘，关闭 Basic 自带对钩
+    indicator: null
+
     arrow: LIcon {
         x: root.width - width - root.rightPadding
         y: (root.height - height) / 2
@@ -57,16 +60,8 @@ MenuItem {
             SpringValue {
                 id: checkSpring
                 preset: Motion.quick
-                value: (root.checkable && root.checked) ? 1 : 0
+                settleOnLoad: true
                 target: (root.checkable && root.checked) ? 1 : 0
-            }
-
-            Connections {
-                target: root
-                function onCheckedChanged() {
-                    if (Motion.reduceMotion)
-                        checkSpring.jump((root.checkable && root.checked) ? 1 : 0)
-                }
             }
 
             LIcon {

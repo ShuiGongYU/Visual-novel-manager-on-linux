@@ -7,6 +7,11 @@ on:
         description: Release tag written into VERSION before building
         type: string
         default: ''
+    secrets:
+      VNMANAGER_BANGUMI_CLIENT_ID:
+        required: false
+      VNMANAGER_BANGUMI_CLIENT_SECRET:
+        required: false
   workflow_dispatch:
 
 permissions:
@@ -39,6 +44,9 @@ jobs:
           fetch-depth: 0
 
       - name: Build Package
+        env:
+          VNMANAGER_BANGUMI_CLIENT_ID: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_ID }}
+          VNMANAGER_BANGUMI_CLIENT_SECRET: ${{ secrets.VNMANAGER_BANGUMI_CLIENT_SECRET }}
         run: |
           test -d "$GITHUB_WORKSPACE/.git" || { echo "checkout has no .git directory" >&2; exit 1; }
           install -d -o builder -g builder /tmp/arch-build
@@ -52,7 +60,7 @@ jobs:
           else
             fragment="#commit=${GITHUB_SHA}"
           fi
-          su - builder -c "cd /tmp/arch-build && VN_MANAGER_SOURCE='git+file:///tmp/vnmanager-src${fragment}' makepkg -s --noconfirm"
+          su - builder -w VNMANAGER_BANGUMI_CLIENT_ID,VNMANAGER_BANGUMI_CLIENT_SECRET -c "cd /tmp/arch-build && VN_MANAGER_SOURCE='git+file:///tmp/vnmanager-src${fragment}' makepkg -s --noconfirm"
           cp /tmp/arch-build/vn-manager-git-*.pkg.tar.zst packaging/arch/
 
       - name: Upload Arch Package Artifact

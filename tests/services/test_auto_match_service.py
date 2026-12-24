@@ -179,6 +179,7 @@ def test_auto_match_service_cancel_leaves_no_partial_write(qapp, tmp_path):
 def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(AutoMatchService, "_instance", None)
     queued_calls: list[list[tuple[str, bool]]] = []
+    pulled: list[list[str]] = []
 
     class _SpyAutoMatchService(QObject):
         progress = Signal(int, int)
@@ -186,9 +187,12 @@ def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypa
         skipped = Signal(str)
         finished = Signal()
 
-        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
+        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None, pull_records=False):
             queued_calls.append([(c.name, save_local_meta) for c, _ in items])
             return len(queued_calls[-1])
+
+        def request_record_pull(self, names):
+            pulled.append(list(names))
 
         def enqueue_names(self, names, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
             queued_calls.append([(n, overwrite_vndb) for n in names])
@@ -242,6 +246,7 @@ def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypa
     queue.start_queue()
     assert _wait_until(lambda: len(finished_q) == 1)
     assert queued_calls[-1] == [("QueuedVN", True)]
+    assert pulled == [["AtomicVN"], ["QueuedVN"]]
 
     # 3. SourceScanService 自动入库：扫描完成后统一收集入队一次
     scan_root = tmp_path / "scan_lib"
@@ -269,6 +274,7 @@ def test_import_triggers_auto_match_and_library_rematch(qapp, tmp_path, monkeypa
     assert _wait_until(lambda: len(scan_done) == 1)
     assert len(queued_calls) == 1
     assert {name for name, _ in queued_calls[0]} == {"ScanVN1", "ScanVN2"}
+    assert set(pulled[-1]) == {"ScanVN1", "ScanVN2"}
 
     # 4. LibraryViewModel.rematch 入口与失败提示信号
     vm = LibraryViewModel(ui_settings_file=str(tmp_path / "ui.ini"))
@@ -377,6 +383,7 @@ def test_dual_source_auto_match_rate_limit_and_bangumi_toggle(qapp, tmp_path):
 def test_duplicate_import_path_exists_queues_missing_metadata(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(AutoMatchService, "_instance", None)
     queued: list[list[str]] = []
+    pulled: list[list[str]] = []
 
     class _SpyAutoMatch(QObject):
         progress = Signal(int, int)
@@ -384,9 +391,12 @@ def test_duplicate_import_path_exists_queues_missing_metadata(qapp, tmp_path, mo
         skipped = Signal(str)
         finished = Signal()
 
-        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None):
+        def enqueue_cards(self, items, *, save_local_meta=True, overwrite_vndb=False, overwrite_bangumi=None, pull_records=False):
             queued.append([c.name for c, _ in items])
             return len(queued[-1])
+
+        def request_record_pull(self, names):
+            pulled.append(list(names))
 
     monkeypatch.setattr(AutoMatchService, "get_instance", classmethod(lambda cls: _SpyAutoMatch()))
     SettingsManager().set(
@@ -444,6 +454,8 @@ def test_duplicate_import_path_exists_queues_missing_metadata(qapp, tmp_path, mo
     assert "metadata completion" in by_name["MissingIds"].message
     assert by_name["CompleteIds"].status == ScanItemStatus.ALREADY_EXISTS
     assert "metadata completion" not in by_name["CompleteIds"].message
+    # 重新导入时 ID 已齐全的游戏也要拉取
+    assert pulled == [["MissingIds", "CompleteIds"]]
 
     # 2. SourceScanService 遇到 PATH_EXISTS
     queued.clear()
@@ -461,3 +473,50 @@ def test_duplicate_import_path_exists_queues_missing_metadata(qapp, tmp_path, mo
     scan_svc.scan_source(src, auto_import=True, default_options=ImportOptions(auto_fetch_metadata=True))
     assert _wait_until(lambda: len(scan_results) == 1)
     assert queued[-1] == ["MissingIds"]
+    # 扫描命中的旧游戏不直接拉取
+    assert pulled[-1] == []
+
+
+def test_record_pull_requested_only_for_new_ids_or_explicit_names(qapp, tmp_path):
+    exe = tmp_path / "g.exe"
+    exe.write_bytes(b"exe")
+    GameManager.add_game(str(exe), "Matched", config.NATIVE_PREFIX_NAME, "")
+    GameManager.add_game(str(exe), "Unmatched", config.NATIVE_PREFIX_NAME, "")
+    GameManager.update_game("Unmatched", {"bangumi": "13"})
+    GameManager.add_game(str(exe), "Imported", config.NATIVE_PREFIX_NAME, "v9")
+    GameManager.add_game(str(exe), "NoId", config.NATIVE_PREFIX_NAME, "")
+
+    def _search(name: str):
+        if name != "Matched":
+            return VndbTitleSearchResult(results=[], error=VndbSearchError.EMPTY)
+        return VndbTitleSearchResult(
+            results=[{"id": "v4", "title": name, "alttitle": "", "titles": []}],
+            error=VndbSearchError.NONE,
+        )
+
+    svc = AutoMatchService(
+        search_fn=_search,
+        read_options_fn=lambda: (True, False, ""),
+        metadata_service=_FakeMetadataService(),
+        min_interval=0.0,
+    )
+    requested: list[list[str]] = []
+    done = []
+    svc.batchRecordsPullRequested.connect(requested.append)
+    svc.finished.connect(lambda: done.append(True))
+
+    cards = [(GameManager.get_game(n), "") for n in ("Matched", "Unmatched")]
+    assert svc.enqueue_cards(cards, save_local_meta=False, pull_records=True) == 2
+    svc.request_record_pull(["Imported", "NoId"])
+    assert requested == []
+    assert _wait_until(lambda: len(done) == 1)
+    assert requested == [["Imported", "Matched"]]
+
+    # 旧游戏再次扫描仍未匹配到新 ID 时不拉取
+    assert svc.enqueue_cards([cards[1]], save_local_meta=False, pull_records=True) == 1
+    assert _wait_until(lambda: len(done) == 2)
+    assert len(requested) == 1
+
+    # 空闲时立即触发
+    svc.request_record_pull(["Imported"])
+    assert requested[-1] == ["Imported"]

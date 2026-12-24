@@ -1,6 +1,7 @@
 import pytest
 import requests
 
+from core.metadata.providers import bangumi
 from core.metadata.providers.bangumi import BANGUMI_USER_AGENT, BangumiProvider
 from core.metadata.providers.vndb import VndbProvider
 from core.metadata.providers.ymgal import (
@@ -220,3 +221,24 @@ def test_ymgal_provider_token_cache_and_401_refresh(monkeypatch):
     assert rec.release_date == "2015-02-27"
     token_calls = [c for c in calls if c[0].endswith("/oauth/token")]
     assert len(token_calls) == 2
+
+
+def test_bangumi_retries_once_on_dropped_connection_but_not_timeout(monkeypatch):
+    calls = []
+    outcomes = [requests.exceptions.SSLError("eof"), "ok"]
+
+    def fake_get(url, **_kwargs):
+        calls.append(url)
+        result = outcomes.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    monkeypatch.setattr(bangumi.requests, "get", fake_get)
+    assert bangumi._get_with_retry("https://example.invalid") == "ok"
+    assert len(calls) == 2
+
+    outcomes[:] = [requests.ConnectTimeout("slow"), "unused"]
+    with pytest.raises(requests.ConnectTimeout):
+        bangumi._get_with_retry("https://example.invalid")
+    assert len(calls) == 3

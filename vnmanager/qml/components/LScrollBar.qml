@@ -7,7 +7,8 @@ ScrollBar {
     id: root
 
     readonly property bool _isVertical: orientation === Qt.Vertical
-    readonly property bool _activeState: root.active || root.hovered || root.pressed
+    // 内容未超出时不显示，否则悬停会露出整条滑块
+    readonly property bool _activeState: root.size < 1.0 && (root.active || root.hovered || root.pressed)
 
     implicitWidth: _isVertical ? Theme.spaceSm : 0
     implicitHeight: _isVertical ? 0 : Theme.spaceSm
@@ -15,6 +16,7 @@ ScrollBar {
 
     SpringValue {
         id: thicknessSpring
+        epsilon: Motion.pixelEpsilon
         preset: Motion.quick
         value: Theme.spaceXs
         target: (root.hovered || root.pressed) ? Theme.spaceSm : Theme.spaceXs

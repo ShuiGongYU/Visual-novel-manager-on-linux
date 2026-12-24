@@ -1,7 +1,7 @@
 from core import config
 import logging
 from pathlib import Path
-from core.runner_manager import RunnerManagerInterface
+from core.runner_manager import RunnerFetchError, RunnerManagerInterface
 from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -26,19 +26,29 @@ class RunnerManagerProtonGE(RunnerManagerInterface):
         query_url = f"{self.API_URL}?page={page}&per_page={per_page}"
         logger.info(f"Fetching page {page} of Proton-GE releases...")
         data = RunnerManagerInterface.fetch_json(query_url)
-        
+
+        if not isinstance(data, list):
+            raise RunnerFetchError("invalid_json", f"Invalid release list response from {query_url}.")
         if not data:
-            logger.error(f"No data found for {query_url}")
             return []
 
         filtered_releases = []
         for release in data:
             tag = release.get("tag_name", "")
-            filtered_releases.append({'tag': tag})
+            raw_assets = release.get("assets", []) or []
+            candidate_names = (f"{tag}-x86_64.tar.gz", f"{tag}.tar.gz")
+            asset = next((a for a in raw_assets if a.get("name") in candidate_names), None)
+            published_at = str(release.get("published_at") or "")[:10]
+            entry = {"tag": tag}
+            if published_at:
+                entry["published_at"] = published_at
+            if asset is not None:
+                entry["size"] = int(asset.get("size") or 0)
+            filtered_releases.append(entry)
         
         return filtered_releases
     
-    def get_runner_download(self, release_data, progress_callback=None):
+    def get_runner_download(self, release_data, progress_callback=None, cancel_event=None):
         """ Downloads the .tar.gz for the specific GE tag """
         tag = release_data['tag']
         logger.info(f"Preparing to download {tag}...")
@@ -63,7 +73,12 @@ class RunnerManagerProtonGE(RunnerManagerInterface):
         download_url = target_asset["browser_download_url"]
         dest_path = self.PROTON_RUNNER_DIR / target_name
         
-        if RunnerManagerInterface.download_file(download_url, dest_path, progress_callback=progress_callback):
+        if RunnerManagerInterface.download_file(
+            download_url,
+            dest_path,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        ):
             logger.info(f"Runner {dest_path} downloaded sucessfully.")
             return dest_path
         

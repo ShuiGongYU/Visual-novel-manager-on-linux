@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 import theme 1.0
 
 // 矢量图标组件，按需从 IconImageProvider 按颜色与像素密度渲染
@@ -11,6 +12,9 @@ Image {
 
     width: size
     height: size
+    // 图片隐式尺寸是物理像素，高分屏下会撑大布局
+    Layout.preferredWidth: size
+    Layout.preferredHeight: size
 
     fillMode: Image.PreserveAspectFit
     smooth: true

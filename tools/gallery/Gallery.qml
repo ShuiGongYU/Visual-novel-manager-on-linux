@@ -757,41 +757,27 @@ ApplicationWindow {
                                 ColumnLayout {
                                     width: parent.width
                                     spacing: Theme.spaceMd
-                                    Text { text: "LCOVERBACKDROP & LSWEEPTRANSITION"; font: Theme.footnote; color: Theme.secondaryLabel }
+                                    Text { text: "SOLID BACKGROUND"; font: Theme.footnote; color: Theme.secondaryLabel }
                                     Item {
                                         id: backdropPreviewStage
                                         Layout.fillWidth: true
                                         implicitHeight: Theme.space3xl * 5
                                         clip: true
 
-                                        Item {
-                                            id: backdropPreviewContent
+                                        Rectangle {
                                             anchors.fill: parent
-
-                                            LCoverBackdrop {
-                                                id: galleryCoverBackdrop
-                                                anchors.fill: parent
-                                                source: ""
-                                            }
+                                            color: Theme.windowBackground
+                                            radius: Theme.radiusCard
+                                            border.width: Theme.borderWidth
+                                            border.color: Theme.separator
 
                                             Text {
                                                 anchors.centerIn: parent
-                                                text: "封面虚化底图预览 / Sweep 转场"
+                                                text: "统一实色底预览"
                                                 font: Theme.headline
                                                 color: Theme.label
                                             }
                                         }
-
-                                        LSweepTransition {
-                                            id: gallerySweep
-                                            anchors.fill: parent
-                                            sourceItem: backdropPreviewContent
-                                        }
-                                    }
-                                    LButton {
-                                        variant: "bordered"
-                                        text: "触发 Sweep 转场"
-                                        onClicked: gallerySweep.trigger()
                                     }
                                 }
                             }
@@ -1367,7 +1353,6 @@ ApplicationWindow {
     LDialog {
         id: demoDialog
         parent: mainCanvas
-        backgroundItem: mainCanvas
         title: "删除游戏档案"
 
         ColumnLayout {

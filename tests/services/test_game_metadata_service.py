@@ -172,19 +172,3 @@ def test_sgdb_autocomplete_worker_downloads_thumb(tmp_path, monkeypatch):
     saved_path = Path(results[0]["local_temp_path"])
     assert saved_path.exists()
     assert saved_path.parent == temp_covers
-
-
-def test_vndb_developers_batch_worker_emits_batch_result(monkeypatch):
-    from core.vndb_manager import VndbManager
-    from services.workers.vndb_workers import VndbDevelopersBatchWorker
-
-    monkeypatch.setattr(
-        VndbManager,
-        "fetch_developers_batch",
-        staticmethod(lambda ids: {"v4": ["Key"]} if ids == ["v4"] else None),
-    )
-    worker = VndbDevelopersBatchWorker(["v4"])
-    emitted = []
-    worker.batch_finished.connect(emitted.append)
-    worker.run()
-    assert emitted == [{"v4": ["Key"]}]

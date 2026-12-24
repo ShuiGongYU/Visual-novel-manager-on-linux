@@ -58,17 +58,3 @@ class VndbReleaseImagesWorker(ManagedThread):
         )
         if not self._cancelled:
             self.images_ready.emit(paths)
-
-
-class VndbDevelopersBatchWorker(ManagedThread):
-    """后台按批次从 VNDB 查询开发商名称列表。"""
-
-    batch_finished = Signal(object)
-
-    def __init__(self, vndb_ids: list[str]):
-        super().__init__()
-        self.vndb_ids = list(vndb_ids)
-
-    def run(self):
-        result = VndbManager.fetch_developers_batch(self.vndb_ids)
-        self.batch_finished.emit(result)

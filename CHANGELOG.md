@@ -4,6 +4,20 @@ Notable changes for each release are listed below, newest first.
 
 ## [Unreleased]
 
+## [v1.0.0]
+First stable release of the 1.0 rewrite. Changes since v1.0.0-beta.3:
+
+- **New interface**: floating top bar and Dock replace the sidebar, and settings, savedata and logs are now pages of the main window. The Liquid Glass material was rewritten, with a new **Performance mode** and the existing reduced transparency option for slower machines.
+- **Library and game page**: a **Continue Playing** row above the cover grid, and a full game page with overview, characters, staff, screenshots and settings tabs in place of the inspector.
+- **Collections**: folders became collections with a description, a custom cover and drag-to-reorder, plus a built-in favorites collection. Existing folders are kept.
+- **Metadata**: characters, staff, tags, ratings and images are fetched from VNDB and Bangumi. The new match panel lets you choose the source, edit fields and lock them against later updates. Sensitive images can be blurred, and spoilers are hidden by default.
+- **Accounts**: sign in to VNDB and Bangumi to sync your collection. Status, rating and short comments can sync to Bangumi automatically, and online records can be pulled into the library after confirmation.
+- **Screenshots and comments**: capture the game window, keep several short comments per game, and read Bangumi user comments.
+- **Runtime environment**: prefixes and runners share one page. Prefixes can be created from engine presets, switch runner, be backed up, restored and cloned, manage DXVK, and set default environment variables (global < prefix < game).
+- **Launching**: the executable, prefix, runner and locale are checked before launch, and a game that crashes right away now shows a readable error.
+- **Memory and power**: pages, game details and dialogs load on demand and are released when idle, and nothing is redrawn while the window is idle. In our test library, memory after browsing dropped from about 1.5 GB to about 0.5 GB. Text now uses native rendering, so small Chinese text may look slightly bolder.
+- **Fixes**: stopping a game no longer affects processes with the same name in other prefixes, prefix settings are written atomically, runner downloads can be cancelled and keep the old version on failure, the app no longer hangs on exit after loading images, and **Add Game Library** opens its folder picker on systems without a native file dialog.
+
 ## [v1.0.0-beta.3]
 - The library sidebar now has **Directories** (one group per registered library folder plus Ungrouped, generated automatically) and user-created **Folders** (one level, a game can belong to several). Add games from the right-click menu or by dragging a card onto a folder; folders support rename, delete, move up/down and drag-to-reorder, and a folder menu can add library games in bulk or create a new game directly into it. The old **Tags** sidebar section was removed (tag data on games is kept).
 - Imported games now get their metadata automatically: games without a VNDB or Bangumi ID are matched by cleaned title (only a near-exact title with a clear lead over the runner-up is accepted, so wrong matches are left empty), throttled to one request per second, with progress and a cancel button in the sidebar. Re-importing or rescanning a folder also fills missing IDs or covers for games already in the library without overwriting IDs you set by hand. A new **Rematch** action is available in the game right-click menu and the inspector.

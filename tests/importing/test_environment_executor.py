@@ -53,7 +53,7 @@ def test_environment_executor_proton_download_extract_and_real_create_prefix(
     monkeypatch.setenv("PATH", f"{fake_bin}:{os.environ.get('PATH', '')}")
 
     # 模拟下载动作：生成顶层目录名与 runner_name 不同的真实 tar.gz，验证实际顶层目录解析
-    def _fake_proton_download(self, release_data, progress_callback=None):
+    def _fake_proton_download(self, release_data, progress_callback=None, cancel_event=None):
         if progress_callback:
             progress_callback(50)
             progress_callback(100)
@@ -111,14 +111,14 @@ def test_environment_executor_wine_tag_parsing_preserves_hyphens(qapp, tmp_path,
 
     captured_calls = []
 
-    def _fake_wine_download(self, release_data, arch="wow64", progress_callback=None):
+    def _fake_wine_download(self, release_data, arch="wow64", progress_callback=None, cancel_event=None):
         captured_calls.append((dict(release_data), arch))
         archive_path = self.WINE_RUNNERS_PATH / f"wine-{release_data['tag']}-{arch}.tar.gz"
         _create_runner_tar_gz(archive_path, top_folder_name="wine-9.21-staging-amd64", is_proton=False)
         return archive_path
 
     # 将 wine 二进制替换成可创建 drive_c 的可执行脚本（不 mock PrefixManager.create_prefix）
-    def _fake_extract(tar_path, dest_dir, tag, compression="gz"):
+    def _fake_extract(tar_path, dest_dir, tag, compression="gz", cancel_event=None):
         runner_dir = Path(dest_dir) / "wine-9.21-staging-amd64"
         wine_bin = runner_dir / "bin" / "wine"
         wine_bin.parent.mkdir(parents=True, exist_ok=True)

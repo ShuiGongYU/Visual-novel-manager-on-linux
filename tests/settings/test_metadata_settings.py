@@ -25,6 +25,10 @@ def test_metadata_settings_read_write_and_vm(qapp, tmp_path):
     assert vm.timeoutSeconds == 25
     assert vm.bangumiToken == "tok-123"
 
+    assert vm.blurSensitiveImages is True
+    vm.set_blur_sensitive_images(False)
+    assert SettingsService.read(settings, "metadata.blur_sensitive_images") is False
+
     # 移动字段优先级：将 bangumi 左移到第一位
     vm.moveSourcePriority("description", "bangumi", -1)
     desc_entry = next(item for item in vm.fieldPriorities if item["field"] == "description")

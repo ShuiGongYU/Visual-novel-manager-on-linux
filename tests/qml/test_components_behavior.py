@@ -2,8 +2,9 @@ import math
 import time
 
 import pytest
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QPointF, Qt
 from PySide6.QtGui import QColor
+from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 
 
@@ -229,10 +230,11 @@ Item {
     shader = glass.findChild(QObject, "liquidGlassShader")
     assert "liquid_glass.frag.qsb" in str(shader.property("fragmentShader").toString())
 
-    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - 170.0) < 1.0)
+    ov = int(glass.property("overscanPx"))
+    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - (170.0 - ov)) < 1.0)
 
     root.setProperty("offsetX", 0.0)
-    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - 50.0) < 1.0)
+    assert _wait_until(lambda: abs(glass.property("_captureRect").x() - (50.0 - ov)) < 1.0)
 
 
 def test_ldrawer_syncs_glass_capture_rect_after_slide(qapp, qml_create, qml_theme_controller):
@@ -271,7 +273,8 @@ ApplicationWindow {
     assert _wait_until(lambda: abs(float(slide.property("value"))) < 1.0, timeout_ms=2000)
 
     glass = drawer.property("background")
-    expected_x = float(drawer.property("x"))
+    ov = int(glass.property("overscanPx"))
+    expected_x = float(drawer.property("x")) - ov
     assert _wait_until(lambda: abs(glass.property("_captureRect").x() - expected_x) < 2.0)
 
 
@@ -292,7 +295,6 @@ ApplicationWindow {
         LDialog {
             objectName: "dlg"
             parent: host
-            backgroundItem: host
             title: "Test Exit"
             Text { text: "Body" }
         }
@@ -534,3 +536,328 @@ LToast {
     assert _wait_until(lambda: toast.property("count") == 0, timeout_ms=1000)
 
 
+def test_lpopover_toggle_and_vertical_anchor_gap(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import theme 1.0
+import components 1.0
+
+Window {
+    width: 600
+    height: 480
+    visible: true
+
+    Item {
+        id: canvas
+        anchors.fill: parent
+
+        Rectangle {
+            id: toolbar
+            anchors.top: parent.top
+            anchors.topMargin: Theme.floatInset
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 52
+
+            LButton {
+                id: triggerBtn
+                objectName: "triggerBtn"
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Filter"
+                onClicked: pop.toggleFromAnchor()
+            }
+        }
+
+        LPopover {
+            id: pop
+            objectName: "testPopover"
+            parent: canvas
+            anchorItem: triggerBtn
+            verticalAnchorItem: toolbar
+            sourceItem: canvas
+            popupWidth: 220
+            popupHeight: 160
+        }
+    }
+}
+"""
+    )
+    qapp.processEvents()
+    btn = win.findChild(QObject, "triggerBtn")
+    pop = win.findChild(QObject, "testPopover")
+    assert btn is not None and pop is not None
+
+    pt = btn.mapToScene(QPoint(int(btn.width() / 2), int(btn.height() / 2)))
+    click_pos = QPoint(int(pt.x()), int(pt.y()))
+
+    # 第一次点击打开，且位于工具栏底边下方 8px（不重合）
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(lambda: bool(pop.property("opened")), timeout_ms=500)
+    assert pop.property("y") == 8 + 52 + 8
+
+    # 第二次点击关闭，不能被立即重开
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(
+        lambda: not bool(pop.property("opened")) and not bool(pop.property("_active")),
+        timeout_ms=600,
+    )
+    QTest.qWait(80)
+    assert not bool(pop.property("opened"))
+
+    # 第三次点击重新打开
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(lambda: bool(pop.property("opened")), timeout_ms=500)
+
+
+def test_lmenu_toggle_opens_and_closes(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import theme 1.0
+import components 1.0
+
+Window {
+    width: 600
+    height: 480
+    visible: true
+
+    Item {
+        id: canvas
+        anchors.fill: parent
+
+        Rectangle {
+            id: toolbar
+            anchors.top: parent.top
+            anchors.topMargin: Theme.floatInset
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 52
+
+            LButton {
+                id: menuBtn
+                objectName: "menuBtn"
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Sort"
+                onClicked: menu.toggleAt(
+                    menuBtn,
+                    0,
+                    toolbar.mapToItem(menuBtn, 0, toolbar.height + Theme.spaceSm).y
+                )
+            }
+        }
+
+        LMenu {
+            id: menu
+            objectName: "testMenu"
+            sourceItem: canvas
+            LMenuItem { text: "Name" }
+            LMenuItem { text: "Recent" }
+        }
+    }
+}
+"""
+    )
+    qapp.processEvents()
+    btn = win.findChild(QObject, "menuBtn")
+    menu = win.findChild(QObject, "testMenu")
+    assert btn is not None and menu is not None
+
+    pt = btn.mapToScene(QPoint(int(btn.width() / 2), int(btn.height() / 2)))
+    click_pos = QPoint(int(pt.x()), int(pt.y()))
+
+    # 第一次点击打开
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(lambda: bool(menu.property("opened")), timeout_ms=500)
+
+    # 第二次点击关闭，不能被立即重开
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(
+        lambda: not bool(menu.property("opened")) and not bool(menu.property("_active")),
+        timeout_ms=600,
+    )
+    QTest.qWait(80)
+    assert not bool(menu.property("opened"))
+
+    # 第三次点击重新打开
+    QTest.mouseClick(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, click_pos)
+    assert _wait_until(lambda: bool(menu.property("opened")), timeout_ms=500)
+
+
+def test_lglass_overscan_capture_rect(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import theme 1.0
+import components 1.0
+
+Window {
+    width: 600
+    height: 400
+    visible: true
+
+    Rectangle {
+        id: bg
+        anchors.fill: parent
+        color: Theme.windowBackground
+    }
+
+    LGlass {
+        id: glass
+        objectName: "testGlass"
+        x: 100
+        y: 80
+        width: 200
+        height: 120
+        level: "thick"
+        sourceItem: bg
+    }
+}
+"""
+    )
+    qapp.processEvents()
+    glass = win.findChild(QObject, "testGlass")
+    assert glass is not None
+    ov = glass.property("overscanPx")
+    assert ov >= 16
+    assert _wait_until(lambda: glass.property("captureRect").width() > 200, timeout_ms=500)
+    rect = glass.property("captureRect")
+    assert rect.x() == 100 - ov
+    assert rect.y() == 80 - ov
+    assert rect.width() == 200 + ov * 2
+    assert rect.height() == 120 + ov * 2
+
+
+def test_lglass_shared_backdrop_maps_uv_after_ancestor_move(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import theme 1.0
+import components 1.0
+
+Window {
+    width: 600
+    height: 400
+    visible: true
+
+    Rectangle {
+        id: bg
+        anchors.fill: parent
+        color: Theme.windowBackground
+    }
+
+    LGlassBackdrop {
+        id: strip
+        width: 600
+        height: 64
+        sourceItem: bg
+    }
+
+    Item {
+        objectName: "holder"
+        x: 100
+        y: 10
+
+        Item {
+            LGlass {
+                objectName: "sharedGlass"
+                width: 120
+                height: 40
+                sourceItem: strip
+            }
+        }
+    }
+}
+"""
+    )
+    glass = win.findChild(QObject, "sharedGlass")
+    holder = win.findChild(QObject, "holder")
+
+    def _left_in_scene():
+        rect = glass.property("captureRect")
+        return rect.x() + glass.property("_uvOffset").x() * rect.width()
+
+    assert glass.property("shaderActive") is True
+    assert _wait_until(lambda: abs(_left_in_scene() - 100) < 3)
+    holder.setProperty("x", 300)
+    assert _wait_until(lambda: abs(_left_in_scene() - 300) < 3)
+    assert glass.property("captureRect").width() > 600
+
+
+def test_licon_keeps_logical_size_in_layout_on_hidpi(qapp, qml_create):
+    # 以两倍 sourceSize 模拟高分屏
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+import components 1.0
+
+ApplicationWindow {
+    width: 200
+    height: 100
+    visible: true
+
+    RowLayout {
+        LIcon { objectName: "icon"; name: "check"; size: 16; sourceSize: Qt.size(32, 32) }
+    }
+}
+"""
+    )
+    assert QTest.qWaitForWindowExposed(win)
+    QTest.qWait(50)
+    icon = win.findChild(QObject, "icon")
+    assert icon.property("implicitWidth") == 32
+    assert (icon.property("width"), icon.property("height")) == (16, 16)
+
+
+def test_button_content_stays_centered_when_wider_than_content(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 400
+    height: 200
+    visible: true
+
+    Column {
+        LButton { objectName: "iconOnly"; iconName: "download"; height: 40; width: 40 }
+        LButton { objectName: "stretched"; iconName: "plus"; text: "Add"; width: 300 }
+    }
+}
+"""
+    )
+    assert QTest.qWaitForWindowExposed(win)
+    QTest.qWait(50)
+    for name in ("iconOnly", "stretched"):
+        button = win.findChild(QQuickItem, name)
+        row = button.property("contentItem").childItems()[0]
+        center = row.mapToItem(button, QPointF(row.width() / 2, row.height() / 2))
+        assert abs(center.x() - button.width() / 2) <= 0.5
+        assert abs(center.y() - button.height() / 2) <= 0.5
+
+
+def test_menu_item_draws_single_check(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+
+ApplicationWindow {
+    width: 200
+    height: 100
+    visible: true
+
+    LMenuItem { objectName: "item"; text: "Name"; checkable: true; checked: true }
+}
+"""
+    )
+    assert win.findChild(QObject, "item").property("indicator") is None

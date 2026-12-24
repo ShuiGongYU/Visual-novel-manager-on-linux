@@ -10,15 +10,12 @@ QtObject {
     readonly property string accentKey: ThemeController.accent
     readonly property bool reduceTransparency: ThemeController.reduceTransparency
     readonly property bool performanceMode: ThemeController.performanceMode
-    readonly property string secondaryBackdropMode: ThemeController.secondaryBackdropMode
     readonly property bool liquidOptics: ThemeController.liquidOptics && !reduceTransparency && !Motion.reduceMotion
-    readonly property real accentBackdropTopAlpha: dark ? 0.18 : 0.34
-    readonly property real accentBackdropMidAlpha: dark ? 0.08 : 0.18
 
     // 亮暗切换弹簧插值，避免色彩瞬间跳变
     readonly property SpringValue _darkSpring: SpringValue {
         preset: Motion.fade
-        value: ThemeController.dark ? 1.0 : 0.0
+        settleOnLoad: true
         target: ThemeController.dark ? 1.0 : 0.0
     }
     readonly property real _t: _darkSpring.value
@@ -62,6 +59,13 @@ QtObject {
     readonly property color hoverFill: _mix(Qt.rgba(0, 0, 0, 0.06), Qt.rgba(1, 1, 1, 0.09))
     readonly property color pressedFill: _mix(Qt.rgba(0, 0, 0, 0.12), Qt.rgba(1, 1, 1, 0.16))
 
+    // 实色控件表面
+    readonly property color controlFill: _mix(Qt.rgba(0, 0, 0, 0.06), Qt.rgba(1, 1, 1, 0.09))
+    readonly property color controlHoverFill: _mix(Qt.rgba(0, 0, 0, 0.09), Qt.rgba(1, 1, 1, 0.13))
+    readonly property color controlPressedFill: _mix(Qt.rgba(0, 0, 0, 0.13), Qt.rgba(1, 1, 1, 0.17))
+    readonly property color controlSheen: _mix(Qt.rgba(1, 1, 1, 0.55), Qt.rgba(1, 1, 1, 0.12))
+    readonly property real controlSheenRestOpacity: 0.75
+
     // 强调色与焦点环
     readonly property color accent: ThemeController.accentColor
     readonly property color accentPressed: Qt.darker(accent, 1.12)
@@ -91,9 +95,9 @@ QtObject {
 
     // 系统语义色
     readonly property color success: _mix("#34C759", "#30D158")
-    readonly property color successText: _mix("#116629", "#30D158")
-    readonly property color successBadgeBg: _mix(Qt.rgba(0.92, 0.99, 0.93, 0.92), Qt.rgba(0.19, 0.82, 0.35, 0.24))
-    readonly property color successBorder: _mix(Qt.rgba(0.07, 0.40, 0.16, 0.38), Qt.rgba(0.19, 0.82, 0.35, 0.55))
+    readonly property color successText: _mix("#116629", "#4AE371")
+    readonly property color successBadgeBg: _mix(Qt.rgba(0.92, 0.99, 0.93, 0.92), Qt.rgba(0.06, 0.22, 0.11, 0.88))
+    readonly property color successBorder: _mix(Qt.rgba(0.07, 0.40, 0.16, 0.38), Qt.rgba(0.29, 0.89, 0.44, 0.55))
     readonly property color warning: _mix("#FF9500", "#FF9F0A")
     readonly property color danger: _mix("#FF3B30", "#FF453A")
     readonly property color successSubtle: Qt.rgba(success.r, success.g, success.b, dark ? 0.22 : 0.14)
@@ -102,32 +106,40 @@ QtObject {
 
     // 玻璃管线共享令牌（单阶段 mipmap LOD 折射管线）
     readonly property real glassDarkMix: _t
-    readonly property color glassFrostCenter: _mix("#f9fafc", "#2a2c31")
-    readonly property color glassFrostEdge: _mix("#e2e4e9", "#1c1d21")
-    readonly property real glassFrostOpacity: 0.56 - 0.08 * _t
+    readonly property color glassFrostCenter: _mix("#f9fafc", "#34363c")
+    readonly property color glassFrostEdge: _mix("#e2e4e9", "#2c2e34")
+    readonly property int glassOverscanMin: 16
+    readonly property int glassOverscanMax: 64
     readonly property color glassTintClear: _mix(Qt.rgba(1.0, 1.0, 1.0, 0.14), Qt.rgba(0.12, 0.13, 0.16, 0.20))
-    readonly property color glassTintNeutral: _mix(Qt.rgba(0.98, 0.98, 1.0, 0.52), Qt.rgba(0.14, 0.15, 0.18, 0.56))
+    readonly property color glassTintNeutral: _mix(Qt.rgba(0.98, 0.98, 1.0, 0.24), Qt.rgba(0.27, 0.28, 0.32, 0.24))
     readonly property color glassHighlight: _mix(Qt.rgba(1, 1, 1, 0.94), Qt.rgba(1, 1, 1, 0.46))
     readonly property color glassBorder: _mix(Qt.rgba(0, 0, 0, 0.10), Qt.rgba(1, 1, 1, 0.18))
-    readonly property real glassInnerShadow: 0.1
+    readonly property real glassInnerShadow: 0.03
     readonly property real glassShadowPad: 64
     readonly property real glassShadowRefHeight: 54
     readonly property real glassShadowMinScale: 0.28
+    // 弹层水滴形变：画布外扩余量与液颈融合半径范围
+    readonly property real glassMorphPad: 28
+    readonly property real glassMorphBlendMin: 26
+    readonly property real glassMorphBlendMax: 52
     // 透镜态（lens = 1）参数：强折射、放大与彩边
     readonly property real glassLensBevel: 18
     readonly property real glassLensRefract: 18
     readonly property real glassLensDispersion: 0.4
     readonly property real glassLensMagnification: 0.3
+    // 磨砂态边缘色散
+    readonly property real glassFrostDispersion: 0.18
     // 性能模式：固定 LOD 磨砂，低频刷新背景截取
-    readonly property int glassPerformanceInterval: 66
     readonly property real glassPerformanceTextureScale: 0.5
 
     // 玻璃三档令牌：磨砂 LOD、bevel、投影与实色降级色
     readonly property var glassThick: ({
         solid: _mix("#ECECEC", "#242426"),
         lodCenter: 0.5,
-        frostLod: 4.0,
-        lodEdge: 2.6,
+        frostLod: 5.2,
+        refract: 26,
+        frostOpacity: dark ? 0.80 : 0.82,
+        lodEdge: 2.8,
         bevelWidth: 28,
         saturationBoost: 1.16,
         brightnessBoost: dark ? 1.04 : 1.03,
@@ -139,7 +151,9 @@ QtObject {
     readonly property var glassRegular: ({
         solid: _mix("#FFFFFF", "#2A2A2D"),
         lodCenter: 0.35,
-        frostLod: 3.5,
+        frostLod: 4.2,
+        refract: 22,
+        frostOpacity: dark ? 0.54 : 0.56,
         lodEdge: 2.2,
         bevelWidth: 22,
         saturationBoost: 1.18,
@@ -152,7 +166,9 @@ QtObject {
     readonly property var glassThin: ({
         solid: _mix("#F5F5F7", "#303034"),
         lodCenter: 0.25,
-        frostLod: 3.0,
+        frostLod: 2.4,
+        refract: 18,
+        frostOpacity: dark ? 0.24 : 0.38,
         lodEdge: 1.8,
         bevelWidth: 18,
         saturationBoost: 1.20,
@@ -186,6 +202,9 @@ QtObject {
     readonly property int space3xl: 32
     readonly property int floatInset: 8
     readonly property int contentInset: 20
+    // 悬浮导航组件与窗口边缘的留白
+    readonly property int navInset: 12
+    readonly property real navEdgeFade: 0.72
 
     // 控件标准尺寸与状态参数
     readonly property int controlHeightSm: 24
@@ -225,12 +244,12 @@ QtObject {
     readonly property color reelBand: _mix(Qt.rgba(0, 0, 0, 0.06), Qt.rgba(1, 1, 1, 0.09))
     readonly property color backdropScrimLight: Qt.rgba(1, 1, 1, 0.42)
     readonly property color backdropScrimDark: Qt.rgba(0.06, 0.07, 0.09, 0.56)
-    readonly property real sweepFadeFrom: 0.45
 
     // 游戏库与英雄详情页尺寸及过渡令牌
     readonly property int featuredCardHeight: 158
     readonly property int featuredCardMaxCount: 3
     readonly property int cardMinWidth: 192
+    readonly property real itemEnterScale: 0.94
     readonly property real cardAspectRatio: 1.38
     readonly property real cardHoverLift: 4
     readonly property real cardHoverScale: 1.02
@@ -260,12 +279,16 @@ QtObject {
     readonly property color mediaGradientBottom: Qt.rgba(0, 0, 0, 0.78)
     readonly property color textOnMedia: "#FFFFFF"
     readonly property color textOnMediaSecondary: Qt.rgba(1, 1, 1, 0.78)
-    readonly property color detailStatCardBg: _mix(Qt.rgba(1, 1, 1, 0.48), Qt.rgba(0.08, 0.09, 0.12, 0.50))
-    readonly property color detailSectionBg: _mix(Qt.rgba(1, 1, 1, 0.42), Qt.rgba(0.08, 0.09, 0.12, 0.46))
-    readonly property color detailTransitionSurface: _mix(Qt.rgba(0.95, 0.96, 0.99, 0.94), Qt.rgba(0.08, 0.10, 0.14, 0.94))
+    readonly property color heroPillBg: Qt.rgba(1, 1, 1, 0.88)
+    readonly property color heroPillPressedBg: Qt.rgba(0.92, 0.92, 0.94, 0.96)
+    readonly property color heroPillBorder: Qt.rgba(0, 0, 0, 0.12)
+    readonly property color heroPillFg: "#1C1C1E"
+    readonly property color detailStatCardBg: _mix(Qt.rgba(1, 1, 1, 0.72), Qt.rgba(1, 1, 1, 0.06))
+    readonly property color detailSectionBg: _mix(Qt.rgba(1, 1, 1, 0.68), Qt.rgba(1, 1, 1, 0.05))
+    readonly property color detailTransitionSurface: _mix(Qt.rgba(0.95, 0.96, 0.99, 0.96), Qt.rgba(0.11, 0.11, 0.12, 0.96))
     readonly property color tableAltRow: _mix(Qt.rgba(0, 0, 0, 0.03), Qt.rgba(1, 1, 1, 0.04))
-    readonly property color listRowSurface: _mix(Qt.rgba(1, 1, 1, 0.44), Qt.rgba(0.10, 0.11, 0.14, 0.46))
-    readonly property color listRowHoverSurface: _mix(Qt.rgba(1, 1, 1, 0.66), Qt.rgba(0.15, 0.17, 0.22, 0.62))
+    readonly property color listRowSurface: _mix(Qt.rgba(1, 1, 1, 0.68), Qt.rgba(1, 1, 1, 0.05))
+    readonly property color listRowHoverSurface: _mix(Qt.rgba(1, 1, 1, 0.90), Qt.rgba(1, 1, 1, 0.10))
     readonly property int formSectionMaxWidth: 920
     readonly property int listCardHeight: 62
     readonly property int listCardIconBox: 36
@@ -295,7 +318,10 @@ QtObject {
             pixelSize: size,
             weight: weight,
             letterSpacing: tracking(size),
-            variableAxes: ({ "opsz": size })
+            // 原生渲染下微调会让小字号中文明显变粗
+            hintingPreference: Font.PreferNoHinting,
+            // 该轴下限为 14，更小的值画面相同，却会各自多载入一套字体
+            variableAxes: ({ "opsz": Math.max(14, size) })
         }
         if (features !== undefined)
             spec.features = features
@@ -314,7 +340,8 @@ QtObject {
     readonly property font mono: Qt.font({
         family: fontMono,
         pixelSize: fontSizeCallout,
-        weight: Font.Normal
+        weight: Font.Normal,
+        hintingPreference: Font.PreferNoHinting
     })
     readonly property font numeric: _makeFont(fontSizeBody, Font.DemiBold, ({ "tnum": 1 }))
 }

@@ -10,6 +10,7 @@ class EnvVarManagerModel(QObject):
     """全局环境变量管理表格视图模型，提供筛选、增删、上下移与持久化保存规则。"""
 
     rowsChanged = Signal()
+    rowStatesChanged = Signal()
     filterTextChanged = Signal()
     selectedIndexChanged = Signal()
     openedChanged = Signal()
@@ -23,6 +24,7 @@ class EnvVarManagerModel(QObject):
         self._selected_index = -1
         self._opened = False
         self._owner = ""
+        self.rowsChanged.connect(self.rowStatesChanged)
 
     @staticmethod
     def _tr(text: str) -> str:
@@ -50,6 +52,12 @@ class EnvVarManagerModel(QObject):
         return list(self._rows)
 
     rows = Property("QVariantList", get_rows, notify=rowsChanged)
+
+    def get_row_states(self) -> dict[str, dict[str, Any]]:
+        return {str(index): row for index, row in enumerate(self._rows)}
+
+    # 以行号为键；单行取值变化时只通知它，避免列表重建
+    rowStates = Property("QVariantMap", get_row_states, notify=rowStatesChanged)
 
     def get_filter_text(self) -> str:
         return self._filter_text
@@ -223,7 +231,9 @@ class EnvVarManagerModel(QObject):
         if field in ("name", "key"):
             query = self._filter_text.strip().casefold()
             row["visible"] = self._row_matches_filter(row, query)
-        self.rowsChanged.emit()
+            self.rowsChanged.emit()
+        else:
+            self.rowStatesChanged.emit()
 
     def save(self) -> tuple[list[dict[str, Any]], dict[str, bool]]:
         """按旧 get_vars 规则生成环境变量定义表与全局勾选状态。"""

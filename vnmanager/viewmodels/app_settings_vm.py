@@ -32,9 +32,11 @@ class AppSettingsModel(QObject):
 
     changed = Signal(str)
     revisionChanged = Signal()
+    screenshotLocationChanged = Signal()
     gameRunningChanged = Signal()
     gdriveLoggedInChanged = Signal()
     globalEnvVarsChanged = Signal()
+    globalEnvStatesChanged = Signal()
     errorOccurred = Signal(str, str)
     infoRequested = Signal(str, str)
 
@@ -59,6 +61,7 @@ class AppSettingsModel(QObject):
         self._game_running = bool(self._process_manager.active_runners)
         self._gdrive_logged_in = GdriveManager.is_logged_in()
         self._global_env_vars: list[dict[str, Any]] = []
+        self._global_env_states: dict[str, bool] = {}
 
         self._process_manager.game_started.connect(self._refresh_game_running)
         self._process_manager.game_stopped.connect(self._refresh_game_running)
@@ -91,6 +94,21 @@ class AppSettingsModel(QObject):
         self._revision += 1
         self.revisionChanged.emit()
         self.changed.emit(path)
+        if path == config.USER_CONF_SCREENSHOT_LOCATION:
+            self.screenshotLocationChanged.emit()
+
+    def get_screenshot_location(self) -> str:
+        return str(SettingsService.read(self._settings, config.USER_CONF_SCREENSHOT_LOCATION))
+
+    def set_screenshot_location(self, location: str) -> None:
+        self.setValue(config.USER_CONF_SCREENSHOT_LOCATION, str(location))
+
+    screenshotLocation = Property(
+        str,
+        get_screenshot_location,
+        set_screenshot_location,
+        notify=screenshotLocationChanged,
+    )
 
     def get_revision(self) -> int:
         return self._revision
@@ -324,25 +342,41 @@ class AppSettingsModel(QObject):
         stored = self._settings.get(config.USER_CONF_GLOBAL_VARIABLES, {})
         states = stored if isinstance(stored, dict) else {}
         items: list[dict[str, Any]] = []
+        next_states: dict[str, bool] = {}
         for var in self._env_variable_definitions():
             if not isinstance(var, dict) or not var.get("id"):
                 continue
             var_id = str(var["id"])
+            checked = bool(states.get(var_id, False))
+            next_states[var_id] = checked
             items.append(
                 {
                     "id": var_id,
                     "name": QCoreApplication.translate("Config", str(var.get("name") or var_id)),
                     "text": f"{var.get('key', '')}={var.get('value', '')}",
-                    "checked": bool(states.get(var_id, False)),
+                    "checked": checked,
                 }
             )
+        old_shape = [(it["id"], it["name"], it["text"]) for it in self._global_env_vars]
+        new_shape = [(it["id"], it["name"], it["text"]) for it in items]
         self._global_env_vars = items
-        self.globalEnvVarsChanged.emit()
+        states_changed = next_states != self._global_env_states
+        self._global_env_states = next_states
+        # 仅定义变化时通知重建列表，避免单纯勾选导致 Repeater 销毁重建复选框
+        if new_shape != old_shape:
+            self.globalEnvVarsChanged.emit()
+        if states_changed or new_shape != old_shape:
+            self.globalEnvStatesChanged.emit()
 
     def get_global_env_vars(self) -> list[dict[str, Any]]:
         return list(self._global_env_vars)
 
     globalEnvVars = Property("QVariantList", get_global_env_vars, notify=globalEnvVarsChanged)
+
+    def get_global_env_states(self) -> dict[str, bool]:
+        return dict(self._global_env_states)
+
+    globalEnvStates = Property("QVariantMap", get_global_env_states, notify=globalEnvStatesChanged)
 
     @Slot(str, bool)
     def setGlobalEnv(self, var_id: str, checked: bool) -> None:
@@ -350,11 +384,17 @@ class AppSettingsModel(QObject):
         if var_id not in {item["id"] for item in self._global_env_vars}:
             self.errorOccurred.emit(self._tr("Error"), self._tr("Unknown environment variable '{}'.").format(var_id))
             return
+        next_checked = bool(checked)
         stored = self._settings.get(config.USER_CONF_GLOBAL_VARIABLES, {})
         states = dict(stored) if isinstance(stored, dict) else {}
-        states[var_id] = bool(checked)
+        states[var_id] = next_checked
         self._settings.set(config.USER_CONF_GLOBAL_VARIABLES, states)
-        self._reload_global_env_vars()
+        self._global_env_states[var_id] = next_checked
+        for item in self._global_env_vars:
+            if item["id"] == var_id:
+                item["checked"] = next_checked
+                break
+        self.globalEnvStatesChanged.emit()
 
     @Slot()
     def openEnvManager(self) -> None:

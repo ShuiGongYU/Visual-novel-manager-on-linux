@@ -1,7 +1,7 @@
 from core import config
 import logging
 from pathlib import Path
-from core.runner_manager import RunnerManagerInterface
+from core.runner_manager import RunnerFetchError, RunnerManagerInterface
 from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -26,9 +26,10 @@ class RunnerManagerKron4ek(RunnerManagerInterface):
         query_url = f"{self.API_URL}?page={page}&per_page={per_page}"
         logger.info(f"Fetching page {page} of Kron4ek releases...")
         data = self.fetch_json(query_url)
-        
+
+        if not isinstance(data, list):
+            raise RunnerFetchError("invalid_json", f"Invalid release list response from {query_url}.")
         if not data:
-            logger.error(f"No data found for {query_url}")
             return []
 
         filtered_releases = []
@@ -36,19 +37,26 @@ class RunnerManagerKron4ek(RunnerManagerInterface):
             tag = release.get("tag_name", "")
             if "proton" in tag.lower(): continue
 
-            assets = [a["name"] for a in release.get("assets", [])]
-            has_amd64 = any("amd64.tar.xz" in a and "wow64" not in a for a in assets)
-            has_wow64 = any("amd64-wow64.tar.xz" in a for a in assets)
-            
+            # 只认下载时实际使用的原版构建，排除 staging / tkg
+            sizes = {a["name"]: a.get("size") or 0 for a in release.get("assets", [])}
+            amd64_name = f"wine-{tag}-amd64.tar.xz"
+            wow64_name = f"wine-{tag}-amd64-wow64.tar.xz"
+            has_amd64 = amd64_name in sizes
+            has_wow64 = wow64_name in sizes
+
             if has_amd64 or has_wow64:
+                published_at = str(release.get("published_at") or "")[:10]
                 filtered_releases.append({
                     "tag": tag,
                     "has_amd64": has_amd64,
-                    "has_wow64": has_wow64
+                    "has_wow64": has_wow64,
+                    "published_at": published_at,
+                    "amd64_size": sizes.get(amd64_name, 0),
+                    "wow64_size": sizes.get(wow64_name, 0),
                 })
         return filtered_releases
 
-    def get_runner_download(self, release_data, arch="wow64", progress_callback=None):
+    def get_runner_download(self, release_data, arch="wow64", progress_callback=None, cancel_event=None):
         """ Downloads the selected arch (wow64/amd64), preferring vanilla builds """
         tag = release_data['tag']
         key = "has_amd64" if arch == "amd64" else "has_wow64"
@@ -74,7 +82,12 @@ class RunnerManagerKron4ek(RunnerManagerInterface):
         target_asset = assets[target_name]
         dest_path = self.WINE_RUNNERS_PATH / target_name
         
-        if self.download_file(target_asset["browser_download_url"], dest_path, progress_callback=progress_callback):
+        if self.download_file(
+            target_asset["browser_download_url"],
+            dest_path,
+            progress_callback=progress_callback,
+            cancel_event=cancel_event,
+        ):
             logger.info(f"Runner {dest_path} downloaded sucessfully.")
             return dest_path
 

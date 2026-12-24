@@ -34,6 +34,10 @@ class _FakeMetadataService(QObject):
         self.sgdb_ok = sgdb_ok
         self.vndb_calls: list[tuple[str, str, str]] = []
         self.sgdb_calls: list[tuple[str, int]] = []
+        self.discard_calls: list[tuple[str, set[str]]] = []
+
+    def discard_source_detail(self, name: str, sources) -> None:
+        self.discard_calls.append((name, set(sources)))
 
     def fetch_vndb(self, name: str, vndb_id: str, current_cover_path: str = "") -> None:
         self.vndb_calls.append((name, vndb_id, current_cover_path))
@@ -248,6 +252,36 @@ def test_metadata_fetch_branches_and_api_key_error(qapp, monkeypatch):
     vm.editingFinished()
     vm.flush()
     assert len(meta.vndb_calls) == 1
+
+
+def test_create_mode_defaults_skip_variables_set_by_prefix(qapp, monkeypatch):
+    _setup_prefixes()
+    prefixes = json.loads(config.PREFIXES_DATA.read_text(encoding="utf-8"))
+    prefixes["wine-default"]["envvar"] = {"LANG": "zh_CN.UTF-8"}
+    config.PREFIXES_DATA.write_text(json.dumps(prefixes), encoding="utf-8")
+    SettingsManager().set(
+        config.USER_CONF_ENV_VARIABLE_LIST,
+        [
+            {"id": "lang", "name": "Japanese", "key": "LANG", "value": "ja_JP.UTF-8", "req": ""},
+            {"id": "tz", "name": "Tokyo", "key": "TZ", "value": "Asia/Tokyo", "req": ""},
+        ],
+    )
+    SettingsManager().set(config.USER_CONF_GLOBAL_VARIABLES, {"lang": True, "tz": True})
+
+    vm, _ = _make_vm(monkeypatch)
+    vm.startCreate()
+    vm.set_name("Layered")
+    vm.set_path("/games/layered.exe")
+    vm.setPrefix("wine-default")
+    assert [v["id"] for v in vm.envVars if v["checked"]] == ["tz"]
+
+    # 改选未设置该变量的容器后恢复全局默认
+    vm.setPrefix("proton-ge")
+    assert [v["id"] for v in vm.envVars if v["checked"]] == ["lang", "tz"]
+
+    vm.setPrefix("wine-default")
+    vm.flush()
+    assert GameManager.get_game("Layered").envvar == {"TZ": "Asia/Tokyo"}
 
 
 def test_json_parity_with_legacy_save_data(qapp, tmp_path, monkeypatch):

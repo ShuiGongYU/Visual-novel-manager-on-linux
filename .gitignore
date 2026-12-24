@@ -221,3 +221,6 @@ __marimo__/
 docs/
 AGENTS.md
 CLAUDE.md
+
+# 构建时生成的 Bangumi 应用凭据模块
+vnmanager/core/accounts/bangumi_app_creds.py

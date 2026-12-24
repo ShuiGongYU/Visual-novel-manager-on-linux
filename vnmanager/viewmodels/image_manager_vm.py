@@ -8,7 +8,6 @@ from core.game_manager import GameManager
 from core.model.game_card import GameCard
 from core.steamgrid_manager import SteamGridDbManager
 from core.system_utils import SystemUtils
-from services.cover_blur_service import CoverBlurService
 from services.workers.steamgrid_workers import SteamGridDbImagesWorker
 from services.workers.vndb_workers import VndbReleaseImagesWorker
 from viewmodels.language_manager import LanguageManager
@@ -500,6 +499,11 @@ class ImageManagerModel(QObject):
                 updates[url_field] = ""
 
         if updates:
+            # 封面已锁定时，游戏编辑器内手动换封面同步更新锁定值
+            if "cover_path" in updates and "cover" in self._current_game.meta_locks:
+                next_locks = dict(self._current_game.meta_locks)
+                next_locks["cover"] = updates["cover_path"]
+                updates["meta_locks"] = next_locks
             try:
                 GameManager.update_game(self._current_game.name, updates)
             except RuntimeError as exc:
@@ -507,8 +511,6 @@ class ImageManagerModel(QObject):
                 return False
             for field, value in updates.items():
                 setattr(self._current_game, field, value)
-            if updates.get("cover_path"):
-                CoverBlurService.get_instance().request_blur(updates["cover_path"])
 
         self.saved.emit(self._current_game.name)
         return True

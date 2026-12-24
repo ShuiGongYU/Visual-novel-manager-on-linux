@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 from PySide6.QtCore import Q_ARG, QMetaObject, Qt
 
@@ -108,3 +111,123 @@ QtObject {
     expected_rb = (100.0 * 200.0 * 0.55) / (200.0 + 0.55 * 100.0)
     assert helper.property("rb100") == pytest.approx(expected_rb, rel=1e-4)
     assert helper.property("rbZeroDim") == pytest.approx(0.0)
+
+
+def test_settle_on_load_starts_at_target_then_animates(qml_create):
+    spring = qml_create(
+        """
+import QtQuick
+import theme 1.0
+
+SpringValue {
+    property bool on: true
+    preset: Motion.fade
+    settleOnLoad: true
+    target: on ? 1 : 0
+}
+"""
+    )
+    assert spring.property("value") == 1.0
+    spring.setProperty("on", False)
+    assert spring.property("target") == 0.0
+    assert spring.property("value") > 0.5
+
+
+def test_snap_keeps_target_binding(qml_create):
+    spring = qml_create(
+        """
+import QtQuick
+import theme 1.0
+
+SpringValue {
+    property bool on: false
+    target: on ? 1 : 0
+}
+"""
+    )
+    QMetaObject.invokeMethod(spring, "snap", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 0.5))
+    assert spring.property("value") == 0.5
+    spring.setProperty("on", True)
+    assert spring.property("target") == 1.0
+
+
+def test_reduce_motion_mid_animation_settles(qml_create, qml_theme_controller):
+    qml_theme_controller.set_reduce_motion(False)
+    spring = _create_spring(qml_create, "Motion.fade")
+    spring.setProperty("target", 1.0)
+    try:
+        qml_theme_controller.set_reduce_motion(True)
+        assert spring.property("value") == 1.0
+        QMetaObject.invokeMethod(spring, "snap", Qt.ConnectionType.DirectConnection, Q_ARG("QVariant", 0.0))
+        assert spring.property("value") == 1.0
+    finally:
+        qml_theme_controller.set_reduce_motion(False)
+
+
+def test_glass_presets_overshoot(qml_create):
+    for name in ("press", "hoverX", "hoverY", "lens"):
+        spring = _create_spring(qml_create, f"Motion.{name}")
+        spring.setProperty("target", 1.0)
+        peak = 0.0
+        for _ in range(240):
+            _step(spring, 1.0 / 60.0)
+            peak = max(peak, spring.property("value"))
+        assert peak > 1.01, name
+        assert spring.property("value") == pytest.approx(1.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("singleton", ["Motion", "Theme"])
+def test_referenced_tokens_are_defined(singleton):
+    # QML 引用未定义的令牌只得到 undefined，不会报错
+    qml_dir = Path(__file__).resolve().parents[2] / "vnmanager" / "qml"
+    source = (qml_dir / "theme" / f"{singleton}.qml").read_text(encoding="utf-8")
+    defined = set(re.findall(r"(?:property \w+|property alias|function) (\w+)", source))
+    used = set()
+    for path in qml_dir.rglob("*.qml"):
+        used |= set(re.findall(rf"(?<![\w.]){singleton}\.([a-zA-Z_]\w*)", path.read_text(encoding="utf-8")))
+    assert used - defined == set()
+
+
+@pytest.mark.parametrize(
+    "preset",
+    ["Motion.standard", "Motion.quick", "Motion.dropletOpen", "Motion.press", "Motion.hoverX", "Motion.hoverY"],
+)
+def test_pixel_spring_stops_early_without_visible_jump(qml_create, preset):
+    spring = qml_create(
+        f"""
+import QtQuick
+import theme 1.0
+
+SpringValue {{
+    epsilon: Motion.pixelEpsilon
+    preset: {preset}
+}}
+"""
+    )
+    spring.setProperty("target", 200.0)
+    previous = 0.0
+    frames = 0
+    while not spring.property("settled") and frames < 240:
+        previous = spring.property("value")
+        _step(spring, 1.0 / 60.0)
+        frames += 1
+
+    assert spring.property("settled") is True
+    assert spring.property("value") == 200.0
+    # 停下的那一帧位移不可察觉
+    assert abs(200.0 - previous) < 0.2
+
+
+def test_standard_pixel_spring_settles_within_a_second(qml_create):
+    spring = qml_create(
+        """
+import QtQuick
+import theme 1.0
+
+SpringValue { epsilon: Motion.pixelEpsilon }
+"""
+    )
+    spring.setProperty("target", 200.0)
+    for _ in range(54):
+        _step(spring, 1.0 / 60.0)
+    assert spring.property("settled") is True

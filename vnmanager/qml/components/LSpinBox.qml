@@ -26,11 +26,9 @@ SpinBox {
         return isNaN(parsed) ? root.value : parsed
     }
 
-    background: Rectangle {
-        radius: Theme.radiusControl
-        color: Theme.secondaryFill
-        border.width: root.activeFocus ? Theme.focusRingWidth : Theme.borderWidth
-        border.color: root.activeFocus ? Theme.focusRing : Theme.separator
+    background: LControlSurface {
+        hovered: root.hovered
+        editing: root.activeFocus
     }
 
     contentItem: TextInput {

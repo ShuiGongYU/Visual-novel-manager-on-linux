@@ -82,6 +82,7 @@ def test_main_simplified_import_sheet_and_sidebar_progress(
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
+        import_center.openCenter()
         sheet = main_win.findChild(QObject, "importCenterSheet")
         start_btn = main_win.findChild(QObject, "startBatchImportButton")
         combo = main_win.findChild(QObject, "batchDefaultPrefixCombo")
@@ -136,3 +137,17 @@ def test_main_simplified_import_sheet_and_sidebar_progress(
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_add_library_opens_picker_before_sheet_is_created(qapp, qml_create, shell_fakes):
+    main_win = qml_create(QML_DIR / "Main.qml")
+    assert QTest.qWaitForWindowExposed(main_win)
+    assert main_win.findChild(QObject, "importCenterSheet") is None
+
+    shell_fakes["import_center"].openAddLibrary()
+
+    picker = main_win.findChild(QObject, "addLibraryFolderDialog")
+    assert picker is not None
+    assert _wait_until(lambda: picker.property("visible") is True)
+    assert main_win.findChild(QObject, "importCenterSheet").property("opened") is False
+    QMetaObject.invokeMethod(picker, "close")

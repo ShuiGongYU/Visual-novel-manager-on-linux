@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Optional
 
+from core.metadata.detail import GameDetail
 from core.model.game_card import normalize_str_list
 
 
@@ -37,6 +38,7 @@ class MetadataRecord:
     cover_url: str = ""
     source_ids: dict[str, str] = field(default_factory=dict)
     alternate_cover_urls: list[str] = field(default_factory=list)
+    detail: Optional[GameDetail] = None
 
     def __post_init__(self) -> None:
         self.title = str(self.title or "").strip()

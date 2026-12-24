@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import (
-    QAbstractListModel,
     QCoreApplication,
     QModelIndex,
     QObject,
@@ -18,11 +17,10 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
-from PySide6.QtGui import QColor, QImage
 
 from core import config
 from core.config import QT_TRANSLATE_NOOP
-from core.folder_manager import FolderManager
+from core.folder_manager import FAVORITES_ID, FolderManager
 from core.game_manager import GameManager
 from core.importing import SourceRepository, resolve_source_id
 from core.launchers.launcher_wine_game import LauncherWineGame
@@ -31,12 +29,11 @@ from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
-from services.cover_blur_service import CoverBlurService
 from services.desktop_service import DesktopService
 from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 from services.game_session_service import GameSessionService
-from services.workers.vndb_workers import VndbDevelopersBatchWorker
+from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_list_model import ContinueGamesModel, GameListModel
 from viewmodels.language_manager import LanguageManager
@@ -44,7 +41,7 @@ from viewmodels.language_manager import LanguageManager
 logger = logging.getLogger(__name__)
 
 _VALID_SORT_KEYS = ("latest", "playtime", "prefix", "name")
-_VALID_FILTER_KINDS = ("all", "status", "source", "ungrouped", "folder", "developer")
+_VALID_FILTER_KINDS = ("all", "status", "source", "ungrouped", "developer")
 # 启动中状态兜底清除超时（毫秒），防止外部异常未发信号导致转圈卡死
 _LAUNCHING_CLEAR_TIMEOUT_MS = 15000
 
@@ -58,7 +55,6 @@ _STATUS_SPECS = (
 _GROUP_EXPANDED_DEFAULTS = {
     "status": True,
     "sources": True,
-    "folders": True,
     "developers": False,
 }
 
@@ -77,7 +73,6 @@ class GameProxyModel(QSortFilterProxyModel):
         self._filter_value = ""
         self._sort_key = "latest"
         self._game_sources: dict[str, str] = {}
-        self._folder_games: dict[str, set[str]] = {}
 
         self.setSourceModel(source_model)
         self.setDynamicSortFilter(True)
@@ -94,11 +89,9 @@ class GameProxyModel(QSortFilterProxyModel):
     def set_filter_context(
         self,
         game_sources: dict[str, str],
-        folder_games: dict[str, set[str]],
     ) -> None:
         self.beginFilterChange()
         self._game_sources = dict(game_sources)
-        self._folder_games = {k: set(v) for k, v in folder_games.items()}
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
 
     def set_filter(self, kind: str, value: str = "") -> None:
@@ -137,8 +130,6 @@ class GameProxyModel(QSortFilterProxyModel):
             return self._game_sources.get(entry.name, "") == self._filter_value
         if self._filter_kind == "ungrouped":
             return self._game_sources.get(entry.name, "") == ""
-        if self._filter_kind == "folder":
-            return entry.name in self._folder_games.get(self._filter_value, set())
         if self._filter_kind == "developer":
             return self._filter_value in entry.developers
         return True
@@ -175,174 +166,23 @@ class GameProxyModel(QSortFilterProxyModel):
         return left.name.lower() < right.name.lower()
 
 
-class FolderGamePickerModel(QAbstractListModel):
-    """文件夹成员选择面板列表模型：支持名称搜索过滤与多选勾选。"""
-
-    NameRole = Qt.ItemDataRole.UserRole + 1
-    PrefixRole = Qt.ItemDataRole.UserRole + 2
-    CheckedRole = Qt.ItemDataRole.UserRole + 3
-
-    def __init__(self, parent: Optional[QObject] = None) -> None:
-        super().__init__(parent)
-        self._all_entries: list[tuple[str, str]] = []
-        self._checked_names: set[str] = set()
-        self._search_query = ""
-        self._visible_indices: list[int] = []
-
-    def rowCount(
-        self,
-        parent: QModelIndex | QPersistentModelIndex = QModelIndex(),
-    ) -> int:
-        if parent.isValid():
-            return 0
-        return len(self._visible_indices)
-
-    def roleNames(self) -> dict[int, bytes]:
-        return {
-            self.NameRole: b"name",
-            self.PrefixRole: b"prefix",
-            self.CheckedRole: b"checked",
-        }
-
-    def data(
-        self,
-        index: QModelIndex | QPersistentModelIndex,
-        role: int = Qt.ItemDataRole.DisplayRole,
-    ) -> Any:
-        if not index.isValid():
-            return None
-        row = index.row()
-        if row < 0 or row >= len(self._visible_indices):
-            return None
-        name, prefix = self._all_entries[self._visible_indices[row]]
-        if role in (self.NameRole, Qt.ItemDataRole.DisplayRole):
-            return name
-        if role == self.PrefixRole:
-            return prefix
-        if role == self.CheckedRole:
-            return name in self._checked_names
-        return None
-
-    def _rebuild_visible(self) -> None:
-        self.beginResetModel()
-        if not self._search_query:
-            self._visible_indices = list(range(len(self._all_entries)))
-        else:
-            q = self._search_query
-            self._visible_indices = [
-                i for i, (name, _) in enumerate(self._all_entries) if q in name.lower()
-            ]
-        self.endResetModel()
-
-    def load(self, entries: list[tuple[str, str]], checked_names: set[str]) -> None:
-        self._all_entries = sorted(entries, key=lambda item: item[0].lower())
-        self._checked_names = set(checked_names)
-        self._search_query = ""
-        self._rebuild_visible()
-
-    def set_search(self, query: str) -> None:
-        normalized = (query or "").strip().lower()
-        if normalized == self._search_query:
-            return
-        self._search_query = normalized
-        self._rebuild_visible()
-
-    def toggle_row(self, row: int) -> None:
-        if row < 0 or row >= len(self._visible_indices):
-            return
-        name, _ = self._all_entries[self._visible_indices[row]]
-        if name in self._checked_names:
-            self._checked_names.remove(name)
-        else:
-            self._checked_names.add(name)
-        idx = self.index(row, 0)
-        self.dataChanged.emit(idx, idx, [self.CheckedRole])
-
-    def selected_names(self) -> list[str]:
-        return [name for name, _ in self._all_entries if name in self._checked_names]
-
-
-_COVER_ACCENT_CACHE: dict[str, QColor] = {}
-
-
-def _extract_cover_accent(cover_url: Any) -> QColor:
-    """从封面缩略图提取柔和氛围主色并缓存，无有效封面或纯灰图返回透明色。"""
-    if not cover_url:
-        return QColor(0, 0, 0, 0)
-    if isinstance(cover_url, QUrl):
-        cache_key = cover_url.toString()
-        local_path = cover_url.toLocalFile() if cover_url.isLocalFile() else ""
-    else:
-        raw = str(cover_url)
-        cache_key = raw
-        local_path = QUrl(raw).toLocalFile() if raw.startswith("file:") else raw
-
-    if not cache_key:
-        return QColor(0, 0, 0, 0)
-    cached = _COVER_ACCENT_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
-
-    if not local_path or not Path(local_path).is_file():
-        return QColor(0, 0, 0, 0)
-
-    img = QImage(local_path)
-    if img.isNull():
-        return QColor(0, 0, 0, 0)
-
-    thumb = img.scaled(16, 16, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.FastTransformation)
-    r_sum = 0.0
-    g_sum = 0.0
-    b_sum = 0.0
-    w_sum = 0.0
-    for y in range(thumb.height()):
-        for x in range(thumb.width()):
-            c = thumb.pixelColor(x, y)
-            if c.alpha() < 128:
-                continue
-            sat = c.hslSaturationF()
-            lig = c.lightnessF()
-            # 过滤近黑、近白与极低饱和灰区，优先提取有氛围感的色彩
-            if sat < 0.12 or lig < 0.10 or lig > 0.92:
-                continue
-            weight = sat * (1.0 - abs(lig - 0.5) * 1.4)
-            if weight <= 0.0:
-                continue
-            r_sum += c.redF() * weight
-            g_sum += c.greenF() * weight
-            b_sum += c.blueF() * weight
-            w_sum += weight
-
-    result = QColor(0, 0, 0, 0)
-    if w_sum > 0.0:
-        result = QColor.fromRgbF(
-            min(1.0, max(0.0, r_sum / w_sum)),
-            min(1.0, max(0.0, g_sum / w_sum)),
-            min(1.0, max(0.0, b_sum / w_sum)),
-            1.0,
-        )
-    if len(_COVER_ACCENT_CACHE) >= 128:
-        _COVER_ACCENT_CACHE.clear()
-    _COVER_ACCENT_CACHE[cache_key] = result
-    return result
-
-
 class LibraryViewModel(QObject):
     """游戏库页面视图模型：过滤、平铺排序、状态/标签/开发商分类、会话启停。"""
 
     searchTextChanged = Signal()
+    searchActiveChanged = Signal()
     sortKeyChanged = Signal()
     filterChanged = Signal()
     sidebarGroupsChanged = Signal()
     selectedNameChanged = Signal()
     selectedGameChanged = Signal()
-    selectedCoverBlurUrlChanged = Signal()
     launchingNameChanged = Signal()
     countsChanged = Signal()
     availablePrefixesChanged = Signal()
-    fillingDevelopersChanged = Signal()
     gameDeleted = Signal(str)
     logsRequested = Signal(str)
+    foldersChanged = Signal()
+    gameStatusChanged = Signal(str, str)
 
     errorOccurred = Signal(str, str)
     launchCrashOccurred = Signal(str, str, str)
@@ -372,15 +212,11 @@ class LibraryViewModel(QObject):
         self._session = GameSessionService.get_instance()
         self._process_mgr = GameProcessManager.get_instance()
         self._metadata_service = GameMetadataService.get_instance()
-        self._cover_blur_service = CoverBlurService.get_instance()
         self._folder_mgr = FolderManager()
 
         self._list_model = GameListModel(self)
         self._proxy = GameProxyModel(self._list_model, parent=self)
         self._continue_model = ContinueGamesModel(self._list_model, limit=3, parent=self)
-        self._folder_picker_model = FolderGamePickerModel(self)
-        self._folder_picker_id = ""
-        self._pending_new_game_folder_id = ""
 
         self._search_text = ""
         self._debounced_query = ""
@@ -394,7 +230,6 @@ class LibraryViewModel(QObject):
         self._filter_kind = "all"
         self._filter_value = ""
         self._selected_name = ""
-        self._preview_name = ""
         self._launching_name = ""
         self._launch_clear_timer = QTimer(self)
         self._launch_clear_timer.setSingleShot(True)
@@ -403,10 +238,6 @@ class LibraryViewModel(QObject):
         self._ordered_tags: list[str] = []
         self._sidebar_groups: list[dict[str, Any]] = []
         self._session_stats: dict[str, dict[str, str]] = {}
-        self._fill_dev_worker: Optional[VndbDevelopersBatchWorker] = None
-        self._retired_dev_workers: set[VndbDevelopersBatchWorker] = set()
-        self._fill_dev_targets: list[tuple[str, str]] = []
-        self._fill_dev_no_id_skipped: int = 0
 
         self._proxy.rowsInserted.connect(self._emit_counts)
         self._proxy.rowsRemoved.connect(self._emit_counts)
@@ -417,8 +248,6 @@ class LibraryViewModel(QObject):
         self._process_mgr.game_stopped.connect(self._on_game_stopped)
         self._process_mgr.tracking_updated.connect(self._on_tracking_updated)
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
-        self._cover_blur_service.blur_ready.connect(self._on_cover_blur_ready)
-        self.selectedGameChanged.connect(self.selectedCoverBlurUrlChanged)
 
         self._session.launch_requested_prompt.connect(self.failurePrompt)
         self._session.preflight_warning_prompt.connect(self.preflightWarningPrompt)
@@ -501,11 +330,6 @@ class LibraryViewModel(QObject):
 
     launchingName = Property(str, get_launching_name, notify=launchingNameChanged)
 
-    def get_folder_picker_model(self) -> FolderGamePickerModel:
-        return self._folder_picker_model
-
-    folderPickerModel = Property(QObject, get_folder_picker_model, constant=True)
-
     def get_total_count(self) -> int:
         return self._list_model.rowCount()
 
@@ -540,8 +364,17 @@ class LibraryViewModel(QObject):
 
     searchText = Property(str, get_search_text, set_search_text, notify=searchTextChanged)
 
+    def get_search_active(self) -> bool:
+        return self._debounced_query.strip() != ""
+
+    # 随防抖后的过滤一起翻转，供界面与网格同步切换
+    searchActive = Property(bool, get_search_active, notify=searchActiveChanged)
+
     def _apply_search(self) -> None:
+        was_active = self.get_search_active()
         self._debounced_query = self._search_text
+        if self.get_search_active() != was_active:
+            self.searchActiveChanged.emit()
         self._proxy.set_search_query(self._debounced_query)
         self.countsChanged.emit()
 
@@ -595,7 +428,7 @@ class LibraryViewModel(QObject):
         """原子切换当前侧栏分类筛选条件。"""
         norm_kind = kind if kind in _VALID_FILTER_KINDS else "all"
         norm_val = "" if norm_kind in ("all", "ungrouped") else (value or "").strip()
-        if norm_kind in ("status", "source", "folder", "developer") and not norm_val:
+        if norm_kind in ("status", "source", "developer") and not norm_val:
             norm_kind = "all"
             norm_val = ""
         if norm_kind == self._filter_kind and norm_val == self._filter_value:
@@ -615,15 +448,6 @@ class LibraryViewModel(QObject):
         return list(self._ordered_tags)
 
     allTags = Property("QStringList", get_all_tags, notify=sidebarGroupsChanged)
-
-    def get_filling_developers(self) -> bool:
-        return self._fill_dev_worker is not None
-
-    fillingDevelopers = Property(
-        bool,
-        get_filling_developers,
-        notify=fillingDevelopersChanged,
-    )
 
     def get_selected_name(self) -> str:
         return self._selected_name
@@ -668,6 +492,7 @@ class LibraryViewModel(QObject):
             "isRunning": entry.is_running,
             "isWine": entry.is_wine,
             "vndb": entry.vndb,
+            "sessionTracked": bool(stats),
             "sessionLength": stats.get("session_length", "00:00:00"),
             "sessionPlaytime": stats.get("session_playtime", "00:00:00"),
             "sessionTotalPlaytime": stats.get("total_playtime", "00:00:00"),
@@ -675,70 +500,6 @@ class LibraryViewModel(QObject):
         }
 
     selectedGame = Property("QVariantMap", get_selected_game, notify=selectedGameChanged)
-
-    def get_selected_cover_accent(self) -> QColor:
-        if not self._selected_name:
-            return QColor(0, 0, 0, 0)
-        entry = self._list_model.entry_by_name(self._selected_name)
-        if entry is None or not entry.cover_url:
-            return QColor(0, 0, 0, 0)
-        return _extract_cover_accent(entry.cover_url)
-
-    selectedCoverAccent = Property(QColor, get_selected_cover_accent, notify=selectedGameChanged)
-
-    def _cover_local_path_for(self, name: str) -> str:
-        if not name:
-            return ""
-        entry = self._list_model.entry_by_name(name)
-        if entry is None or not entry.cover_url:
-            return ""
-        if isinstance(entry.cover_url, QUrl):
-            return entry.cover_url.toLocalFile() if entry.cover_url.isLocalFile() else ""
-        raw = str(entry.cover_url)
-        return QUrl(raw).toLocalFile() if raw.startswith("file:") else raw
-
-    def _active_backdrop_name(self) -> str:
-        return self._preview_name if self._preview_name else self._selected_name
-
-    def _selected_cover_local_path(self) -> str:
-        return self._cover_local_path_for(self._active_backdrop_name())
-
-    @Slot(str)
-    def setBackdropPreview(self, name: str) -> None:
-        val = (name or "").strip()
-        if val == self._preview_name:
-            return
-        self._preview_name = val
-        self.selectedCoverBlurUrlChanged.emit()
-
-    @Slot()
-    def clearBackdropPreview(self) -> None:
-        if not self._preview_name:
-            return
-        self._preview_name = ""
-        self.selectedCoverBlurUrlChanged.emit()
-
-    def get_selected_cover_blur_url(self) -> str:
-        local_path = self._selected_cover_local_path()
-        if not local_path:
-            return ""
-        cached_url = self._cover_blur_service.get_cached_url(local_path)
-        if cached_url:
-            return cached_url
-        self._cover_blur_service.request_blur(local_path)
-        return ""
-
-    selectedCoverBlurUrl = Property(str, get_selected_cover_blur_url, notify=selectedCoverBlurUrlChanged)
-
-    def _on_cover_blur_ready(self, source_path: str, _blur_path: str) -> None:
-        local_path = self._selected_cover_local_path()
-        if not local_path:
-            return
-        try:
-            if Path(source_path).resolve() == Path(local_path).resolve():
-                self.selectedCoverBlurUrlChanged.emit()
-        except OSError:
-            pass
 
     def _group_expanded(self, group_id: str) -> bool:
         default = _GROUP_EXPANDED_DEFAULTS.get(group_id, True)
@@ -789,20 +550,17 @@ class LibraryViewModel(QObject):
         self._ordered_tags = self._sync_saved_tags()
 
         sources = SourceRepository.list_sources()
-        folders = self._folder_mgr.list_folders()
 
         status_counts: dict[str, int] = {key: 0 for key in VALID_STATUSES}
         source_counts: dict[str, int] = {src.id: 0 for src in sources}
         ungrouped_count = 0
         dev_counts: dict[str, int] = {}
         game_sources: dict[str, str] = {}
-        valid_game_names: set[str] = set()
 
         for row in range(self._list_model.rowCount()):
             entry = self._list_model.item_at(row)
             if entry is None:
                 continue
-            valid_game_names.add(entry.name)
             st = entry.status if entry.status in status_counts else "not_started"
             status_counts[st] += 1
 
@@ -816,11 +574,7 @@ class LibraryViewModel(QObject):
             for dev in entry.developers:
                 dev_counts[dev] = dev_counts.get(dev, 0) + 1
 
-        folder_games_map: dict[str, set[str]] = {
-            f["id"]: {g for g in f["games"] if g in valid_game_names}
-            for f in folders
-        }
-        self._proxy.set_filter_context(game_sources, folder_games_map)
+        self._proxy.set_filter_context(game_sources)
 
         groups: list[dict[str, Any]] = [
             {
@@ -865,27 +619,6 @@ class LibraryViewModel(QObject):
                 "title": self._tr("Directories"),
                 "expanded": self._group_expanded("sources"),
                 "items": source_items,
-            }
-        )
-
-        folder_items: list[dict[str, Any]] = [
-            {
-                "filterKind": "folder",
-                "filterValue": f["id"],
-                "text": f["name"],
-                "icon": "folder",
-                "count": len(folder_games_map.get(f["id"], set())),
-                "canMoveUp": idx > 0,
-                "canMoveDown": idx < len(folders) - 1,
-            }
-            for idx, f in enumerate(folders)
-        ]
-        groups.append(
-            {
-                "id": "folders",
-                "title": self._tr("Folders"),
-                "expanded": self._group_expanded("folders"),
-                "items": folder_items,
             }
         )
 
@@ -940,6 +673,7 @@ class LibraryViewModel(QObject):
         self.countsChanged.emit()
         if game == self._selected_name:
             self.selectedGameChanged.emit()
+        self.gameStatusChanged.emit(game, status)
 
     @Slot(str, "QVariantList")
     def setGameTags(self, game: str, tags: list[Any]) -> None:
@@ -974,35 +708,11 @@ class LibraryViewModel(QObject):
         try:
             created = self._folder_mgr.create(name)
         except ValueError as exc:
-            self.toastRequested.emit(str(exc), "warning")
+            self.toastRequested.emit(CollectionsViewModel.translate_error(exc), "warning")
             return ""
-        self._rebuild_sidebar_groups()
-        self.countsChanged.emit()
+        self.selectedGameChanged.emit()
+        self.foldersChanged.emit()
         return created["id"]
-
-    @Slot(str, str, result=bool)
-    def renameFolder(self, folder_id: str, new_name: str) -> bool:
-        try:
-            self._folder_mgr.rename(folder_id, new_name)
-        except ValueError as exc:
-            self.toastRequested.emit(str(exc), "warning")
-            return False
-        self._rebuild_sidebar_groups()
-        self.countsChanged.emit()
-        return True
-
-    @Slot(str, result=bool)
-    def deleteFolder(self, folder_id: str) -> bool:
-        if not self._folder_mgr.delete(folder_id):
-            return False
-        if self._filter_kind == "folder" and self._filter_value == folder_id:
-            self._filter_kind = "all"
-            self._filter_value = ""
-            self._proxy.set_filter("all", "")
-            self.filterChanged.emit()
-        self._rebuild_sidebar_groups()
-        self.countsChanged.emit()
-        return True
 
     @Slot(str, str, result=bool)
     def toggleGameFolder(self, game: str, folder_id: str) -> bool:
@@ -1017,8 +727,8 @@ class LibraryViewModel(QObject):
             except ValueError:
                 return False
             in_folder = True
-        self._rebuild_sidebar_groups()
-        self.countsChanged.emit()
+        self.selectedGameChanged.emit()
+        self.foldersChanged.emit()
         return in_folder
 
     @Slot(str, str, result=bool)
@@ -1030,81 +740,18 @@ class LibraryViewModel(QObject):
         except ValueError:
             return False
         if added:
-            self._rebuild_sidebar_groups()
-            self.countsChanged.emit()
+            self.selectedGameChanged.emit()
+            self.foldersChanged.emit()
         return added
 
     @Slot(str, result="QStringList")
     def foldersOfGame(self, game: str) -> list[str]:
         return self._folder_mgr.folders_of(game)
 
-    @Slot(str, int, result=bool)
-    def moveFolder(self, folder_id: str, offset: int) -> bool:
-        if not self._folder_mgr.move(folder_id, offset):
-            return False
-        self._rebuild_sidebar_groups()
-        return True
-
-    @Slot(str, int, result=bool)
-    def reorderFolder(self, folder_id: str, target_index: int) -> bool:
-        folders = self._folder_mgr.list_folders()
-        ids = [f["id"] for f in folders]
-        if folder_id not in ids or len(ids) <= 1:
-            return False
-        clamped = max(0, min(len(ids) - 1, int(target_index)))
-        cur_idx = ids.index(folder_id)
-        if cur_idx == clamped:
-            return False
-        ids.pop(cur_idx)
-        ids.insert(clamped, folder_id)
-        if not self._folder_mgr.reorder(ids):
-            return False
-        self._rebuild_sidebar_groups()
-        return True
-
-    @Slot(str)
-    def openFolderPicker(self, folder_id: str) -> None:
-        self._folder_picker_id = folder_id or ""
-        entries = [
-            (entry.name, entry.prefix)
-            for row in range(self._list_model.rowCount())
-            if (entry := self._list_model.item_at(row)) is not None
-        ]
-        folders = self._folder_mgr.list_folders()
-        target = next((f for f in folders if f["id"] == self._folder_picker_id), None)
-        checked = set(target["games"]) if target is not None else set()
-        self._folder_picker_model.load(entries, checked)
-
-    @Slot(str)
-    def setFolderPickerSearch(self, query: str) -> None:
-        self._folder_picker_model.set_search(query)
-
-    @Slot(int)
-    def toggleFolderPickerRow(self, row: int) -> None:
-        self._folder_picker_model.toggle_row(row)
-
-    @Slot(result=bool)
-    def commitFolderPicker(self) -> bool:
-        if not self._folder_picker_id:
-            return False
-        ok = self._folder_mgr.set_games(
-            self._folder_picker_id,
-            self._folder_picker_model.selected_names(),
-        )
-        self._folder_picker_id = ""
-        if not ok:
-            return False
-        self._rebuild_sidebar_groups()
-        self.countsChanged.emit()
-        return True
-
-    @Slot(str)
-    def setPendingNewGameFolder(self, folder_id: str) -> None:
-        self._pending_new_game_folder_id = str(folder_id or "").strip()
-
     @Slot()
-    def clearPendingNewGameFolder(self) -> None:
-        self._pending_new_game_folder_id = ""
+    def syncFolders(self) -> None:
+        """供 CollectionsViewModel 双向同步，不向外再发 foldersChanged。"""
+        self.selectedGameChanged.emit()
 
     @Slot(str, result="QVariantMap")
     def menuStateFor(self, name: str) -> dict[str, Any]:
@@ -1112,6 +759,7 @@ class LibraryViewModel(QObject):
         is_wine = entry.is_wine if entry is not None else False
         is_running = self._session.is_running(name)
         th_settings = self._user_settings.get(config.USER_CONF_TEXTHOOKER, {})
+        all_fids = self._folder_mgr.folders_of(name)
         return {
             "name": name,
             "isRunning": is_running,
@@ -1120,10 +768,12 @@ class LibraryViewModel(QObject):
             "advancedSupported": self._platform.supports(Feature.ADVANCED_SETTINGS),
             "steamSupported": self._platform.supports(Feature.STEAM_SHORTCUTS),
             "status": entry.status if entry is not None else "not_started",
-            "folders": self._folder_mgr.folders_of(name),
+            "isFavorite": FAVORITES_ID in all_fids,
+            "folders": [fid for fid in all_fids if fid != FAVORITES_ID],
             "allFolders": [
                 {"id": f["id"], "name": f["name"]}
                 for f in self._folder_mgr.list_folders()
+                if f["id"] != FAVORITES_ID
             ],
         }
 
@@ -1169,15 +819,6 @@ class LibraryViewModel(QObject):
         except RuntimeError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
 
-    def _prune_cover_blur_orphans(self) -> None:
-        # 从 GameManager 读取全量游戏，避免过滤/搜索状态下误删其他游戏的缓存
-        valid_paths = []
-        for card in GameManager.list_games().values():
-            local_cover = SystemUtils.get_cover_path(card.cover_path, card.vndb)
-            if local_cover:
-                valid_paths.append(local_cover)
-        self._cover_blur_service.schedule_prune_orphans(valid_paths)
-
     @Slot(str)
     def delete(self, name: str) -> None:
         try:
@@ -1186,7 +827,6 @@ class LibraryViewModel(QObject):
                     self._selected_name = ""
                     self.selectedNameChanged.emit()
                 self.refresh()
-                self._prune_cover_blur_orphans()
                 self.gameDeleted.emit(name)
         except RuntimeError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
@@ -1312,13 +952,6 @@ class LibraryViewModel(QObject):
 
     @Slot(str, str)
     def onGameSaved(self, original_name: str, new_name: str) -> None:
-        pending_folder = self._pending_new_game_folder_id
-        if original_name == "" and pending_folder and new_name:
-            self._pending_new_game_folder_id = ""
-            try:
-                self._folder_mgr.add_game(pending_folder, new_name)
-            except ValueError:
-                pass
         self.refresh()
         if new_name:
             self.set_selected_name(new_name)
@@ -1329,7 +962,6 @@ class LibraryViewModel(QObject):
             self._selected_name = ""
             self.selectedNameChanged.emit()
         self.refresh()
-        self._prune_cover_blur_orphans()
 
     @Slot(str)
     def openLogs(self, name: str) -> None:
@@ -1339,119 +971,6 @@ class LibraryViewModel(QObject):
     @Slot(str)
     def clearSessionStats(self, name: str) -> None:
         self._on_tracking_stopped(name)
-
-    @staticmethod
-    def _valid_vndb_id(raw: Any) -> str:
-        val = str(raw or "").strip()
-        if not val or val.lower().startswith("sgdb"):
-            return ""
-        return val
-
-    @Slot()
-    def fillDevelopers(self) -> None:
-        """后台批量补全所有含有效 VNDB ID 游戏的开发商。"""
-        if self._fill_dev_worker is not None:
-            return
-        games = GameManager.list_games()
-        targets: list[tuple[str, str]] = []
-        no_id_skipped = 0
-        for game_name, card in games.items():
-            vid = self._valid_vndb_id(card.vndb)
-            if vid:
-                targets.append((game_name, vid))
-            else:
-                no_id_skipped += 1
-        self._start_fill_developers(targets, no_id_skipped)
-
-    @Slot(str)
-    def fillGameDeveloper(self, name: str) -> None:
-        """仅针对指定游戏从 VNDB 补全开发商。"""
-        if self._fill_dev_worker is not None:
-            return
-        card = GameManager.get_game(name)
-        if card is None:
-            return
-        vid = self._valid_vndb_id(card.vndb)
-        if not vid:
-            self.toastRequested.emit(self._tr("No VNDB ID set for this game"), "warning")
-            return
-        self._start_fill_developers([(name, vid)], 0)
-
-    def _start_fill_developers(
-        self,
-        targets: list[tuple[str, str]],
-        no_id_skipped: int,
-    ) -> None:
-        if not targets:
-            self.toastRequested.emit(
-                self._tr("Filled {filled}, skipped {skipped}").format(
-                    filled=0,
-                    skipped=no_id_skipped,
-                ),
-                "success",
-            )
-            return
-
-        worker = VndbDevelopersBatchWorker([vid for _, vid in targets])
-        self._fill_dev_worker = worker
-        self._fill_dev_targets = targets
-        self._fill_dev_no_id_skipped = no_id_skipped
-        self.fillingDevelopersChanged.emit()
-        worker.batch_finished.connect(
-            lambda res, w=worker: self._on_fill_developers_finished(w, res)
-        )
-        worker.finished.connect(
-            lambda w=worker: self._retired_dev_workers.discard(w)
-        )
-        worker.start()
-
-    def _on_fill_developers_finished(
-        self,
-        worker: VndbDevelopersBatchWorker,
-        mapped: Optional[dict[str, list[str]]],
-    ) -> None:
-        if worker is not self._fill_dev_worker:
-            return
-        targets = self._fill_dev_targets
-        no_id_skipped = self._fill_dev_no_id_skipped
-        self._retired_dev_workers.add(worker)
-        self._fill_dev_worker = None
-        self._fill_dev_targets = []
-        self._fill_dev_no_id_skipped = 0
-        self.fillingDevelopersChanged.emit()
-
-        if mapped is None:
-            self.toastRequested.emit(
-                self._tr("Failed to fetch developers from VNDB"),
-                "error",
-            )
-            return
-
-        by_lower = {k.lower(): v for k, v in mapped.items()}
-        filled = 0
-        skipped = no_id_skipped
-        for game_name, vid in targets:
-            devs = mapped.get(vid) if vid in mapped else by_lower.get(vid.lower())
-            if devs is None:
-                skipped += 1
-                continue
-            card = GameManager.get_game(game_name)
-            if card is None:
-                skipped += 1
-                continue
-            card.developers = list(devs)
-            GameManager.update_game(game_name, card.to_dict())
-            filled += 1
-
-        if filled > 0:
-            self.refresh()
-        self.toastRequested.emit(
-            self._tr("Filled {filled}, skipped {skipped}").format(
-                filled=filled,
-                skipped=skipped,
-            ),
-            "success",
-        )
 
     def _on_metadata_updated(self, name: str) -> None:
         self._list_model.refreshGame(name)

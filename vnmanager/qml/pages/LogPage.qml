@@ -66,26 +66,17 @@ Item {
         }
     }
 
-    Rectangle {
+    LTextArea {
+        id: logArea
+        objectName: "logTextArea"
         anchors.fill: parent
-        anchors.topMargin: root.topContentInset
         anchors.leftMargin: Theme.contentInset
         anchors.rightMargin: Theme.contentInset
-        anchors.bottomMargin: root.bottomContentInset
-        radius: Theme.radiusPanel
-        color: Theme.detailSectionBg
-        border.width: Theme.borderWidth
-        border.color: Theme.separator
-        clip: true
-
-        LTextArea {
-            id: logArea
-            objectName: "logTextArea"
-            anchors.fill: parent
-            anchors.margins: Theme.spaceSm
-            mono: true
-            readOnly: true
-            wrapMode: TextEdit.NoWrap
-        }
+        background: null
+        mono: true
+        readOnly: true
+        wrapMode: TextEdit.NoWrap
+        topContentInset: root.topContentInset
+        bottomContentInset: root.bottomContentInset
     }
 }

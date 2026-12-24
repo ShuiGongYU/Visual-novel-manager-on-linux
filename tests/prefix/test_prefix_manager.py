@@ -221,3 +221,205 @@ def test_set_prefix_dpi_thresholds(tmp_path, monkeypatch, height, disable, expec
     else:
         assert len(calls) == 1
         assert expected_dpi in calls[0]
+
+
+def test_set_prefix_dpi_when_resolution_is_none(tmp_path, monkeypatch, caplog):
+    prefix_dir = config.PREFIXES_DIR / "dpi-none"
+    prefix_dir.mkdir(parents=True)
+    _write_prefixes({"dpi-none": {"name": "dpi-none", "path": str(prefix_dir), "runner": str(tmp_path / "wine"), "type": "wine"}})
+
+    monkeypatch.setattr(SystemUtils, "get_mainscreen_resolution", lambda: None)
+    calls = []
+    monkeypatch.setattr(ExecutionManager, "run", lambda cmd, env, **kwargs: calls.append(cmd))
+
+    pm = PrefixManager("dpi-none")
+    with caplog.at_level("WARNING"):
+        pm.set_prefix_dpi(disable=False)
+    assert calls == []
+    assert any("resolution" in r.message.lower() for r in caplog.records)
+
+    caplog.clear()
+    with caplog.at_level("WARNING"):
+        pm.set_prefix_dpi(disable=True)
+    assert len(calls) == 1
+    assert "96" in calls[0]
+    assert any("resolution" in r.message.lower() for r in caplog.records)
+
+
+def test_corrupted_prefixes_json_preserves_file_and_blocks_writes(caplog):
+    raw_corrupt = "{broken json"
+    config.PREFIXES_DATA.write_text(raw_corrupt, encoding="utf-8")
+
+    # 只读入口记录日志但不崩溃、不覆盖
+    with caplog.at_level("ERROR"):
+        assert PrefixManager.get_prefix_json() == {}
+        assert PrefixManager.get_prefix_info("any") is None
+    assert config.PREFIXES_DATA.read_text(encoding="utf-8") == raw_corrupt
+    assert any("prefixes metadata" in r.message.lower() for r in caplog.records)
+
+    # 写入入口必须抛 RuntimeError 且保留原文件
+    pm = PrefixManager("p1")
+    pm.runner_path = config.WINE_RUNNERS_DIR / "wine-10"
+    pm.type = "wine"
+    with pytest.raises(RuntimeError, match="corrupted"):
+        pm._save_metadata()
+    assert config.PREFIXES_DATA.read_text(encoding="utf-8") == raw_corrupt
+
+    with pytest.raises(RuntimeError, match="corrupted"):
+        pm.delete_prefix()
+    assert config.PREFIXES_DATA.read_text(encoding="utf-8") == raw_corrupt
+
+
+@pytest.mark.parametrize("rename_return", [False, None])
+def test_rename_prefix_aborts_when_folder_rename_fails(tmp_path, monkeypatch, rename_return):
+    old_dir = config.PREFIXES_DIR / "keep-me"
+    old_dir.mkdir(parents=True)
+    _write_prefixes({"keep-me": {"name": "keep-me", "path": str(old_dir), "runner": "/r", "type": "wine"}})
+    GameManager.add_game("/games/g.exe", "G1", "keep-me", "v1")
+
+    monkeypatch.setattr(SystemUtils, "rename_folder", lambda src, dst: rename_return)
+
+    pm = PrefixManager("keep-me")
+    assert pm.rename_prefix("new-name") is False
+    assert pm.name == "keep-me"
+    assert pm.prefix_path == old_dir
+    assert pm.card.name == "keep-me"
+    assert pm.card.path == str(old_dir)
+    assert PrefixManager.get_prefix_info("keep-me") is not None
+    assert PrefixManager.get_prefix_info("new-name") is None
+    assert GameManager.get_game("G1").prefix == "keep-me"
+
+
+def test_rename_prefix_rolls_back_folder_when_json_write_fails(tmp_path, monkeypatch):
+    old_dir = config.PREFIXES_DIR / "rb-old"
+    old_dir.mkdir(parents=True)
+    _write_prefixes({"rb-old": {"name": "rb-old", "path": str(old_dir), "runner": "/r", "type": "wine"}})
+    GameManager.add_game("/games/g.exe", "G1", "rb-old", "v1")
+
+    monkeypatch.setattr(
+        PrefixManager,
+        "_write_prefixes_file",
+        staticmethod(lambda data, target_path=None: (_ for _ in ()).throw(OSError("disk full"))),
+    )
+
+    pm = PrefixManager("rb-old")
+    assert pm.rename_prefix("rb-new") is False
+    assert old_dir.exists()
+    assert not (config.PREFIXES_DIR / "rb-new").exists()
+    assert pm.name == "rb-old"
+    assert pm.prefix_path == old_dir
+    assert pm.card.name == "rb-old"
+    assert GameManager.get_game("G1").prefix == "rb-old"
+
+
+def test_install_dxvk_failure_raises_and_leaves_no_partial_cache(tmp_path, monkeypatch):
+    import io
+    import tarfile
+    import requests as req_mod
+
+    prefix_dir = config.PREFIXES_DIR / "dxvk-p"
+    (prefix_dir / "drive_c" / "windows" / "system32").mkdir(parents=True)
+    _write_prefixes({"dxvk-p": {"name": "dxvk-p", "path": str(prefix_dir), "runner": "/r", "type": "wine"}})
+
+    class _FakeResp:
+        def __init__(self, json_data=None, raw=None, status_error=None):
+            self._json = json_data
+            self.raw = raw
+            self._status_error = status_error
+
+        def raise_for_status(self):
+            if self._status_error:
+                raise self._status_error
+
+        def json(self):
+            return self._json
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    # 元数据请求失败应抛出异常
+    def _fail_meta(url, **kwargs):
+        assert "timeout" in kwargs
+        return _FakeResp(status_error=req_mod.HTTPError("500"))
+
+    monkeypatch.setattr(req_mod, "get", _fail_meta)
+    pm = PrefixManager("dxvk-p")
+    with pytest.raises(RuntimeError, match="DXVK installation failed"):
+        pm.install_dxvk()
+
+    # 下载成功但 tarball 损坏不应留下缓存目录且必须抛异常
+    def _bad_archive(url, **kwargs):
+        assert "timeout" in kwargs
+        if "api.github" in url or url == pm.DXVK_API_URL:
+            return _FakeResp(
+                json_data={
+                    "tag_name": "v2.99",
+                    "assets": [{"name": "dxvk-2.99.tar.gz", "browser_download_url": "https://dl/dxvk.tar.gz"}],
+                }
+            )
+        return _FakeResp(raw=io.BytesIO(b"corrupted"))
+
+    monkeypatch.setattr(req_mod, "get", _bad_archive)
+    with pytest.raises(RuntimeError, match="DXVK installation failed"):
+        pm.install_dxvk()
+    assert not (config.DXVK_DIR / "v2.99").exists()
+    assert list(config.DXVK_DIR.glob(".dxvk-*")) == []
+
+    # 正常安装：原子写入缓存并复制 DLL
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        payload = b"dll-content"
+        info = tarfile.TarInfo("dxvk-2.99/x64/d3d11.dll")
+        info.size = len(payload)
+        tar.addfile(info, io.BytesIO(payload))
+    buf.seek(0)
+
+    def _good_archive(url, **kwargs):
+        if url == pm.DXVK_API_URL:
+            return _FakeResp(
+                json_data={
+                    "tag_name": "v2.99",
+                    "assets": [{"name": "dxvk-2.99.tar.gz", "browser_download_url": "https://dl/dxvk.tar.gz"}],
+                }
+            )
+        buf.seek(0)
+        return _FakeResp(raw=buf)
+
+    monkeypatch.setattr(req_mod, "get", _good_archive)
+    pm.install_dxvk()
+    assert (config.DXVK_DIR / "v2.99" / "x64" / "d3d11.dll").exists()
+    assert (prefix_dir / "drive_c" / "windows" / "system32" / "d3d11.dll").read_bytes() == b"dll-content"
+    assert list(config.DXVK_DIR.glob(".dxvk-*")) == []
+
+
+def test_delete_prefix_keeps_folder_when_metadata_corrupted():
+    prefix_dir = config.PREFIXES_DIR / "p1"
+    prefix_dir.mkdir(parents=True)
+    config.PREFIXES_DATA.write_text("{broken", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="corrupted"):
+        PrefixManager("p1").delete_prefix()
+    assert prefix_dir.is_dir()
+
+
+def test_rename_prefix_rolls_back_everything_when_game_update_fails(monkeypatch):
+    old_dir = config.PREFIXES_DIR / "ref-old"
+    old_dir.mkdir(parents=True)
+    original = {"ref-old": {"name": "ref-old", "path": str(old_dir), "runner": "/r", "type": "wine"}}
+    _write_prefixes(original)
+
+    def _fail(old_name, new_name):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(GameManager, "update_prefix_references", staticmethod(_fail))
+
+    pm = PrefixManager("ref-old")
+    assert pm.rename_prefix("ref-new") is False
+    assert old_dir.is_dir()
+    assert not (config.PREFIXES_DIR / "ref-new").exists()
+    assert PrefixManager.get_prefix_json() == original
+    assert pm.name == "ref-old"
+    assert pm.prefix_path == old_dir

@@ -25,6 +25,7 @@ depends=(
 )
 optdepends=(
   'gamescope: micro-compositor wrapper for game windows'
+  'grim: window screenshot capture on Hyprland'
   'mangohud: performance overlay support'
   'linux-rt-upscaler: real-time upscaling support (AUR)'
   'xdg-desktop-portal: native file and folder chooser dialogs'
@@ -57,6 +58,9 @@ prepare() {
   local tag
   if tag="$(git describe --tags --exact-match --match 'v*' 2>/dev/null)"; then
     bash tools/stamp_version.sh "$tag"
+  fi
+  if [ -f tools/stamp_bangumi_creds.sh ]; then
+    bash tools/stamp_bangumi_creds.sh
   fi
 }
 

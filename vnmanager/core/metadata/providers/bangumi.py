@@ -1,10 +1,12 @@
 import logging
+import re
 from typing import Any, Optional
 from urllib.parse import quote
 
 import requests
 
 from core.metadata.auto_match import TitleSearchError, TitleSearchResult
+from core.metadata.detail import CharacterInfo, DetailImage, DetailTag, GameDetail, StaffInfo
 from core.metadata.models import MetadataHit, MetadataRecord
 from core.model.game_card import normalize_str_list
 
@@ -12,6 +14,18 @@ logger = logging.getLogger(__name__)
 
 BANGUMI_BASE_URL = "https://api.bgm.tv"
 BANGUMI_USER_AGENT = "linux-vn-manager/1.0 (https://github.com/)"
+# 不包含日文长音符 ー (U+30FC)
+_BANGUMI_NOISE_RE = re.compile(r"[-!！~〜～?？☆★♪]+")
+_MULTI_SPACE_RE = re.compile(r"\s+")
+
+
+def clean_bangumi_query(name: str) -> str:
+    """将 Bangumi 搜索易失败的标点符号替换为空格并压缩空白，保留日文长音符 ー。"""
+    raw = str(name or "").strip()
+    if not raw:
+        return ""
+    cleaned = _MULTI_SPACE_RE.sub(" ", _BANGUMI_NOISE_RE.sub(" ", raw)).strip()
+    return cleaned or raw
 
 
 def _parse_infobox_developers(infobox: Any) -> list[str]:
@@ -34,6 +48,17 @@ def _parse_infobox_developers(infobox: Any) -> list[str]:
                 elif isinstance(entry, str):
                     names.append(entry)
     return normalize_str_list(names)
+
+
+def _get_with_retry(url: str, **kwargs: Any) -> requests.Response:
+    """连接被中途断开时重试一次，超时不重试以免等待翻倍。"""
+    try:
+        return requests.get(url, **kwargs)
+    except requests.Timeout:
+        raise
+    except requests.ConnectionError as exc:
+        logger.info("[Bangumi] 连接中断，重试一次: %s", type(exc).__name__)
+        return requests.get(url, **kwargs)
 
 
 class BangumiProvider:
@@ -60,11 +85,7 @@ class BangumiProvider:
             headers["Authorization"] = f"Bearer {self.token}"
         return headers
 
-    def search(self, name: str, limit: int = 15) -> list[MetadataHit]:
-        query = str(name or "").strip()
-        if not query:
-            return []
-
+    def _search_once(self, query: str, limit: int) -> list[MetadataHit]:
         url = f"{self.base_url}/search/subject/{quote(query, safe='')}"
         params = {
             "type": 4,
@@ -72,7 +93,7 @@ class BangumiProvider:
             "max_results": limit,
         }
         try:
-            response = requests.get(
+            response = _get_with_retry(
                 url,
                 params=params,
                 headers=self._headers(),
@@ -114,12 +135,17 @@ class BangumiProvider:
             )
         return hits
 
-    def search_subject_titles(self, name: str, limit: int = 10) -> TitleSearchResult:
-        """轻量查询 Bangumi 游戏标题列表（不下载封面），超时 5 秒并返回明确错误分类。"""
-        query = str(name or "").strip()
-        if not query:
-            return TitleSearchResult(results=[], error=TitleSearchError.EMPTY, message="Empty query")
+    def search(self, name: str, limit: int = 15) -> list[MetadataHit]:
+        raw_query = str(name or "").strip()
+        if not raw_query:
+            return []
+        cleaned = clean_bangumi_query(raw_query)
+        hits = self._search_once(cleaned, limit)
+        if not hits and cleaned != raw_query:
+            hits = self._search_once(raw_query, limit)
+        return hits
 
+    def _search_titles_once(self, query: str, limit: int) -> TitleSearchResult:
         url = f"{self.base_url}/search/subject/{quote(query, safe='')}"
         params = {
             "type": 4,
@@ -127,7 +153,7 @@ class BangumiProvider:
             "max_results": max(1, int(limit or 10)),
         }
         try:
-            response = requests.get(
+            response = _get_with_retry(
                 url,
                 params=params,
                 headers=self._headers(),
@@ -186,6 +212,105 @@ class BangumiProvider:
             )
         return TitleSearchResult(results=results, error=TitleSearchError.NONE)
 
+    def search_subject_titles(self, name: str, limit: int = 10) -> TitleSearchResult:
+        """轻量查询 Bangumi 游戏标题列表（不下载封面），超时 5 秒并返回明确错误分类。"""
+        raw_query = str(name or "").strip()
+        if not raw_query:
+            return TitleSearchResult(results=[], error=TitleSearchError.EMPTY, message="Empty query")
+        cleaned = clean_bangumi_query(raw_query)
+        res = self._search_titles_once(cleaned, limit)
+        if res.error == TitleSearchError.EMPTY and cleaned != raw_query:
+            return self._search_titles_once(raw_query, limit)
+        return res
+
+    def _fetch_characters(self, sid: str, *, nsfw: bool) -> list[CharacterInfo]:
+        url = f"{self.base_url}/v0/subjects/{quote(sid, safe='')}/characters"
+        try:
+            response = _get_with_retry(url, headers=self._headers(), timeout=self.timeout)
+            response.raise_for_status()
+            raw_list = response.json()
+        except Exception as exc:
+            logger.warning("[Bangumi] 拉取条目 '%s' 角色失败: %s", sid, exc)
+            return []
+        if not isinstance(raw_list, list):
+            return []
+
+        characters: list[CharacterInfo] = []
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not name:
+                continue
+            images = item.get("images")
+            img_url = ""
+            thumb_url = ""
+            if isinstance(images, dict):
+                img_url = str(
+                    images.get("large") or images.get("medium") or images.get("common") or ""
+                ).strip()
+                thumb_url = str(
+                    images.get("medium") or images.get("grid") or images.get("small") or img_url
+                ).strip()
+            actors = item.get("actors") or []
+            voice_actors: list[str] = []
+            if isinstance(actors, list):
+                for actor in actors:
+                    if isinstance(actor, dict) and actor.get("name"):
+                        va_name = str(actor.get("name")).strip()
+                        # Bangumi 用“没有人”占位表示无配音
+                        if va_name and va_name != "没有人" and va_name not in voice_actors:
+                            voice_actors.append(va_name)
+            characters.append(
+                CharacterInfo(
+                    source=self.source,
+                    id=str(item.get("id") or "").strip(),
+                    name=name,
+                    original_name=name,
+                    role=str(item.get("relation") or "").strip(),
+                    voice_actors=voice_actors,
+                    description=str(item.get("summary") or "").strip(),
+                    image=DetailImage(
+                        url=img_url,
+                        thumbnail_url=thumb_url,
+                        sensitive=nsfw,
+                    )
+                    if img_url
+                    else DetailImage(),
+                )
+            )
+        return characters
+
+    def _fetch_persons(self, sid: str) -> list[StaffInfo]:
+        url = f"{self.base_url}/v0/subjects/{quote(sid, safe='')}/persons"
+        try:
+            response = _get_with_retry(url, headers=self._headers(), timeout=self.timeout)
+            response.raise_for_status()
+            raw_list = response.json()
+        except Exception as exc:
+            logger.warning("[Bangumi] 拉取条目 '%s' 制作人员失败: %s", sid, exc)
+            return []
+        if not isinstance(raw_list, list):
+            return []
+
+        staff: list[StaffInfo] = []
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name") or "").strip()
+            if not name:
+                continue
+            staff.append(
+                StaffInfo(
+                    source=self.source,
+                    id=str(item.get("id") or "").strip(),
+                    name=name,
+                    original_name=name,
+                    role=str(item.get("relation") or "").strip(),
+                )
+            )
+        return staff
+
     def fetch(self, item_id: str) -> Optional[MetadataRecord]:
         sid = str(item_id or "").strip()
         if not sid:
@@ -193,7 +318,7 @@ class BangumiProvider:
 
         url = f"{self.base_url}/v0/subjects/{quote(sid, safe='')}"
         try:
-            response = requests.get(url, headers=self._headers(), timeout=self.timeout)
+            response = _get_with_retry(url, headers=self._headers(), timeout=self.timeout)
             if response.status_code == 404:
                 logger.info("[Bangumi] 未找到条目 '%s'", sid)
                 return None
@@ -206,30 +331,57 @@ class BangumiProvider:
         if not isinstance(data, dict) or data.get("id") is None:
             return None
 
+        resolved_id = str(data.get("id") or sid).strip()
         orig_name = str(data.get("name") or "").strip()
         cn_name = str(data.get("name_cn") or "").strip()
-        images = data.get("images") or {}
-        cover_url = str(
-            images.get("large") or images.get("common") or images.get("medium") or ""
-        ).strip()
-        rating_info = data.get("rating") or {}
+        images = data.get("images")
+        cover_url = ""
+        if isinstance(images, dict):
+            cover_url = str(
+                images.get("large") or images.get("common") or images.get("medium") or ""
+            ).strip()
+        rating_info = data.get("rating")
         raw_score = rating_info.get("score") if isinstance(rating_info, dict) else 0.0
+        try:
+            rating = float(raw_score or 0.0) if not isinstance(raw_score, bool) else 0.0
+        except (TypeError, ValueError):
+            rating = 0.0
+
+        nsfw = bool(data.get("nsfw") is True)
+        description = str(data.get("summary") or "").strip()
+        release_date = str(data.get("date") or "").strip()
 
         raw_tags = data.get("tags") or []
         tags = normalize_str_list(
             [t.get("name", "") for t in raw_tags if isinstance(t, dict) and t.get("name")]
         )
+        detail_tags = [DetailTag(name=t, sensitive=nsfw) for t in tags]
+
+        characters = self._fetch_characters(resolved_id, nsfw=nsfw)
+        staff = self._fetch_persons(resolved_id)
+
+        detail = GameDetail(
+            descriptions={self.source: description} if description else {},
+            ratings={self.source: rating} if rating > 0.0 else {},
+            release_date=release_date,
+            release_date_source=self.source if release_date else "",
+            tags=detail_tags,
+            tags_source=self.source if detail_tags else "",
+            characters=characters,
+            staff=staff,
+        )
 
         return MetadataRecord(
             source=self.source,
-            id=str(data.get("id") or sid).strip(),
+            id=resolved_id,
             title=cn_name or orig_name,
             original_title=orig_name,
             cn_title=cn_name,
-            description=str(data.get("summary") or ""),
-            release_date=str(data.get("date") or ""),
-            rating=float(raw_score or 0.0),
+            description=description,
+            release_date=release_date,
+            rating=rating,
             developers=_parse_infobox_developers(data.get("infobox")),
             tags=tags,
             cover_url=cover_url,
+            detail=detail,
         )

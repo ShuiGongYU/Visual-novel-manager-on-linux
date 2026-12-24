@@ -2,12 +2,11 @@ import QtQuick
 import QtQuick.Controls.Basic
 import theme 1.0
 
-// 系统风格警告框：居中 thick 玻璃材质，scrim 遮罩并后推背景内容
+// 系统风格警告框：居中 thick 玻璃材质，scrim 遮罩并同步压暗玻璃采样结果
 Dialog {
     id: root
 
-    property Item backgroundItem: null
-    property Item sourceItem: backgroundItem
+    property Item sourceItem: null
     property bool _active: false
 
     modal: true
@@ -26,15 +25,11 @@ Dialog {
         preset: Motion.fade
         value: 0
         target: root._active ? 1 : 0
-        onValueChanged: {
-            if (root.backgroundItem && !Motion.reduceMotion)
-                root.backgroundItem.scale = 1.0 - 0.02 * value
-        }
     }
 
     onAboutToShow: {
         if (!visible) {
-            enterSpring.jump(0)
+            enterSpring.snap(0)
         }
         _active = true
     }
@@ -45,8 +40,6 @@ Dialog {
 
     onClosed: {
         _active = false
-        if (root.backgroundItem)
-            root.backgroundItem.scale = 1.0
     }
 
     scale: Motion.reduceMotion ? 1.0 : (1.05 - 0.05 * enterSpring.value)
@@ -61,6 +54,9 @@ Dialog {
         level: "thick"
         radius: Theme.radiusSheet
         sourceItem: root.sourceItem
+        scrimColor: Theme.scrim
+        scrimStrength: enterSpring.value
+        captureSyncValue: enterSpring.value
         active: root._active
     }
 

@@ -56,6 +56,7 @@ class LanguageManager(QObject):
             else Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath))
         )
         self._code = ""
+        self._resolved_code = QLocale().name()
         self._app_translator: Optional[QTranslator] = None
         self._qt_translator: Optional[QTranslator] = None
         self._engines: list[Any] = []
@@ -64,6 +65,12 @@ class LanguageManager(QObject):
         return self._code
 
     code = Property(str, get_code, notify=codeChanged)
+
+    def get_resolved_code(self) -> str:
+        """返回实际生效的语言代码（空设置时解析为系统区域）。"""
+        return self._resolved_code
+
+    resolvedCode = Property(str, get_resolved_code, notify=codeChanged)
 
     def get_languages(self) -> list[dict[str, str]]:
         return [
@@ -104,6 +111,7 @@ class LanguageManager(QObject):
 
         code_changed = normalized != self._code
         self._code = normalized
+        self._resolved_code = normalized if normalized else QLocale().name()
 
         app = self._app or QCoreApplication.instance()
         self._uninstall_translators(app)

@@ -21,7 +21,8 @@ if str(_APP_DIR) not in sys.path:
     sys.path.insert(0, str(_APP_DIR))
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QEventLoop, QMetaObject, QObject, Property, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter, QPolygonF
+from PySide6.QtCore import QPointF
 from PySide6.QtQml import QQmlComponent
 from PySide6.QtQuick import QQuickWindow
 from PySide6.QtTest import QTest
@@ -33,11 +34,19 @@ from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 from viewmodels.about_vm import AboutModel
+from viewmodels.accounts_vm import AccountsModel
 from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
+from viewmodels.collection_sync_vm import CollectionSyncModel
+from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from core.metadata.bangumi_reviews import ReviewsPage
+from viewmodels.game_detail_vm import GameDetailViewModel
+from viewmodels.game_reviews_vm import GameReviewsViewModel
+from viewmodels.game_screenshots_vm import GameScreenshots
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
@@ -46,6 +55,8 @@ from viewmodels.import_center_vm import ImportCenterViewModel
 from viewmodels.language_manager import LanguageManager
 from viewmodels.library_sources_vm import LibrarySourcesViewModel
 from viewmodels.library_vm import LibraryViewModel
+from viewmodels.collections_vm import CollectionsViewModel
+from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
 from viewmodels.navigation import NavigationModel, PageSpec
 from viewmodels.prefix_editor_vm import PrefixEditorModel
 from viewmodels.prefixes_vm import PrefixesViewModel
@@ -56,15 +67,38 @@ from viewmodels.stats_vm import StatsViewModel
 from viewmodels.system_info_vm import SystemInfoModel
 from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
 
+# config 若先于本文件被导入，路径已指向真实目录，改 HOME 不再生效
+if not config.DATA_DIR.is_relative_to(_TEMP_HOME):
+    raise SystemExit(f"数据目录未隔离，拒绝写入示例数据: {config.DATA_DIR}")
+
 
 class _MockWindowController(QObject):
     forceCloseChanged = Signal()
     criticalThreadsFinished = Signal()
+    environmentTabChanged = Signal()
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._force_close = False
+        self._environment_tab = "prefixes"
         self.simulate_critical = False
+
+    def get_environment_tab(self) -> str:
+        return self._environment_tab
+
+    def set_environment_tab(self, tab: str) -> None:
+        val = (tab or "").strip()
+        if val not in ("prefixes", "runners") or val == self._environment_tab:
+            return
+        self._environment_tab = val
+        self.environmentTabChanged.emit()
+
+    environmentTab = Property(
+        str,
+        get_environment_tab,
+        set_environment_tab,
+        notify=environmentTabChanged,
+    )
 
     def get_force_close(self) -> bool:
         return self._force_close
@@ -176,8 +210,8 @@ def _wait_ms(ms: int) -> None:
 def _fake_specs() -> list[PageSpec]:
     return [
         PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
-        PageSpec("prefixes", "Prefixes", "layers", "manage", qml="pages/PrefixesPage.qml"),
-        PageSpec("runners", "Runners", "cpu", "manage", qml="pages/RunnersPage.qml"),
+        PageSpec("collections", "Collections", "heart", "library", qml="pages/CollectionsPage.qml"),
+        PageSpec("environment", "Environment", "layers", "manage", qml="pages/EnvironmentPage.qml"),
         PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
         PageSpec("settings", "Settings", "settings", "manage", qml="pages/SettingsPage.qml"),
         PageSpec("settings.general", "General", "settings", "settings", qml="pages/settings/GeneralPage.qml"),
@@ -191,12 +225,33 @@ def _fake_specs() -> list[PageSpec]:
 
 
 def _make_cover_png(target: Path, top_hex: str, bottom_hex: str) -> None:
+    """生成高对比、含几何色块与斜条纹细节的测试封面，便于检验玻璃磨砂与边缘外扩。"""
     img = QImage(240, 360, QImage.Format.Format_ARGB32)
     painter = QPainter(img)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     grad = QLinearGradient(0, 0, 240, 360)
     grad.setColorAt(0.0, QColor(top_hex))
     grad.setColorAt(1.0, QColor(bottom_hex))
     painter.fillRect(img.rect(), grad)
+
+    # 叠加强对比几何色块与细线条，避免纯渐变掩盖玻璃采样缺陷
+    painter.setPen(QColor(255, 255, 255, 90))
+    painter.setBrush(QColor(255, 255, 255, 70))
+    painter.drawEllipse(QPointF(190, 72), 54, 54)
+    painter.setBrush(QColor(0, 0, 0, 95))
+    painter.drawRect(0, 240, 240, 120)
+    painter.setBrush(QColor(255, 220, 60, 210))
+    painter.drawPolygon(QPolygonF([QPointF(18, 22), QPointF(126, 48), QPointF(78, 160), QPointF(12, 130)]))
+    painter.setBrush(QColor(255, 64, 129, 195))
+    painter.drawRect(138, 150, 86, 68)
+    for step in range(-120, 360, 28):
+        painter.setPen(QColor(255, 255, 255, 110))
+        painter.drawLine(step, 0, step + 120, 360)
+    painter.setBrush(QColor(20, 240, 200, 180))
+    painter.drawEllipse(QPointF(62, 290), 34, 34)
+    painter.setPen(QColor(255, 255, 255, 230))
+    painter.drawLine(20, 260, 220, 320)
+    painter.drawLine(20, 320, 220, 260)
     painter.end()
     img.save(str(target), "PNG")
 
@@ -368,6 +423,11 @@ def _create_singletons():
     )
     runners_vm = RunnersViewModel(console=console)
     app_settings = AppSettingsModel(env_var_manager=env_var_mgr)
+    metadata_settings = MetadataSettingsViewModel()
+    accounts_vm = AccountsModel()
+    collection_sync_vm = CollectionSyncModel()
+    comment_publish_vm = CommentPublishModel()
+    record_pull_vm = RecordPullModel(is_game_busy=comment_publish_vm.isGameBusy)
     gdrive_auth = GdriveAuthModel(worker_factory=_IdleAuthWorker)
     system_info = SystemInfoModel(worker_factory=_SystemInfoWorker)
     about = AboutModel(worker_factory=_UpdateWorker)
@@ -387,6 +447,13 @@ def _create_singletons():
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
     library_vm = LibraryViewModel(events=events)
+    collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    game_detail = GameDetailViewModel()
+    game_reviews = GameReviewsViewModel(
+        fetch_fn=lambda *_, **__: ReviewsPage(items=[], total=0, status="empty"),
+        token_provider=lambda: "",
+    )
+    game_screenshots = GameScreenshots()
     game_editor = GameEditorViewModel(
         events=events,
         console=console,
@@ -396,7 +463,21 @@ def _create_singletons():
     savedata_management._before_mutation = game_editor.flush
     prefix_editor._before_mutation = game_editor.flush
     prefixes_vm._before_mutation = game_editor.flush
+    collection_sync_vm.syncCompleted.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    comment_publish_vm.localStatusUpdated.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    record_pull_vm.recordsApplied.connect(lambda: (library_vm.refresh(), game_detail.refresh()))
+    auto_match_vm.recordsPullRequested.connect(record_pull_vm.pullForImported)
+    game_detail.manualMatchApplied.connect(record_pull_vm.pullForManualMatch)
+    library_vm.gameStatusChanged.connect(comment_publish_vm.syncStatus)
+    game_detail.myRatingChanged.connect(comment_publish_vm.syncRating)
+    library_vm.foldersChanged.connect(collections_vm.refresh)
+    collections_vm.foldersChanged.connect(library_vm.syncFolders)
+    metadata_settings.changed.connect(game_detail.refresh)
     game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.saved.connect(collections_vm.onGameSaved)
+    game_editor.modeChanged.connect(
+        lambda: collections_vm.clearPendingNewGameCollection() if game_editor.mode == "" else None
+    )
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.trackingStopped.connect(library_vm.clearSessionStats)
     import_center.importFinished.connect(library_vm.refresh)
@@ -415,6 +496,11 @@ def _create_singletons():
         "PrefixEditor": prefix_editor,
         "Runners": runners_vm,
         "AppSettings": app_settings,
+        "MetadataSettings": metadata_settings,
+        "Accounts": accounts_vm,
+        "CollectionSync": collection_sync_vm,
+        "CommentPublish": comment_publish_vm,
+        "RecordPull": record_pull_vm,
         "GdriveAuth": gdrive_auth,
         "SystemInfo": system_info,
         "About": about,
@@ -427,6 +513,10 @@ def _create_singletons():
         "ScanResult": scan_result,
         "GameLogs": game_logs,
         "LibraryViewModel": library_vm,
+        "Collections": collections_vm,
+        "GameDetail": game_detail,
+        "GameReviews": game_reviews,
+        "GameScreenshots": game_screenshots,
         "GameEditor": game_editor,
         "WindowController": win_ctrl,
     }
@@ -450,18 +540,13 @@ def _capture_settings_only(out_dir: Path, accent: str) -> int:
     win.show()
     QTest.qWaitForWindowExposed(win)
     singletons["LibraryViewModel"].set_selected_name("Summer Pockets")
-    _ = singletons["LibraryViewModel"].selectedCoverBlurUrl
     _wait_ms(220)
     singletons["NavigationModel"].activate("settings")
     _wait_ms(260)
-    for bmode in ("accent", "last_cover"):
-        theme_ctrl.set_secondary_backdrop_mode(bmode)
-        for mode in ("dark", "light"):
-            theme_ctrl.set_mode(mode)
-            _wait_ms(220)
-            slug = "settings" if bmode == "accent" else "settings-cover-backdrop"
-            win.grabWindow().save(str(out_dir / f"{mode}-{slug}.png"))
-    theme_ctrl.set_secondary_backdrop_mode("accent")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(450)
+        win.grabWindow().save(str(out_dir / f"{mode}-settings.png"))
     win.close()
     return 0
 
@@ -498,7 +583,7 @@ def _capture_logs_only(out_dir: Path, accent: str) -> int:
     _wait_ms(240)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(200)
+        _wait_ms(450)
         win.grabWindow().save(str(out_dir / f"{mode}-log-page.png"))
     win.close()
     return 0
@@ -550,7 +635,7 @@ def _capture_p46_settings(out_dir: Path, accent: str, lang: str = "en") -> int:
         _wait_ms(320)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(260)
+            _wait_ms(450)
             settings_win.grabWindow().save(str(out_dir / f"{mode}-settings-{slug}.png"))
 
     # Google Drive 登录面板：申请中 / 等待授权 / 失败
@@ -561,17 +646,17 @@ def _capture_p46_settings(out_dir: Path, accent: str, lang: str = "en") -> int:
     gdrive._set_visible(True)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-requesting.png"))
     gdrive._on_device_code_ready({"user_code": "ABCD-EFGH", "verification_url": "https://www.google.com/device"})
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-waiting.png"))
     gdrive._fail("Sign-in timed out. Please try again.")
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         settings_win.grabWindow().save(str(out_dir / f"{mode}-gdrive-login-error.png"))
     gdrive.cancel()
     _wait_ms(200)
@@ -582,7 +667,7 @@ def _capture_p46_settings(out_dir: Path, accent: str, lang: str = "en") -> int:
     app_settings.openEnvManager()
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         settings_win.grabWindow().save(str(out_dir / f"{mode}-settings-env-manager.png"))
     env_mgr.close()
     _wait_ms(200)
@@ -625,7 +710,7 @@ def _capture_p46_savedata(out_dir: Path, accent: str, lang: str = "en") -> int:
     def shot(slug: str) -> None:
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(260)
+            _wait_ms(450)
             win.grabWindow().save(str(out_dir / f"{mode}-savedata-{slug}.png"))
 
     shot("table")
@@ -710,7 +795,7 @@ def _capture_p47_cli_sync(out_dir: Path, accent: str) -> int:
     def shot(slug: str) -> None:
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(240)
+            _wait_ms(450)
             win.grabWindow().save(str(out_dir / f"{mode}-cli-sync-{slug}.png"))
 
     shot("progress")
@@ -754,6 +839,7 @@ def _capture_p44(
     out_dir: Path,
 ) -> None:
     nav: NavigationModel = singletons["NavigationModel"]
+    win_ctrl: _MockWindowController = singletons["WindowController"]
     prefixes: PrefixesViewModel = singletons["Prefixes"]
     prefix_editor: PrefixEditorModel = singletons["PrefixEditor"]
     runners: RunnersViewModel = singletons["Runners"]
@@ -762,7 +848,8 @@ def _capture_p44(
     theme_ctrl.set_reduce_motion(True)
 
     # Prefix 页（含右侧检查器）深/浅色
-    nav.activate("prefixes")
+    nav.activate("environment")
+    win_ctrl.set_environment_tab("prefixes")
     _wait_ms(260)
     prefixes.select("proton-ge")
     inspector = main_win.findChild(QObject, "prefixInspectorDrawer")
@@ -770,7 +857,7 @@ def _capture_p44(
         QMetaObject.invokeMethod(inspector, "open")
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-prefixes-inspector.png"))
 
     # PrefixEditorSheet 创建模式（深/浅色）
@@ -778,7 +865,7 @@ def _capture_p44(
     prefix_editor.set_name("mahoyo-prefix")
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-prefix-editor-create.png"))
     prefix_editor.cancel()
     _wait_ms(160)
@@ -787,7 +874,7 @@ def _capture_p44(
     prefix_editor.openEdit("wine-vn")
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(260)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-prefix-editor-edit.png"))
     prefix_editor.cancel()
     _wait_ms(160)
@@ -796,18 +883,19 @@ def _capture_p44(
         _wait_ms(160)
 
     # Runner 页 Wine 与 Proton（深/浅色）
-    nav.activate("runners")
+    nav.activate("environment")
+    win_ctrl.set_environment_tab("runners")
     _wait_ms(260)
     for rtype in ("wine", "proton"):
-        runners.set_runner_type(rtype)
+        runners.set_filter_type(rtype)
         runners.select("wine-10.0-amd64" if rtype == "wine" else "GE-Proton9-20")
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(240)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-runners-{rtype}.png"))
 
     # RunnerDownloadSheet 加载中与版本列表（离线拦截网络线程，直接模拟状态）
-    runners.set_runner_type("wine")
+    runners.set_filter_type("all")
     dl = runners.download
     dl._runner_type = "wine"
     dl.runnerTypeChanged.emit()
@@ -822,7 +910,7 @@ def _capture_p44(
     dl._set_visible(True)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-runner-download-loading.png"))
 
     dl._loading = False
@@ -838,10 +926,94 @@ def _capture_p44(
     dl.select(0)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-runner-download-list.png"))
     dl.cancel()
     _wait_ms(160)
+
+
+def _capture_collections_env(
+    main_win: QQuickWindow,
+    theme_ctrl,
+    singletons: dict,
+    out_dir: Path,
+) -> None:
+    nav: NavigationModel = singletons["NavigationModel"]
+    win_ctrl: _MockWindowController = singletons["WindowController"]
+    collections: CollectionsViewModel = singletons["Collections"]
+    lib_vm: LibraryViewModel = singletons["LibraryViewModel"]
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_reduce_motion(True)
+
+    # 准备示例收藏夹与成员
+    game_names = [
+        lib_vm._list_model.item_at(i).name
+        for i in range(lib_vm._list_model.rowCount())
+        if lib_vm._list_model.item_at(i) is not None
+    ]
+    for g in game_names[:3]:
+        if not collections.isFavorite(g):
+            collections.toggleFavorite(g)
+    cid1 = collections.create("Key Classics", "Heartfelt stories and unforgettable soundtracks.")
+    if cid1 and len(game_names) >= 2:
+        collections._folder_mgr.set_games(cid1, game_names[:4])
+    cid2 = collections.create("To Finish", "Backlog games queued for the weekend.")
+    if cid2 and len(game_names) >= 4:
+        collections._folder_mgr.set_games(cid2, game_names[2:5])
+    collections.refresh()
+
+    nav.activate("collections")
+    collections.viewMode = "wall"
+    collections.currentId = ""
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(350)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-collections-wall.png"))
+
+    collections.currentId = cid1 or "favorites"
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(350)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-collections-detail.png"))
+
+    collections.viewMode = "split"
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(350)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-collections-split.png"))
+
+    theme_ctrl.set_mode("dark")
+    main_win.resize(960, 600)
+    _wait_ms(350)
+    main_win.grabWindow().save(str(out_dir / "dark-collections-split-narrow.png"))
+    main_win.resize(1200, 800)
+    _wait_ms(200)
+
+    col_page = main_win.findChild(QObject, "collectionsPage")
+    if col_page is not None:
+        QMetaObject.invokeMethod(col_page, "openEditSheet")
+        for mode in ("dark", "light"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(350)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-collections-edit.png"))
+        edit_sheet = main_win.findChild(QObject, "collectionEditSheet")
+        if edit_sheet is not None:
+            QMetaObject.invokeMethod(edit_sheet, "close")
+            _wait_ms(160)
+
+    nav.activate("environment")
+    win_ctrl.set_environment_tab("prefixes")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(350)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-env-prefixes.png"))
+
+    win_ctrl.set_environment_tab("runners")
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(350)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-env-runners.png"))
 
 
 def _capture_p45(
@@ -873,7 +1045,7 @@ def _capture_p45(
             seg.activated.emit(0)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(260)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-stats-individual.png"))
 
         # 视图二：Global Summary 深/浅色
@@ -882,7 +1054,7 @@ def _capture_p45(
             seg.activated.emit(1)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(260)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-stats-global.png"))
 
         # 视图三：Log Files 深/浅色
@@ -892,14 +1064,14 @@ def _capture_p45(
         entries.select(0)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(260)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-stats-entries.png"))
 
         # 单条编辑弹窗（深/浅色）
         entries.openEdit(0)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(240)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-tracking-entry-edit.png"))
         entries.form.cancel()
         _wait_ms(160)
@@ -937,7 +1109,7 @@ def _capture_p5_zh(
 
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
     lib_vm.set_selected_name("Summer Pockets")
@@ -947,7 +1119,7 @@ def _capture_p5_zh(
         QMetaObject.invokeMethod(detail, "open")
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(240)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
         QMetaObject.invokeMethod(detail, "close")
         _wait_ms(180)
@@ -992,7 +1164,7 @@ def _capture_p8(
     QTest.qWaitForWindowActive(main_win)
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(200)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
     lib_vm.set_selected_name("Summer Pockets")
@@ -1002,7 +1174,7 @@ def _capture_p8(
         QMetaObject.invokeMethod(detail, "open")
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(220)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
         QMetaObject.invokeMethod(detail, "close")
         _wait_ms(160)
@@ -1034,7 +1206,7 @@ def _capture(
     _wait_ms(220)
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(180)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main.png"))
 
     # 滚动内容到顶栏与 Dock 下方（使用较矮窗口触发垂直滚动）
@@ -1047,7 +1219,7 @@ def _capture(
     _wait_ms(200)
     for mode in ("light", "dark"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(180)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-main-scrolled.png"))
     if grid is not None:
         grid.setProperty("contentY", 0)
@@ -1060,7 +1232,7 @@ def _capture(
         QMetaObject.invokeMethod(filter_pop, "openFromAnchor")
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(200)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-filter-popover.png"))
         QMetaObject.invokeMethod(filter_pop, "close")
         _wait_ms(160)
@@ -1073,7 +1245,7 @@ def _capture(
         QMetaObject.invokeMethod(folder_sheet, "open")
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(200)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-folder-manager.png"))
         QMetaObject.invokeMethod(folder_sheet, "close")
         _wait_ms(160)
@@ -1092,7 +1264,7 @@ def _capture(
         QMetaObject.invokeMethod(detail, "previewTransitionAt", Q_ARG("QVariant", 0.5))
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(220)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-detail-mid.png"))
         QMetaObject.invokeMethod(detail, "clearPreviewTransition")
         theme_ctrl.set_reduce_motion(True)
@@ -1100,14 +1272,14 @@ def _capture(
         QMetaObject.invokeMethod(detail, "open")
         for mode in ("light", "dark"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(240)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-detail-hero.png"))
 
         # 高级设置二级面板（深色 + 浅色）
         game_editor.openAdvanced()
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(320)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-advanced-settings.png"))
         game_editor.closeSubpage()
         _wait_ms(320)
@@ -1143,7 +1315,7 @@ def _capture(
         game_editor.images.setRole(f"vndb:{img_b}", 2)
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
-            _wait_ms(340)
+            _wait_ms(450)
             main_win.grabWindow().save(str(out_dir / f"{mode}-image-manager.png"))
         game_editor.closeSubpage()
         _wait_ms(320)
@@ -1155,12 +1327,12 @@ def _capture(
         ]
         game_editor._tracking_windows = [t for t, _ in game_editor._tracking_window_items]
         game_editor.trackingWindowsChanged.emit()
+        game_editor.manualTrackingRequested.emit()
         manual_sheet = detail.findChild(QObject, "manualTrackingSheet")
         if manual_sheet is not None:
-            QMetaObject.invokeMethod(manual_sheet, "open")
             for mode in ("dark", "light"):
                 theme_ctrl.set_mode(mode)
-                _wait_ms(200)
+                _wait_ms(450)
                 main_win.grabWindow().save(str(out_dir / f"{mode}-manual-tracking.png"))
             QMetaObject.invokeMethod(manual_sheet, "close")
             _wait_ms(120)
@@ -1172,7 +1344,7 @@ def _capture(
     env_mgr.open()
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-env-var-manager.png"))
     env_mgr.close()
     _wait_ms(120)
@@ -1187,7 +1359,7 @@ def _capture(
     _wait_ms(600)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-import.png"))
     import_center.close()
     _wait_ms(120)
@@ -1202,7 +1374,7 @@ def _capture(
     console._set_succeeded(True)
     for mode in ("dark", "light"):
         theme_ctrl.set_mode(mode)
-        _wait_ms(220)
+        _wait_ms(450)
         main_win.grabWindow().save(str(out_dir / f"{mode}-console.png"))
     console.close()
     _wait_ms(120)
@@ -1214,8 +1386,10 @@ def _capture(
     win_ctrl.simulate_critical = True
     main_win.requestActivate()
     main_win.close()
-    _wait_ms(200)
-    main_win.grabWindow().save(str(out_dir / "dark-exit-dialog.png"))
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        _wait_ms(450)
+        main_win.grabWindow().save(str(out_dir / f"{mode}-exit-dialog.png"))
     win_ctrl.set_force_close(True)
 
     # 离屏 OpenGL RHI 下同进程第二个 QQuickWindow 纹理会失效，用子进程分别截取设置与日志窗口
@@ -1233,6 +1407,225 @@ def _capture(
             ],
             check=True,
         )
+
+
+def _capture_match_sheet(main_win: QQuickWindow, theme_ctrl, singletons: dict, out_dir: Path, accent: str) -> None:
+    """截取匹配面板「匹配来源」与「编辑资料」两页（深/浅色与 900px 窄宽）。"""
+    assert str(config.DATA_DIR).startswith(_TEMP_HOME), f"DATA_DIR 未隔离: {config.DATA_DIR}"
+    from core.metadata.detail import DetailTag, GameDetail
+    from core.metadata.detail_store import DetailStore
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+    theme_ctrl.set_reduce_transparency(True)
+
+    store = DetailStore()
+    detail = GameDetail(
+        descriptions={
+            "vndb": "A moving summer story by Key.",
+            "bangumi": "一段发生在夏天的动人故事。",
+        },
+        ratings={"vndb": 8.4, "bangumi": 8.1},
+        release_date="2018-06-29",
+        length_minutes=2100,
+        engine="Siglus",
+        tags=[DetailTag(name="Drama", spoiler=0), DetailTag(name="Summer", spoiler=0)],
+        source_values={
+            "original_title": {"vndb": "Summer Pockets", "bangumi": "サマーポケッツ"},
+            "developers": {"vndb": ["Key", "Visual Arts"], "bangumi": ["Key"]},
+            "release_date": {"vndb": "2018-06-29", "bangumi": "2018-06-29"},
+            "tags": {"vndb": [DetailTag(name="Drama"), DetailTag(name="Summer")]},
+        },
+    )
+    did = store.save("", detail)
+    GameManager.update_game(
+        "Summer Pockets",
+        {
+            "detail_id": did,
+            "vndb": "v20424",
+            "bangumi": "202488",
+            "ymgal": "",
+            "meta_locks": {"original_title": "Summer Pockets (Locked)"},
+            "meta_locked_sources": ["vndb"],
+        },
+    )
+    singletons["LibraryViewModel"].refresh()
+    editor = singletons["GameEditor"]
+    detail_vm = singletons["GameDetail"]
+    page = main_win.findChild(QObject, "gameDetailPage")
+    editor.load("Summer Pockets")
+    _wait_ms(260)
+
+    def shot(slug: str) -> None:
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(240)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-{slug}.png"))
+
+    QMetaObject.invokeMethod(page, "openMatchSheet")
+    _wait_ms(240)
+    detail_vm.setMatchTab(0)
+    _wait_ms(200)
+    shot("match-sources")
+
+    detail_vm.setMatchTab(1)
+    _wait_ms(200)
+    shot("match-edit")
+
+    # 900px 窄窗口两页检查
+    main_win.resize(900, 760)
+    _wait_ms(220)
+    detail_vm.setMatchTab(0)
+    _wait_ms(180)
+    shot("match-sources-900")
+    detail_vm.setMatchTab(1)
+    _wait_ms(180)
+    shot("match-edit-900")
+
+
+def _capture_detail_notes(main_win: QQuickWindow, theme_ctrl, singletons: dict, out_dir: Path, accent: str) -> None:
+    """截取详情页改版（概览顶部/短评与评论处/截图页），覆盖宽窄窗口与深浅色。"""
+    assert str(config.DATA_DIR).startswith(_TEMP_HOME), f"DATA_DIR 未隔离: {config.DATA_DIR}"
+    from core.metadata.detail import DetailImage, DetailTag, GameDetail
+    from core.metadata.detail_store import DetailStore
+    from core.screenshot_storage import resolve_save_dir
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    theme_ctrl.set_accent(accent)
+    theme_ctrl.set_reduce_motion(True)
+    theme_ctrl.set_reduce_transparency(True)
+
+    # 生成假图片素材（资料图 + 本地截图）
+    shot_dir = Path(_TEMP_HOME) / "detail_shots"
+    shot_dir.mkdir(parents=True, exist_ok=True)
+    img_paths = []
+    palettes = [
+        ("#2E86DE", "#10AC84"),
+        ("#FF9F43", "#EE5253"),
+        ("#5F27CD", "#48DBFB"),
+        ("#F368E0", "#341F97"),
+    ]
+    for idx, (c1, c2) in enumerate(palettes):
+        p = shot_dir / f"official_{idx}.png"
+        _make_cover_png(p, c1, c2)
+        img_paths.append(p)
+
+    store = DetailStore()
+    detail = GameDetail(
+        descriptions={
+            "vndb": "A luminous summer story set on Torishirojima island, where forgotten memories gently return with the sea breeze.",
+            "bangumi": "发生在鸟白岛的盛夏故事。少年在整理遗物时，与几位怀揣各自愿望的少女相遇，一段关于告别的夏日就此展开。",
+        },
+        ratings={"vndb": 8.45, "bangumi": 8.20},
+        release_date="2018-06-29",
+        length_minutes=2100,
+        engine="SiglusEngine",
+        tags=[
+            DetailTag(name="Drama", spoiler=0),
+            DetailTag(name="Summer", spoiler=0),
+            DetailTag(name="Romance", spoiler=0),
+            DetailTag(name="Mystery", spoiler=0),
+        ],
+        screenshots=[
+            DetailImage(url=f"https://example.invalid/off_{i}.png", local_path=str(p), sensitive=(i == 3))
+            for i, p in enumerate(img_paths)
+        ],
+    )
+    did = store.save("", detail)
+
+    # 创建假本地游戏截图
+    game_card = GameManager.get_game("Summer Pockets")
+    save_dir, _loc, _fb = resolve_save_dir("Summer Pockets", game_card.path if game_card else "", "app")
+    save_dir.mkdir(parents=True, exist_ok=True)
+    for idx in range(3):
+        c1, c2 = palettes[idx % len(palettes)]
+        _make_cover_png(save_dir / f"20261220_120{idx}00.png", c1, c2)
+
+    GameManager.update_game(
+        "Summer Pockets",
+        {
+            "detail_id": did,
+            "vndb": "v20424",
+            "bangumi": "202488",
+            "developers": ["Key", "Visual Arts"],
+            "my_rating": 9,
+            "private_comment": False,
+        },
+    )
+    singletons["LibraryViewModel"].refresh()
+    detail_vm = singletons["GameDetail"]
+    reviews_vm = singletons["GameReviews"]
+    shots_vm = singletons["GameScreenshots"]
+    editor = singletons["GameEditor"]
+    page = main_win.findChild(QObject, "gameDetailPage")
+
+    editor.load("Summer Pockets")
+    _wait_ms(260)
+
+    # 写入两条短评（一条公开、一条私密）
+    detail_vm.addNote("音乐和夏日的氛围非常打动人，白羽线后半段情绪铺垫很扎实。", True)
+    detail_vm.addNote("二周目补全了全成就和隐藏剧情。", False)
+
+    # 注入假网友评论，避免联网
+    reviews_vm._bangumi_id = "202488"
+    reviews_vm._vndb_id = "v20424"
+    reviews_vm._raw_items = [
+        {
+            "id": "r1",
+            "nickname": "夏海",
+            "avatarUrl": "",
+            "rate": 9,
+            "text": "鸟白岛的夏天永远让人怀念，日常轻松有趣，主线收束自然。",
+            "updatedAtEpoch": 1734000000,
+        },
+        {
+            "id": "r2",
+            "nickname": "Haru",
+            "avatarUrl": "",
+            "rate": 8,
+            "text": "美术与配乐都很出色，节奏在中间稍微慢了一点，但整体非常值得一玩。",
+            "updatedAtEpoch": 1733500000,
+        },
+    ]
+    reviews_vm._total = 12
+    reviews_vm._status = "ready"
+    reviews_vm.stateChanged.emit()
+    shots_vm.open("Summer Pockets")
+    _wait_ms(260)
+
+    def shot(slug: str) -> None:
+        for mode in ("light", "dark"):
+            theme_ctrl.set_mode(mode)
+            _wait_ms(260)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-{slug}.png"))
+
+    def set_scroll(target_y: float) -> None:
+        flick = None
+        for child in page.findChildren(QObject):
+            if child.property("contentHeight") is not None and child.property("contentY") is not None:
+                if child.metaObject().className().startswith("QQuickFlickable"):
+                    flick = child
+                    break
+        if flick is not None:
+            ch = float(flick.property("contentHeight") or 0)
+            h = float(flick.property("height") or 0)
+            flick.setProperty("contentY", max(0.0, min(target_y, ch - h)))
+            _wait_ms(180)
+
+    for w, h, tag in ((1200, 820, "wide"), (880, 760, "narrow")):
+        main_win.resize(w, h)
+        _wait_ms(220)
+        QMetaObject.invokeMethod(page, "setTab", Q_ARG("QVariant", 0))
+        _wait_ms(180)
+        set_scroll(0)
+        shot(f"detail-overview-top-{tag}")
+        set_scroll(10000)
+        shot(f"detail-overview-comments-{tag}")
+        QMetaObject.invokeMethod(page, "setTab", Q_ARG("QVariant", 3))
+        _wait_ms(180)
+        set_scroll(0)
+        shot(f"detail-screenshots-{tag}")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1258,7 +1651,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--only",
-        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync", "p5-zh", "p8"),
+        choices=("all", "settings", "logs", "p44", "p45", "p46-settings", "p46-savedata", "p47-cli-sync", "p5-zh", "p8", "match-sheet", "detail-notes", "collections-env"),
         default="all",
         help=argparse.SUPPRESS,
     )
@@ -1322,6 +1715,12 @@ def main(argv: list[str] | None = None) -> int:
             QTest.qWaitForWindowActive(main_win)
             theme_ctrl.set_accent(args.accent)
             _capture_p44(main_win, theme_ctrl, singletons, args.screenshot)
+        elif args.only == "collections-env":
+            QTest.qWaitForWindowExposed(main_win)
+            main_win.requestActivate()
+            QTest.qWaitForWindowActive(main_win)
+            theme_ctrl.set_accent(args.accent)
+            _capture_collections_env(main_win, theme_ctrl, singletons, args.screenshot)
         elif args.only == "p45":
             QTest.qWaitForWindowExposed(main_win)
             main_win.requestActivate()
@@ -1332,6 +1731,10 @@ def main(argv: list[str] | None = None) -> int:
             _capture_p5_zh(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         elif args.only == "p8":
             _capture_p8(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
+        elif args.only == "match-sheet":
+            _capture_match_sheet(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
+        elif args.only == "detail-notes":
+            _capture_detail_notes(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         else:
             _capture(main_win, theme_ctrl, singletons, args.screenshot, args.accent)
         main_win.close()

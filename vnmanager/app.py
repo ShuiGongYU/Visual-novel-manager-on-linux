@@ -4,6 +4,7 @@ from typing import Optional
 
 from PySide6.QtCore import QCoreApplication, QObject
 from PySide6.QtQml import QQmlApplicationEngine, qmlRegisterSingletonInstance
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from core.settings_manager import SettingsManager
@@ -29,6 +30,8 @@ def create_qml_engine(
 ) -> tuple[QQmlApplicationEngine, ThemeController]:
     """创建并配置 QML 引擎，返回 (engine, theme_controller)。"""
     QQuickStyle.setStyle("Basic")
+    # 默认的距离场字形缓存只增不减，中日文每个字每种字重都常驻显存，可累积到 GB 级
+    QQuickWindow.setTextRenderType(QQuickWindow.TextRenderType.NativeTextRendering)
 
     # 须在构造 QQmlApplicationEngine 之前注册单例类型，避免影响内置 QML 模块元类型
     theme_controller = ThemeController(

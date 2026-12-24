@@ -2,6 +2,7 @@ import json
 import time
 from types import SimpleNamespace
 
+import pytest
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtTest import QTest
 
@@ -151,10 +152,6 @@ def test_library_vm_flat_sorting_filtering_counts_and_folder_operations(qapp, tm
         ("ungrouped", "", 2),
     ]
 
-    folders_group = _group_by_id(vm, "folders")
-    assert folders_group["expanded"] is True
-    assert folders_group["items"] == []
-
     dev_group = _group_by_id(vm, "developers")
     assert dev_group["expanded"] is False
     assert [(it["filterValue"], it["count"]) for it in dev_group["items"]] == [
@@ -212,20 +209,10 @@ def test_library_vm_flat_sorting_filtering_counts_and_folder_operations(qapp, tm
     menu_state = vm.menuStateFor("Alpha")
     assert menu_state["folders"] == [fid_1, fid_2]
     assert [f["name"] for f in menu_state["allFolders"]] == ["Reading", "Favorites"]
+    assert menu_state["isFavorite"] is False
 
+    # 已移除 folder 筛选，传入旧类型应安全回退为 all
     vm.setFilter("folder", fid_1)
-    assert set(_proxy_names(vm)) == {"Alpha", "Gamma"}
-    assert vm.renameFolder(fid_1, "Currently Reading") is True
-    assert _group_by_id(vm, "folders")["items"][0]["text"] == "Currently Reading"
-    assert _group_by_id(vm, "folders")["items"][0]["count"] == 2
-
-    # 取消勾选后计数与过滤结果同步更新
-    assert vm.toggleGameFolder("Gamma", fid_1) is False
-    assert _proxy_names(vm) == ["Alpha"]
-    assert _group_by_id(vm, "folders")["items"][0]["count"] == 1
-
-    # 删除当前选中的文件夹时回退到 all
-    assert vm.deleteFolder(fid_1) is True
     assert vm.filterKind == "all"
     assert vm.filterValue == ""
     assert len(_proxy_names(vm)) == 4
@@ -237,7 +224,7 @@ def test_library_vm_hides_empty_developer_group_and_keeps_core_groups(qapp, monk
     vm = LibraryViewModel()
 
     group_ids = [g["id"] for g in vm.sidebarGroups]
-    assert group_ids == ["status", "sources", "folders"]
+    assert group_ids == ["status", "sources"]
     status_items = vm.sidebarGroups[0]["items"]
     assert [(it["filterValue"], it["count"]) for it in status_items] == [
         ("not_started", 1),
@@ -247,7 +234,6 @@ def test_library_vm_hides_empty_developer_group_and_keeps_core_groups(qapp, monk
     ]
     sources_items = vm.sidebarGroups[1]["items"]
     assert [(it["filterKind"], it["count"]) for it in sources_items] == [("ungrouped", 1)]
-    assert vm.sidebarGroups[2]["items"] == []
 
 
 def test_first_launch_auto_transitions_status_to_playing_and_emits_games_changed(qapp, monkeypatch):
@@ -331,11 +317,13 @@ def test_library_vm_search_debounce_running_state_and_menu(qapp, monkeypatch):
     pm.game_started.emit("CLANNAD")
     assert vm.selectedGame["isRunning"] is True
     assert vm.selectedGame["trackingActive"] is True
+    assert vm.selectedGame["sessionTracked"] is False
 
     pm.tracking_updated.emit(
         "CLANNAD",
         {"session_length": "0:05:00", "session_playtime": "0:04:30", "total_playtime": "1:00:00"},
     )
+    assert vm.selectedGame["sessionTracked"] is True
     assert vm.selectedGame["sessionLength"] == "0:05:00"
     assert vm.selectedGame["sessionPlaytime"] == "0:04:30"
 
@@ -352,166 +340,65 @@ def test_library_vm_search_debounce_running_state_and_menu(qapp, monkeypatch):
     assert vm.selectedGame["trackingActive"] is False
 
 
-def test_library_vm_fill_developers_counts_dedup_error_and_single_game(qapp, monkeypatch):
-    _reset_singletons(monkeypatch)
-    workers = []
-
-    class _FakeDevWorker(QObject):
-        batch_finished = Signal(object)
-        finished = Signal()
-
-        def __init__(self, vndb_ids):
-            super().__init__()
-            self.vndb_ids = list(vndb_ids)
-            self.started = False
-            workers.append(self)
-
-        def start(self):
-            self.started = True
-
-    monkeypatch.setattr("viewmodels.library_vm.VndbDevelopersBatchWorker", _FakeDevWorker)
-
-    GameManager.add_game("/games/a.exe", "CLANNAD", config.NATIVE_PREFIX_NAME, "v4")
-    GameManager.add_game("/games/b.exe", "ATRI", config.NATIVE_PREFIX_NAME, "v27448")
-    GameManager.update_game("ATRI", {"developers": ["OldDev"]})
-    GameManager.add_game("/games/c.exe", "MissingVNDB", config.NATIVE_PREFIX_NAME, "v999999")
-    GameManager.update_game("MissingVNDB", {"developers": ["KeepMe"]})
-    GameManager.add_game("/games/d.exe", "SgdbGame", config.NATIVE_PREFIX_NAME, "sgdb42")
-    GameManager.add_game("/games/e.exe", "LocalGame", config.NATIVE_PREFIX_NAME, "")
-
-    vm = LibraryViewModel()
-    toasts = []
-    vm.toastRequested.connect(lambda text, kind: toasts.append((text, kind)))
-
-    # 运行中重复触发应被直接忽略
-    vm.fillDevelopers()
-    vm.fillDevelopers()
-    assert len(workers) == 1
-    assert vm.fillingDevelopers is True
-    assert set(workers[0].vndb_ids) == {"v4", "v27448", "v999999"}
-
-    # 仅更新查询到结果的游戏；无 VNDB ID 与未命中游戏计入跳过且不改原数据
-    workers[0].batch_finished.emit(
-        {
-            "v4": ["Key", "Visual Arts"],
-            "v27448": ["Frontwing", "Makura"],
-        }
-    )
-    workers[0].finished.emit()
-    assert vm.fillingDevelopers is False
-    assert GameManager.get_game("CLANNAD").developers == ["Key", "Visual Arts"]
-    assert GameManager.get_game("ATRI").developers == ["Frontwing", "Makura"]
-    assert GameManager.get_game("MissingVNDB").developers == ["KeepMe"]
-    assert toasts[-1] == ("Filled 2, skipped 3", "success")
-
-    dev_group = _group_by_id(vm, "developers")
-    assert dev_group is not None
-    assert any(it["filterValue"] == "Key" and it["count"] == 1 for it in dev_group["items"])
-
-    # 网络失败（None）只提示错误，不改动已有数据
-    vm.fillDevelopers()
-    assert len(workers) == 2
-    workers[1].batch_finished.emit(None)
-    workers[1].finished.emit()
-    assert vm.fillingDevelopers is False
-    assert GameManager.get_game("CLANNAD").developers == ["Key", "Visual Arts"]
-    assert GameManager.get_game("MissingVNDB").developers == ["KeepMe"]
-    assert toasts[-1][1] == "error"
-
-    # 单游戏补全只请求该游戏 VNDB ID
-    vm.fillGameDeveloper("CLANNAD")
-    assert len(workers) == 3
-    assert workers[2].vndb_ids == ["v4"]
-    workers[2].batch_finished.emit({"v4": ["Key"]})
-    workers[2].finished.emit()
-    assert GameManager.get_game("CLANNAD").developers == ["Key"]
-    assert toasts[-1] == ("Filled 1, skipped 0", "success")
-
-    # 全无有效 VNDB ID 时不启动后台线程，直接报告跳过计数
-    for name in ("CLANNAD", "ATRI", "MissingVNDB"):
-        GameManager.update_game(name, {"vndb": ""})
-    vm.fillDevelopers()
-    assert len(workers) == 3
-    assert toasts[-1] == ("Filled 0, skipped 5", "success")
-
-
-def test_extract_cover_accent_color_and_fallbacks(tmp_path):
-    from PySide6.QtCore import QUrl
-    from PySide6.QtGui import QColor, QImage
-    from viewmodels.library_vm import _extract_cover_accent
-
-    # 纯蓝渐变色封面应提取出偏蓝的不透明主色调
-    blue_img = QImage(32, 32, QImage.Format.Format_RGBA8888)
-    blue_img.fill(QColor("#2563EB"))
-    blue_path = tmp_path / "blue.png"
-    assert blue_img.save(str(blue_path))
-    qurl = QUrl.fromLocalFile(str(blue_path))
-    accent_from_qurl = _extract_cover_accent(qurl)
-    assert accent_from_qurl.alpha() == 255
-    assert accent_from_qurl.blue() > accent_from_qurl.red()
-    accent = _extract_cover_accent(qurl.toString())
-    assert accent == accent_from_qurl
-
-    # 纯灰图与缺失文件应回退为透明色
-    gray_img = QImage(16, 16, QImage.Format.Format_RGBA8888)
-    gray_img.fill(QColor("#808080"))
-    gray_path = tmp_path / "gray.png"
-    assert gray_img.save(str(gray_path))
-    assert _extract_cover_accent(str(gray_path)).alpha() == 0
-    assert _extract_cover_accent(str(tmp_path / "missing.png")).alpha() == 0
-
-
 def test_library_vm_folder_reorder_picker_and_pending_new_game(qapp, monkeypatch):
     _reset_singletons(monkeypatch)
+    from viewmodels.collections_vm import CollectionsViewModel
+
     GameManager.add_game("/games/a.exe", "Alpha", config.NATIVE_PREFIX_NAME, "")
     GameManager.add_game("/games/b.exe", "Beta", config.NATIVE_PREFIX_NAME, "")
     GameManager.add_game("/games/g.exe", "Gamma", config.NATIVE_PREFIX_NAME, "")
 
-    vm = LibraryViewModel()
-    f1 = vm.createFolder("First")
-    f2 = vm.createFolder("Second")
-    f3 = vm.createFolder("Third")
-    vm.addGameToFolder("Alpha", f1)
+    lib = LibraryViewModel()
+    vm = CollectionsViewModel(game_list_model=lib._list_model)
+    f1 = vm.create("First")
+    f2 = vm.create("Second")
+    f3 = vm.create("Third")
+    lib.addGameToFolder("Alpha", f1)
+    vm.refresh()
 
-    # 上移/下移禁用边界与重排
-    items = _group_by_id(vm, "folders")["items"]
-    assert [(it["filterValue"], it["canMoveUp"], it["canMoveDown"]) for it in items] == [
-        (f1, False, True),
-        (f2, True, True),
-        (f3, True, False),
-    ]
-    assert vm.moveFolder(f1, -1) is False
-    assert vm.moveFolder(f1, 1) is True
-    assert [it["filterValue"] for it in _group_by_id(vm, "folders")["items"]] == [f2, f1, f3]
-    assert vm.reorderFolder(f3, 0) is True
-    assert [it["filterValue"] for it in _group_by_id(vm, "folders")["items"]] == [f3, f2, f1]
+    # 上移/下移禁用边界
+    assert vm.moveCollection(f1, -1) is False
+    assert vm.moveCollection(f1, 1) is True
 
     # 选择面板：预勾选、搜索过滤、切换与提交
-    vm.openFolderPicker(f1)
-    picker = vm.folderPickerModel
+    vm.openPicker(f1)
+    picker = vm.pickerModel
     assert picker.rowCount() == 3
     assert picker.data(picker.index(0, 0), picker.CheckedRole) is True
     assert picker.data(picker.index(1, 0), picker.CheckedRole) is False
 
-    vm.setFolderPickerSearch("gam")
+    vm.setPickerSearch("gam")
     assert picker.rowCount() == 1
     assert picker.data(picker.index(0, 0), picker.NameRole) == "Gamma"
-    vm.toggleFolderPickerRow(0)
-    vm.setFolderPickerSearch("")
+    vm.togglePickerRow(0)
+    vm.setPickerSearch("")
     assert picker.rowCount() == 3
-    assert vm.commitFolderPicker() is True
-    assert vm.foldersOfGame("Alpha") == [f1]
-    assert vm.foldersOfGame("Gamma") == [f1]
+    assert vm.commitPicker() is True
+    assert lib.foldersOfGame("Alpha") == [f1]
+    assert lib.foldersOfGame("Gamma") == [f1]
 
-    # 待归入文件夹：新建保存自动加入；取消或编辑模式不加入
-    vm.setPendingNewGameFolder(f2)
+    # 待归入收藏夹：新建保存自动加入；取消或清空不加入
+    vm.setPendingNewGameCollection(f2)
     GameManager.add_game("/games/d.exe", "Delta", config.NATIVE_PREFIX_NAME, "")
     vm.onGameSaved("", "Delta")
-    assert vm.foldersOfGame("Delta") == [f2]
+    assert lib.foldersOfGame("Delta") == [f2]
 
-    vm.setPendingNewGameFolder(f3)
-    vm.clearPendingNewGameFolder()
+    vm.setPendingNewGameCollection(f3)
+    vm.clearPendingNewGameCollection()
     GameManager.add_game("/games/e.exe", "Epsilon", config.NATIVE_PREFIX_NAME, "")
     vm.onGameSaved("", "Epsilon")
-    assert vm.foldersOfGame("Epsilon") == []
+    assert lib.foldersOfGame("Epsilon") == []
 
+
+@pytest.mark.parametrize(
+    ("settings", "override", "expected"),
+    [
+        ({}, None, True),
+        ({"autostart": False}, None, False),
+        ({"autostart": False}, True, True),
+        ({}, False, False),
+    ],
+)
+def test_timetracker_autostart_defaults_on_and_respects_choice(settings, override, expected):
+    card = SimpleNamespace(timetracker_autostart=override)
+    assert GameProcessManager._should_autostart_timetracker(card, settings) is expected

@@ -587,7 +587,6 @@ SettingsPageBase {
         id: removeSourceDialog
         objectName: "removeSourceConfirmDialog"
         parent: root.dialogParent
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         confirmText: qsTr("Remove")
         destructive: true

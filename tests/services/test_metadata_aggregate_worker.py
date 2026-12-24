@@ -35,10 +35,10 @@ class _SlowProvider:
         return [MetadataHit(source="ymgal", id="9", title=name)]
 
     def fetch(self, item_id: str):
-        return MetadataRecord(source="ymgal", id=item_id, title="Slow")
+        return MetadataRecord(source="ymgal", id=item_id, title="CLANNAD", description="YMGAL desc")
 
 
-def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeypatch):
+def test_aggregate_worker_preserves_slow_provider_without_wall_clock_kill(qapp, tmp_path, monkeypatch):
     monkeypatch.setattr(
         "services.metadata.workers._download_cover_image",
         lambda url, prefix, timeout=10.0: "",
@@ -59,9 +59,12 @@ def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeyp
 
     results = []
     worker.finished.connect(lambda name, payload: results.append((name, payload)))
+    timer = threading.Timer(0.15, slow.release.set)
+    timer.start()
     try:
         worker.run()
     finally:
+        timer.cancel()
         slow.release.set()
         assert slow.finished.wait(timeout=5)
 
@@ -69,5 +72,5 @@ def test_aggregate_worker_drops_slow_provider_on_timeout(qapp, tmp_path, monkeyp
     name, payload = results[0]
     assert name == "CLANNAD"
     record = payload["record"]
-    assert record.description == "BGM desc"
-    assert "ymgal" not in record.source_ids
+    assert record.description == "YMGAL desc"
+    assert set(record.source_ids) == {"vndb", "bangumi", "ymgal"}

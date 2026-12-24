@@ -8,15 +8,8 @@ import time
 import io
 import os
 import json
-import httplib2
-from googleapiclient.discovery import build_from_document
-from google_auth_httplib2 import AuthorizedHttp
 from datetime import datetime, timezone
 from pathlib import Path
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
-from googleapiclient.http import MediaIoBaseDownload
 from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -191,6 +184,12 @@ class GdriveManager:
         if service is not None and cached_token == access_token:
             return service
 
+        # Google SDK 常驻约 20MB，用到时才导入
+        import httplib2
+        from google.oauth2.credentials import Credentials
+        from google_auth_httplib2 import AuthorizedHttp
+        from googleapiclient.discovery import build_from_document
+
         creds = Credentials(token=access_token)
 
         schema_path = config.BASE_DIR / "assets" / "drive_v3.json"
@@ -243,6 +242,8 @@ class GdriveManager:
         Uploads (or updates) a file, preserving the local file's mtime as
         Drive's modifiedTime so future syncs can compare against it directly.
         """
+        from googleapiclient.http import MediaFileUpload
+
         service = GdriveManager._get_drive_service()
         local_mtime = datetime.fromtimestamp(local_path.stat().st_mtime, tz=timezone.utc)
         mtime_str = local_mtime.isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -377,6 +378,8 @@ class GdriveManager:
         compare correctly. Atomic so a kill mid-download can't leave a corrupted
         save file at the real path.
         """
+        from googleapiclient.http import MediaIoBaseDownload
+
         logger.debug(f"download_file file_id: '{file_id}' local_path: '{local_path}' remote_mtime: '{remote_mtime}'")
         service = GdriveManager._get_drive_service()
         local_path.parent.mkdir(parents=True, exist_ok=True)

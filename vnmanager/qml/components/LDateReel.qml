@@ -92,7 +92,7 @@ Control {
         SpringValue {
             id: offsetSpring
             preset: col._dragging ? Motion.track : Motion.standard
-            value: col.index
+            settleOnLoad: true
             target: col.index
         }
 

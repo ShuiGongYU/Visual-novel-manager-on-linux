@@ -22,6 +22,8 @@ LSheet {
             extraTricksField.text = PrefixEditor.extraTricks
         if (runnerCombo.currentIndex !== PrefixEditor.runnerIndex)
             runnerCombo.currentIndex = PrefixEditor.runnerIndex
+        if (presetCombo.currentIndex !== PrefixEditor.presetIndex)
+            presetCombo.currentIndex = PrefixEditor.presetIndex
     }
 
     onClosed: {
@@ -55,6 +57,11 @@ LSheet {
         function onRunnerIndexChanged() {
             if (runnerCombo.currentIndex !== PrefixEditor.runnerIndex)
                 runnerCombo.currentIndex = PrefixEditor.runnerIndex
+        }
+
+        function onPresetIndexChanged() {
+            if (presetCombo.currentIndex !== PrefixEditor.presetIndex)
+                presetCombo.currentIndex = PrefixEditor.presetIndex
         }
     }
 
@@ -97,6 +104,21 @@ LSheet {
                 title: qsTr("Basic")
 
                 LFormRow {
+                    visible: PrefixEditor.mode === "create"
+                    label: qsTr("Preset:")
+                    LComboBox {
+                        id: presetCombo
+                        objectName: "prefixPresetCombo"
+                        Layout.preferredWidth: Theme.space3xl * 10
+                        sourceItem: root.sourceItem
+                        model: PrefixEditor.presetOptions
+                        onActivated: function(idx) {
+                            PrefixEditor.presetIndex = idx
+                        }
+                    }
+                }
+
+                LFormRow {
                     label: qsTr("Name:")
                     LTextField {
                         id: nameField
@@ -122,7 +144,6 @@ LSheet {
                 }
 
                 LFormRow {
-                    visible: PrefixEditor.mode === "create"
                     label: qsTr("Runner:")
                     LComboBox {
                         id: runnerCombo
@@ -133,18 +154,6 @@ LSheet {
                         onActivated: function(idx) {
                             PrefixEditor.runnerIndex = idx
                         }
-                    }
-                }
-
-                LFormRow {
-                    visible: PrefixEditor.mode === "edit"
-                    label: qsTr("Runner:")
-                    Text {
-                        Layout.maximumWidth: Theme.space3xl * 10
-                        text: PrefixEditor.runnerLabel
-                        font: Theme.callout
-                        color: Theme.secondaryLabel
-                        wrapMode: Text.WrapAnywhere
                     }
                 }
 
@@ -166,6 +175,25 @@ LSheet {
                         font: Theme.callout
                         color: Theme.secondaryLabel
                     }
+                }
+            }
+
+            Rectangle {
+                objectName: "runnerDowngradeWarning"
+                Layout.fillWidth: true
+                visible: PrefixEditor.runnerDowngradeWarning !== ""
+                implicitHeight: warnLabel.implicitHeight + Theme.spaceSm * 2
+                radius: Theme.radiusControl
+                color: Theme.warningSubtle
+
+                Text {
+                    id: warnLabel
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceSm
+                    text: PrefixEditor.runnerDowngradeWarning
+                    font: Theme.callout
+                    color: Theme.warning
+                    wrapMode: Text.WordWrap
                 }
             }
 
@@ -222,6 +250,50 @@ LSheet {
                 }
             }
 
+            Rectangle {
+                objectName: "prefixFontWarning"
+                Layout.fillWidth: true
+                visible: PrefixEditor.fontWarning !== ""
+                implicitHeight: fontWarnLabel.implicitHeight + Theme.spaceSm * 2
+                radius: Theme.radiusControl
+                color: Theme.warningSubtle
+
+                Text {
+                    id: fontWarnLabel
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceSm
+                    text: PrefixEditor.fontWarning
+                    font: Theme.callout
+                    color: Theme.warning
+                    wrapMode: Text.WordWrap
+                }
+            }
+
+            LFormSection {
+                Layout.fillWidth: true
+                title: qsTr("Environment Variables")
+
+                Repeater {
+                    model: PrefixEditor.envVars
+                    delegate: LFormRow {
+                        required property var modelData
+                        label: String(modelData.label || "")
+                        description: String(modelData.tooltip || "")
+                        LCheckBox {
+                            checked: Boolean(PrefixEditor.envVarStates[String(modelData.id || "")])
+                            onToggled: PrefixEditor.toggleEnvVar(String(modelData.id || ""))
+                        }
+                    }
+                }
+
+                LFormRow {
+                    objectName: "prefixManageEnvVarsRow"
+                    label: qsTr("Manage Environment Variables")
+                    navigable: true
+                    onClicked: PrefixEditor.openEnvVarManager()
+                }
+            }
+
             // Codecs 两列可选区
             ColumnLayout {
                 Layout.fillWidth: true
@@ -263,7 +335,7 @@ LSheet {
                                     required property var modelData
                                     Layout.fillWidth: true
                                     text: String(modelData.id)
-                                    checked: Boolean(modelData.checked)
+                                    checked: Boolean(PrefixEditor.codecStates[String(modelData.id)])
                                     enabled: !Boolean(modelData.locked)
                                     onToggled: PrefixEditor.toggleCodec(String(modelData.id))
                                 }
@@ -324,7 +396,7 @@ LSheet {
                                         required property var modelData
                                         Layout.fillWidth: true
                                         text: String(modelData.id)
-                                        checked: Boolean(modelData.checked)
+                                        checked: Boolean(PrefixEditor.winetrickStates[String(modelData.id)])
                                         enabled: !Boolean(modelData.locked)
                                         onToggled: PrefixEditor.toggleTrick(String(modelData.id))
                                     }

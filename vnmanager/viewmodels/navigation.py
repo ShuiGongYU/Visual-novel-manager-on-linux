@@ -34,6 +34,7 @@ class PageSpec:
     section: str
     qml: str | None = None
     feature: Feature | None = None
+    features: tuple[Feature, ...] | None = None
 
 
 class NavigationModel(QAbstractListModel):
@@ -67,6 +68,8 @@ class NavigationModel(QAbstractListModel):
         pages: list[PageSpec] = []
         for spec in specs:
             if spec.feature is not None and not platform.supports(spec.feature):
+                continue
+            if spec.features is not None and not any(platform.supports(f) for f in spec.features):
                 continue
             if not spec.qml:
                 logger.warning("页面 %r 缺少 qml 路径，已跳过", spec.page_id)
@@ -196,13 +199,14 @@ class NavigationModel(QAbstractListModel):
 
     segmentedItems = Property("QVariantList", get_segmented_items, notify=navItemsChanged)
 
-    def get_dock_items(self) -> list[dict[str, str]]:
+    def get_dock_items(self) -> list[dict[str, Any]]:
         """构造 LDock 所需的平铺导航项数组。"""
         return [
             {
                 "id": spec.page_id,
                 "title": self._tr(spec.title),
                 "icon": spec.icon,
+                "source": self._resolve_source(spec),
             }
             for spec in self._pages
         ]

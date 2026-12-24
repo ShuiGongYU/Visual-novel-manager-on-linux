@@ -12,6 +12,13 @@ from pathlib import Path
 from core.events import Event
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
+from core.prefix_runtime import (
+    collect_global_env_vars,
+    is_prefix_running,
+    merge_layered_env,
+    pid_in_prefix,
+    wanted_prefix_entries,
+)
 from core.system_utils import SystemUtils
 from core.launchers.launcher_base_game import LauncherBaseGame
 
@@ -28,6 +35,9 @@ class LauncherWineGame(LauncherBaseGame):
         self.umu_path = None
         self.is_proton = False
         self.network_isolation_fds = ()
+        self._last_game_pid: int | None = None
+        # 游戏在创建时已写入全局变量，启动时不再叠加，否则在游戏里取消的变量会重新生效
+        self.global_env: dict[str, str] = {}
 
     def prepare_environment(self):
         """Builds the environment and the final command list."""
@@ -44,14 +54,17 @@ class LauncherWineGame(LauncherBaseGame):
         self.env["WINEPREFIX"] = self.prefix_info["path"]
         self.env["PWD"] = self.prefix_info["path"]
 
+        self.env = merge_layered_env(
+            self.env,
+            global_env=self.global_env,
+            prefix_env=self.prefix_info.get("envvar"),
+            game_env=self.game.envvar,
+        )
+
         if "wineconsole" in self.game.name or "util-bash" in self.game.name:
             self.game_dir = str(Path(self.prefix_info["path"]))
         else:
             self.game_dir = str(Path(self.game.path).parent)
-        
-        # Add user-defined environment variables
-        for key, val in self.game.envvar.items():
-            self.env[key] = val
             
         # Handle DLL Overrides
         if self.game.dlloverride:
@@ -133,19 +146,7 @@ class LauncherWineGame(LauncherBaseGame):
                 prefix=prefix_name,
                 vndb="",
             )
-
-            # Grab global env vars
-            global_env_status = self.settings.get(config.USER_CONF_GLOBAL_VARIABLES, {})
-            env_definitions = self.settings.get(config.USER_CONF_ENV_VARIABLE_LIST, config.ENV_VARIABLES)
-            
-            env_vars = {}
-            for var in env_definitions:
-                var_id = var.get("id")
-                # Only add if the variable is toggled ON in global settings
-                if global_env_status.get(var_id):
-                    env_vars[var["key"]] = str(var["value"])
-
-            self.game.envvar = env_vars
+            self.global_env = collect_global_env_vars(self.settings)
 
             if use_game_defaults:
                 # apply_gamescope() skips it when gamescope isn't installed (config.GAMESCOPE_INSTALLED is only set by the GUI)
@@ -461,52 +462,42 @@ class LauncherWineGame(LauncherBaseGame):
         # Actual check
         return self._is_game_process_in_proc()
 
+    @staticmethod
+    def _wanted_prefix_entries(prefix_path: str) -> set[bytes]:
+        return wanted_prefix_entries(prefix_path)
+
+    @staticmethod
+    def _pid_in_prefix(pid_dir: Path, wanted: set[bytes]) -> bool:
+        return pid_in_prefix(pid_dir, wanted)
+
     def _is_game_process_in_proc(self) -> bool:
         """
         Scans /proc to see if this specific game's EXE is running.
         """
-        exe_name = Path(self.game.path).name
-        prefix_path = self.env.get("WINEPREFIX", "")
+        # 每秒轮询一次，全量扫描约耗 50ms；命中过的进程仍在就不再扫描
+        if self._last_game_pid is not None and self._is_game_pid(
+            Path("/proc") / str(self._last_game_pid),
+            self._wanted_prefix_entries(self.env.get("WINEPREFIX", "")),
+            Path(self.game.path).name,
+        ):
+            return True
 
+        pids = self._get_game_pids()
+        self._last_game_pid = pids[0] if pids else None
+        return bool(pids)
+
+    def _is_game_pid(self, pid_dir: Path, wanted: set[bytes], game_exe_name: str) -> bool:
+        if not self._pid_in_prefix(pid_dir, wanted):
+            return False
         try:
-            for pid_dir in Path("/proc").iterdir():
-                if not pid_dir.name.isdigit():
-                    continue
-                
-                try:
-                    with open(pid_dir / "cmdline", "rb") as f:
-                        cmdline = f.read().replace(b'\x00', b' ').decode(errors='ignore')
-                    
-                    if exe_name in cmdline:
-                        with open(pid_dir / "environ", "rb") as f:
-                            env = f.read()
-                            if f"WINEPREFIX={prefix_path}".encode() in env:
-                                return True
-                                
-                except (PermissionError, FileNotFoundError, ProcessLookupError):
-                    continue
-        except Exception as e:
-            logging.error(f"Error scanning /proc: {e}")
-
-        return False
+            cmdline = (pid_dir / "cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="ignore")
+        except OSError:
+            return False
+        return game_exe_name in cmdline
 
     def has_prefix_processes(self) -> bool:
         """Whether any process (Wine, Proton or their wrappers) is still running in this prefix."""
-        prefix_path = self.env.get("WINEPREFIX", "").rstrip("/")
-        # Proton runs Wine with WINEPREFIX=<prefix>/pfx/, while umu and its wrappers keep the prefix path itself
-        wanted = {f"WINEPREFIX={prefix_path}".encode(), f"WINEPREFIX={prefix_path}/pfx".encode()}
-        my_pid = str(os.getpid())
-
-        for pid_dir in Path("/proc").iterdir():
-            if not pid_dir.name.isdigit() or pid_dir.name == my_pid:
-                continue
-            try:
-                environ = (pid_dir / "environ").read_bytes().split(b"\0")
-            except OSError:
-                continue
-            if any(entry.rstrip(b"/") in wanted for entry in environ):
-                return True
-        return False
+        return is_prefix_running(self.env.get("WINEPREFIX", ""), proc_root=Path("/proc"))
 
     def stop(self, running_prefix_count = 1):
         """Gracefully attempts to terminate the running game process."""
@@ -516,7 +507,7 @@ class LauncherWineGame(LauncherBaseGame):
 
         try:
             logging.info(f"Stopping game '{self.name}'...")
-            self._kill_specific_prefix_processes_by_cmdline()
+            self._kill_specific_prefix_processes()
             runner_path = Path(self.prefix_info["runner"])
 
             if (running_prefix_count <= 1):
@@ -528,39 +519,14 @@ class LauncherWineGame(LauncherBaseGame):
             logging.error(f"Error killing process {self.name}: {e}")
 
     def _kill_specific_prefix_processes(self):
-        """Kills only the processes belonging to this specific game."""
+        """Kills only the processes belonging to this specific game in this prefix."""
         pids = self._get_game_pids()
         logger.debug(f"Killing PIDs for {self.game.name}: {pids}")
         for pid in pids:
             try:
                 os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                continue
-
-    def _kill_specific_prefix_processes_by_cmdline(self):
-        """Finds and kills all PIDs asociated to the game or umu."""
-        prefix_path = self.env.get("WINEPREFIX", "")
-        game_exe_name = Path(self.game.path).name
-        if not prefix_path:
-            return
-
-        targets = [game_exe_name]
-        logger.debug(f"_kill_specific_prefix_processes target {targets}")
-
-        for pid_dir in Path("/proc").iterdir():
-            if not pid_dir.name.isdigit():
-                continue
-            try:
-                pid = int(pid_dir.name)
-                if pid == os.getpid(): continue
-                with open(pid_dir / "cmdline", "rb") as f:
-                    cmdline = f.read().replace(b'\x00', b' ').decode(errors='ignore')
-                    # If the cmdline mentions the game exe or umu
-                    if any(t in cmdline for t in targets):
-                        logging.debug(f"Killing by Cmdline ({game_exe_name}): {pid}")
-                        os.kill(pid, signal.SIGKILL)
             except (PermissionError, FileNotFoundError, ProcessLookupError) as e:
-                logger.debug(f"Error killing process {e}")
+                logger.debug(f"Error killing process {pid}: {e}")
                 continue
 
     def _kill_wineserver(self, wineserver_bin, runner_path): 
@@ -578,29 +544,22 @@ class LauncherWineGame(LauncherBaseGame):
 
     def _get_game_pids(self) -> list[int]:
         """Returns all PIDs matching this specific game EXE and this specific prefix."""
-        prefix_path = self.env.get("WINEPREFIX", "")
+        wanted = self._wanted_prefix_entries(self.env.get("WINEPREFIX", ""))
         game_exe_name = Path(self.game.path).name
-        target_env = f"WINEPREFIX={prefix_path}".encode()
-        
+        if not wanted or not game_exe_name:
+            return []
+
+        my_pid = str(os.getpid())
         found_pids = []
 
-        for pid_dir in Path("/proc").iterdir():
-            if not pid_dir.name.isdigit(): continue
-            try:
-                # 1. Check Prefix (Is this process in our WINEPREFIX?)
-                with open(pid_dir / "environ", "rb") as f:
-                    if target_env not in f.read().split(b'\x00'):
-                        continue
-                
-                # 2. Check Identity (Is this our game EXE or its launcher?)
-                with open(pid_dir / "cmdline", "rb") as f:
-                    cmdline = f.read().replace(b'\x00', b' ').decode(errors='ignore')
-                    # Match the EXE name OR the umu-run process for this specific EXE
-                    if game_exe_name in cmdline:
-                        found_pids.append(int(pid_dir.name))
-
-            except (PermissionError, FileNotFoundError, ProcessLookupError):
-                continue
+        try:
+            for pid_dir in Path("/proc").iterdir():
+                if not pid_dir.name.isdigit() or pid_dir.name == my_pid:
+                    continue
+                if self._is_game_pid(pid_dir, wanted, game_exe_name):
+                    found_pids.append(int(pid_dir.name))
+        except Exception as e:
+            logging.error(f"Error scanning /proc: {e}")
         return found_pids
 
     def open_terminal(self, prefix_name: str):
@@ -620,19 +579,7 @@ class LauncherWineGame(LauncherBaseGame):
         )
         
         try:
-            # Grab global env vars
-            global_env_status = self.settings.get(config.USER_CONF_GLOBAL_VARIABLES, {})
-            env_definitions = self.settings.get(config.USER_CONF_ENV_VARIABLE_LIST, config.ENV_VARIABLES)
-            
-            env_vars = {}
-            for var in env_definitions:
-                var_id = var.get("id")
-                # Only add if the variable is toggled ON in global settings
-                if global_env_status.get(var_id):
-                    env_vars[var["key"]] = str(var["value"])
-
-            self.game.envvar = env_vars
-            
+            self.global_env = collect_global_env_vars(self.settings)
             self.prepare_environment()
 
             # Maybe useful

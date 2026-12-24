@@ -11,7 +11,6 @@ Popup {
     property bool closeOnEscape: true
     property bool closable: true
     property Item sourceItem: null
-    property Item backgroundItem: sourceItem
     property int sheetWidth: Theme.space3xl * 14
     default property alias bodyData: bodySlot.data
     property alias footerData: footerSlot.data
@@ -37,15 +36,11 @@ Popup {
         preset: Motion.sheet
         value: 0
         target: root._active ? 1 : 0
-        onValueChanged: {
-            if (root.backgroundItem && !Motion.reduceMotion)
-                root.backgroundItem.scale = 1.0 - 0.015 * value
-        }
     }
 
     onAboutToShow: {
         if (!visible) {
-            enterSpring.jump(0)
+            enterSpring.snap(0)
         }
         _active = true
     }
@@ -56,8 +51,6 @@ Popup {
 
     onClosed: {
         _active = false
-        if (root.backgroundItem)
-            root.backgroundItem.scale = 1.0
     }
 
     scale: Motion.reduceMotion ? 1.0 : (0.97 + 0.03 * enterSpring.value)
@@ -72,6 +65,9 @@ Popup {
         level: "thick"
         radius: Theme.radiusSheet
         sourceItem: root.sourceItem
+        scrimColor: Theme.scrim
+        scrimStrength: enterSpring.value
+        captureSyncValue: enterSpring.value
         active: root._active
     }
 

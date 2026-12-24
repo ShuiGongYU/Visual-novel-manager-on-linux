@@ -1,9 +1,12 @@
+import threading
+
 import pytest
 from PySide6.QtTest import QTest
 
+from core.runner_manager import RunnerFetchError
 from services.runner_install_service import RunnerInstallService
 from services.task_queue import TaskQueue
-from services.workers.runner_workers import RunnerReleasesWorker
+from services.workers.runner_workers import RunnerReleasesWorker, format_runner_fetch_error
 
 
 def test_runner_install_service_enqueue_and_progress_throttle(qapp, tmp_path):
@@ -13,16 +16,19 @@ def test_runner_install_service_enqueue_and_progress_throttle(qapp, tmp_path):
     tar_path.write_bytes(b"fake-tar")
 
     extracted = []
+    seen_events = []
 
     class _FakeManager:
-        def get_runner_download(self, rel, arch, progress_callback=None):
+        def get_runner_download(self, rel, arch, progress_callback=None, cancel_event=None):
             assert arch == "amd64"
             assert rel["tag"] == "10.0"
+            seen_events.append(cancel_event)
             for p in (0, 3, 5, 5, 7, 10, 50, 100):
                 progress_callback(p)
             return tar_path
 
-        def extract_tar(self, path, dest, tag, compression="gz"):
+        def extract_tar(self, path, dest, tag, compression="gz", cancel_event=None):
+            seen_events.append(cancel_event)
             extracted.append((path, dest, tag, compression))
             return True
 
@@ -43,9 +49,10 @@ def test_runner_install_service_enqueue_and_progress_throttle(qapp, tmp_path):
         "Extracting runner",
     ]
 
-    # 同步顺序调用两个可调用任务验证 5% 节流输出与解压参数
-    q._queue[0]["cmd"](logger=logs.append)
-    q._queue[1]["cmd"](logger=logs.append)
+    # 同步顺序调用两个可调用任务验证 5% 节流输出、cancel_event 透传与解压参数
+    ev = threading.Event()
+    q._queue[0]["cmd"](logger=logs.append, cancel_event=ev)
+    q._queue[1]["cmd"](logger=logs.append, cancel_event=ev)
 
     progress_lines = [line for line in logs if line.startswith("[Progress]")]
     assert progress_lines == [
@@ -56,6 +63,7 @@ def test_runner_install_service_enqueue_and_progress_throttle(qapp, tmp_path):
         "[Progress] 100% complete...",
     ]
     assert extracted == [(tar_path, base_dir, "10.0", "xz")]
+    assert seen_events == [ev, ev]
 
 
 def test_runner_install_service_errors(tmp_path):
@@ -63,7 +71,7 @@ def test_runner_install_service_errors(tmp_path):
     tar_path.write_bytes(b"fake")
 
     class _EmptyDownloadMgr:
-        def get_runner_download(self, rel, progress_callback=None):
+        def get_runner_download(self, rel, progress_callback=None, cancel_event=None):
             return None
 
     q1 = TaskQueue()
@@ -72,10 +80,10 @@ def test_runner_install_service_errors(tmp_path):
         q1._queue[0]["cmd"](logger=lambda _msg: None)
 
     class _FailExtractMgr:
-        def get_runner_download(self, rel, progress_callback=None):
+        def get_runner_download(self, rel, progress_callback=None, cancel_event=None):
             return tar_path
 
-        def extract_tar(self, path, dest, tag, compression="gz"):
+        def extract_tar(self, path, dest, tag, compression="gz", cancel_event=None):
             assert compression == "gz"
             return False
 
@@ -84,6 +92,13 @@ def test_runner_install_service_errors(tmp_path):
     q2._queue[0]["cmd"](logger=lambda _msg: None)
     with pytest.raises(Exception, match="Extraction failed"):
         q2._queue[1]["cmd"](logger=lambda _msg: None)
+
+
+def test_format_runner_fetch_error_variants():
+    assert "429" in format_runner_fetch_error(RunnerFetchError("rate_limit", "rl", status_code=429))
+    assert "502" in format_runner_fetch_error(RunnerFetchError("http_error", "http", status_code=502))
+    assert "invalid" in format_runner_fetch_error(RunnerFetchError("invalid_json", "bad")).lower()
+    assert "network" in format_runner_fetch_error(RunnerFetchError("network_error", "net")).lower()
 
 
 def test_runner_releases_worker_success_error_and_cancel(qapp):

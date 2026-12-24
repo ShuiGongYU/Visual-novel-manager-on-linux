@@ -141,7 +141,6 @@ SettingsPageBase {
         id: logoutDialog
         objectName: "gdriveLogoutDialog"
         parent: root.dialogParent
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         confirmText: qsTr("Log out")
         destructive: true

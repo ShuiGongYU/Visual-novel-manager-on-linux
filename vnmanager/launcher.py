@@ -5,11 +5,14 @@ import logging
 import setproctitle
 import ssl
 import certifi
+import shiboken6
 from core.logging_manager import setup_logging
 from pathlib import Path
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtQml import QQmlApplicationEngine
 from core import config
+from core.memory import configure_allocator
 from viewmodels.language_manager import LanguageManager
 from viewmodels.shell import create_main_window
 from core.system_utils import SystemUtils
@@ -67,7 +70,16 @@ def _load_app_icon() -> QIcon:
     return QIcon.fromTheme(app_id)
 
 
+def destroy_qml_engines(app) -> None:
+    """须在 app 析构前调用：app 析构后 Qt 不再派发事件，图片加载线程收不到退出通知，进程会卡死。"""
+    for engine in app.findChildren(
+        QQmlApplicationEngine, options=Qt.FindChildOption.FindDirectChildrenOnly
+    ):
+        shiboken6.delete(engine)
+
+
 def main():
+    configure_allocator()
     setproctitle.setproctitle("vn-manager")
     settings = SettingsManager()
 
@@ -79,6 +91,12 @@ def main():
     
     # QtQuick.Dialogs 原生桌面文件对话框集成
     os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
+    # Qt 6.11 QML 增量回收会偶发段错误，改为一次性回收
+    os.environ.setdefault("QV4_GC_TIMELIMIT", "0")
+    # 图片上传显存后不留内存副本；仅限单窗口，多窗口共用图片会显示空白
+    os.environ.setdefault("QSG_TRANSIENT_IMAGES", "1")
+    os.environ.setdefault("QSG_ATLAS_WIDTH", "512")
+    os.environ.setdefault("QSG_ATLAS_HEIGHT", "512")
 
     # Close with ctrl c in terminal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -140,6 +158,7 @@ def main():
         logging.shutdown()
         os._exit(exit_code)
 
+    destroy_qml_engines(app)
     logging.shutdown()
     sys.exit(exit_code)
 

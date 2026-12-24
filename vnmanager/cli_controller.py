@@ -158,7 +158,7 @@ class CliController(QObject):
 
             # Start tracking
             if tracking_enabled:
-                save_interval = self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_PERIODIC_SAVE, 0)
+                save_interval = self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_PERIODIC_SAVE, 3)
                 afk_timer = self.timetracker_settings.get(config.USER_CONF_TIMETRACKER_AFK_TIMER, 0)
                 
                 if is_emulated:

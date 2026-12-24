@@ -245,109 +245,196 @@ LSheet {
     }
 
     // 按文件夹模式
-    RowLayout {
+    CrossFade {
         Layout.fillWidth: true
         Layout.preferredHeight: Theme.space3xl * 8
-        visible: root.modeIndex === 0
-        spacing: Theme.spaceMd
+        currentIndex: root.modeIndex
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            spacing: Theme.spaceSm
+        RowLayout {
+            anchors.fill: parent
+            spacing: Theme.spaceMd
 
-            Text {
-                text: qsTr("Savedata Folders")
-                font: Theme.headline
-                color: Theme.label
-            }
-
-            Rectangle {
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: Theme.radiusCard
-                color: Theme.secondaryFill
-                border.width: Theme.borderWidth
-                border.color: Theme.separator
+                spacing: Theme.spaceSm
 
-                ListView {
-                    id: folderListView
-                    objectName: "savedataFolderList"
-                    anchors.fill: parent
-                    anchors.margins: Theme.spaceXs
-                    clip: true
-                    model: root.folders
-                    ScrollBar.vertical: LScrollBar {}
+                Text {
+                    text: qsTr("Savedata Folders")
+                    font: Theme.headline
+                    color: Theme.label
+                }
 
-                    delegate: Item {
-                        required property var modelData
-                        required property int index
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: Theme.radiusCard
+                    color: Theme.secondaryFill
+                    border.width: Theme.borderWidth
+                    border.color: Theme.separator
 
-                        width: ListView.view.width
-                        height: Theme.controlHeightMd
+                    ListView {
+                        id: folderListView
+                        // 避免隐形高亮项空转重绘
+                        highlightResizeDuration: 0
+                        objectName: "savedataFolderList"
+                        anchors.fill: parent
+                        anchors.margins: Theme.spaceXs
+                        clip: true
+                        model: root.folders
+                        ScrollBar.vertical: LScrollBar {}
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: Theme.radiusSmall
-                            color: root.selectedFolderIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
-                        }
+                        delegate: Item {
+                            required property var modelData
+                            required property int index
 
-                        Text {
-                            anchors.fill: parent
-                            anchors.leftMargin: Theme.spaceSm
-                            anchors.rightMargin: Theme.spaceSm
-                            verticalAlignment: Text.AlignVCenter
-                            text: qsTr("%1 (%2 excluded)")
-                                .arg(String(modelData.path || ""))
-                                .arg((modelData.excluded || []).length)
-                            font: Theme.callout
-                            color: root.selectedFolderIndex === index ? Theme.accentOn : Theme.label
-                            elide: Text.ElideMiddle
-                        }
+                            width: ListView.view.width
+                            height: Theme.controlHeightMd
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                root.selectedFolderIndex = index
-                                root.selectedExclusionIndex = -1
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSmall
+                                color: root.selectedFolderIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                anchors.leftMargin: Theme.spaceSm
+                                anchors.rightMargin: Theme.spaceSm
+                                verticalAlignment: Text.AlignVCenter
+                                text: qsTr("%1 (%2 excluded)")
+                                    .arg(String(modelData.path || ""))
+                                    .arg((modelData.excluded || []).length)
+                                font: Theme.callout
+                                color: root.selectedFolderIndex === index ? Theme.accentOn : Theme.label
+                                elide: Text.ElideMiddle
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: {
+                                    root.selectedFolderIndex = index
+                                    root.selectedExclusionIndex = -1
+                                }
                             }
                         }
                     }
                 }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+
+                    LButton {
+                        objectName: "addFolderButton"
+                        variant: "bordered"
+                        iconName: "plus"
+                        text: qsTr("Add Folder")
+                        onClicked: folderDialog.open()
+                    }
+
+                    LButton {
+                        objectName: "removeFolderButton"
+                        variant: "bordered"
+                        text: qsTr("Remove Folder")
+                        enabled: root.selectedFolderIndex >= 0
+                        onClicked: root.removeSelectedFolder()
+                    }
+                }
             }
 
-            RowLayout {
+            ColumnLayout {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
                 spacing: Theme.spaceSm
 
-                LButton {
-                    objectName: "addFolderButton"
-                    variant: "bordered"
-                    iconName: "plus"
-                    text: qsTr("Add Folder")
-                    onClicked: folderDialog.open()
+                Text {
+                    text: qsTr("Excluded Files for Selected Folder")
+                    font: Theme.headline
+                    color: Theme.label
                 }
 
-                LButton {
-                    objectName: "removeFolderButton"
-                    variant: "bordered"
-                    text: qsTr("Remove Folder")
-                    enabled: root.selectedFolderIndex >= 0
-                    onClicked: root.removeSelectedFolder()
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    radius: Theme.radiusCard
+                    color: Theme.secondaryFill
+                    border.width: Theme.borderWidth
+                    border.color: Theme.separator
+
+                    ListView {
+                        id: excludedListView
+                        // 避免隐形高亮项空转重绘
+                        highlightResizeDuration: 0
+                        objectName: "savedataExcludedList"
+                        anchors.fill: parent
+                        anchors.margins: Theme.spaceXs
+                        clip: true
+                        model: root.selectedFolderIndex >= 0 && root.selectedFolderIndex < root.folders.length
+                            ? (root.folders[root.selectedFolderIndex].excluded || [])
+                            : []
+                        ScrollBar.vertical: LScrollBar {}
+
+                        delegate: Item {
+                            required property string modelData
+                            required property int index
+
+                            width: ListView.view.width
+                            height: Theme.controlHeightMd
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: Theme.radiusSmall
+                                color: root.selectedExclusionIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
+                            }
+
+                            Text {
+                                anchors.fill: parent
+                                anchors.leftMargin: Theme.spaceSm
+                                anchors.rightMargin: Theme.spaceSm
+                                verticalAlignment: Text.AlignVCenter
+                                text: modelData
+                                font: Theme.callout
+                                color: root.selectedExclusionIndex === index ? Theme.accentOn : Theme.label
+                                elide: Text.ElideMiddle
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: root.selectedExclusionIndex = index
+                            }
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spaceSm
+
+                    LButton {
+                        objectName: "addExclusionButton"
+                        variant: "bordered"
+                        iconName: "plus"
+                        text: qsTr("Add Excluded Files")
+                        enabled: root.selectedFolderIndex >= 0
+                        onClicked: exclusionFileDialog.open()
+                    }
+
+                    LButton {
+                        objectName: "removeExclusionButton"
+                        variant: "bordered"
+                        text: qsTr("Remove Exclusion")
+                        enabled: root.selectedExclusionIndex >= 0
+                        onClicked: root.removeSelectedExclusion()
+                    }
                 }
             }
         }
 
+        // 按指定文件模式
         ColumnLayout {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
+            anchors.fill: parent
             spacing: Theme.spaceSm
-
-            Text {
-                text: qsTr("Excluded Files for Selected Folder")
-                font: Theme.headline
-                color: Theme.label
-            }
 
             Rectangle {
                 Layout.fillWidth: true
@@ -358,14 +445,14 @@ LSheet {
                 border.color: Theme.separator
 
                 ListView {
-                    id: excludedListView
-                    objectName: "savedataExcludedList"
+                    id: fileListView
+                    // 避免隐形高亮项空转重绘
+                    highlightResizeDuration: 0
+                    objectName: "savedataFileList"
                     anchors.fill: parent
                     anchors.margins: Theme.spaceXs
                     clip: true
-                    model: root.selectedFolderIndex >= 0 && root.selectedFolderIndex < root.folders.length
-                        ? (root.folders[root.selectedFolderIndex].excluded || [])
-                        : []
+                    model: root.files
                     ScrollBar.vertical: LScrollBar {}
 
                     delegate: Item {
@@ -378,7 +465,7 @@ LSheet {
                         Rectangle {
                             anchors.fill: parent
                             radius: Theme.radiusSmall
-                            color: root.selectedExclusionIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
+                            color: root.selectedFileIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
                         }
 
                         Text {
@@ -388,13 +475,13 @@ LSheet {
                             verticalAlignment: Text.AlignVCenter
                             text: modelData
                             font: Theme.callout
-                            color: root.selectedExclusionIndex === index ? Theme.accentOn : Theme.label
+                            color: root.selectedFileIndex === index ? Theme.accentOn : Theme.label
                             elide: Text.ElideMiddle
                         }
 
                         MouseArea {
                             anchors.fill: parent
-                            onClicked: root.selectedExclusionIndex = index
+                            onClicked: root.selectedFileIndex = index
                         }
                     }
                 }
@@ -405,99 +492,20 @@ LSheet {
                 spacing: Theme.spaceSm
 
                 LButton {
-                    objectName: "addExclusionButton"
+                    objectName: "addFilesButton"
                     variant: "bordered"
                     iconName: "plus"
-                    text: qsTr("Add Excluded Files")
-                    enabled: root.selectedFolderIndex >= 0
-                    onClicked: exclusionFileDialog.open()
+                    text: qsTr("Add Files")
+                    onClicked: filesDialog.open()
                 }
 
                 LButton {
-                    objectName: "removeExclusionButton"
+                    objectName: "removeFilesButton"
                     variant: "bordered"
-                    text: qsTr("Remove Exclusion")
-                    enabled: root.selectedExclusionIndex >= 0
-                    onClicked: root.removeSelectedExclusion()
+                    text: qsTr("Remove")
+                    enabled: root.selectedFileIndex >= 0
+                    onClicked: root.removeSelectedFile()
                 }
-            }
-        }
-    }
-
-    // 按指定文件模式
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.preferredHeight: Theme.space3xl * 8
-        visible: root.modeIndex === 1
-        spacing: Theme.spaceSm
-
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: Theme.radiusCard
-            color: Theme.secondaryFill
-            border.width: Theme.borderWidth
-            border.color: Theme.separator
-
-            ListView {
-                id: fileListView
-                objectName: "savedataFileList"
-                anchors.fill: parent
-                anchors.margins: Theme.spaceXs
-                clip: true
-                model: root.files
-                ScrollBar.vertical: LScrollBar {}
-
-                delegate: Item {
-                    required property string modelData
-                    required property int index
-
-                    width: ListView.view.width
-                    height: Theme.controlHeightMd
-
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: Theme.radiusSmall
-                        color: root.selectedFileIndex === index ? Theme.accent : Qt.rgba(0, 0, 0, 0)
-                    }
-
-                    Text {
-                        anchors.fill: parent
-                        anchors.leftMargin: Theme.spaceSm
-                        anchors.rightMargin: Theme.spaceSm
-                        verticalAlignment: Text.AlignVCenter
-                        text: modelData
-                        font: Theme.callout
-                        color: root.selectedFileIndex === index ? Theme.accentOn : Theme.label
-                        elide: Text.ElideMiddle
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: root.selectedFileIndex = index
-                    }
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spaceSm
-
-            LButton {
-                objectName: "addFilesButton"
-                variant: "bordered"
-                iconName: "plus"
-                text: qsTr("Add Files")
-                onClicked: filesDialog.open()
-            }
-
-            LButton {
-                objectName: "removeFilesButton"
-                variant: "bordered"
-                text: qsTr("Remove")
-                enabled: root.selectedFileIndex >= 0
-                onClicked: root.removeSelectedFile()
             }
         }
     }

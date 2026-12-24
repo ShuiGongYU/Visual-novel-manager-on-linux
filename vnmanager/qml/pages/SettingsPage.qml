@@ -1,19 +1,17 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import theme 1.0
 import components 1.0
 import vnmanager.app 1.0
 import "../dialogs"
 
-// 主窗口内设置页：顶部内嵌分段切换子页，内容区可滚至顶部浮动栏与底部 Dock 下方
+// 主窗口内设置页：子页分段栏位于主窗口顶栏，内容区可滚至顶栏与底部 Dock 下方
 Item {
     id: root
     objectName: "settingsPage"
 
     property var navModel: NavigationModel
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
@@ -23,7 +21,6 @@ Item {
 
     readonly property Item _effectiveOverlayParent: overlayParent ? overlayParent : root
     readonly property Item _effectiveBackdrop: backdropSource ? backdropSource : root
-    readonly property Item _effectiveDialogBg: dialogBackground ? dialogBackground : root
 
     function notify(titleText, messageText) {
         noticeDialog.show(titleText, messageText)
@@ -34,12 +31,10 @@ Item {
             return
         if ("backdropSource" in item)
             item.backdropSource = root._effectiveBackdrop
-        if ("dialogBackground" in item)
-            item.dialogBackground = root._effectiveDialogBg
         if ("overlayParent" in item)
             item.overlayParent = root._effectiveOverlayParent
         if ("topContentInset" in item)
-            item.topContentInset = root.topContentInset + segmentedBar.height + Theme.spaceMd
+            item.topContentInset = root.topContentInset
         if ("bottomContentInset" in item)
             item.bottomContentInset = root.bottomContentInset
     }
@@ -100,36 +95,6 @@ Item {
         }
     }
 
-    // 内嵌分段栏：位于顶栏下方，避免浅色玻璃叠浅色玻璃
-    RowLayout {
-        id: segmentedBar
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.topMargin: root.topContentInset
-        anchors.leftMargin: Theme.contentInset
-        anchors.rightMargin: Theme.contentInset
-        height: settingsSegmented.implicitHeight
-        z: 5
-
-        Item { Layout.fillWidth: true }
-
-        LSegmented {
-            id: settingsSegmented
-            objectName: "settingsSegmented"
-            compact: segmentedBar.width < 920
-            model: SettingsNavigationModel.segmentedItems
-            currentIndex: Math.max(0, SettingsNavigationModel.currentIndex)
-            onActivated: function(idx) {
-                var item = model[idx]
-                if (item && item.pageId)
-                    SettingsNavigationModel.activate(item.pageId)
-            }
-        }
-
-        Item { Layout.fillWidth: true }
-    }
-
     GdriveLoginSheet {
         id: gdriveLoginSheet
         parent: root._effectiveOverlayParent
@@ -140,7 +105,7 @@ Item {
         id: noticeDialog
         objectName: "settingsNoticeDialog"
         parent: root._effectiveOverlayParent
-        backgroundItem: root._effectiveDialogBg
+        sourceItem: root._effectiveBackdrop
     }
 
     Connections {

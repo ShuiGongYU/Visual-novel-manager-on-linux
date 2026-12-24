@@ -51,7 +51,7 @@ def test_write_nested_keys_keep_siblings_and_read_defaults():
     stored = settings.get(config.USER_CONF_TIMETRACKER)
     assert stored == {"extra": 1, "timetracking": True, "afk_timer": 12}
 
-    assert SettingsService.read(settings, "timetracker.autostart") is False
+    assert SettingsService.read(settings, "timetracker.autostart") is True
     assert SettingsService.read(settings, "timetracker.log_periodic_save") == 3
     assert SettingsService.read(settings, "log_wine") is True
     assert SettingsService.read(settings, "name_autocomplete") == "vndb"

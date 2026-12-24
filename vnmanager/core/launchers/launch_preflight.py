@@ -7,6 +7,9 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
+from core.prefix_runtime import get_prefix_busy_reason, is_prefix_busy
+from core.runner_manager import RunnerManagerInterface
+
 logger = logging.getLogger(__name__)
 
 # 秒退判定窗口（秒）
@@ -176,18 +179,31 @@ class LaunchPreflight:
             )
         else:
             prefix_type = str(prefix_info.get("type", "") or "").lower()
+            prefix_path = str(prefix_info.get("path", "") or "").strip()
             runner = str(prefix_info.get("runner", "") or "").strip()
-            if prefix_type in ("wine", "proton") and runner and os.path.isabs(runner):
-                if not os.path.exists(runner):
+            if prefix_type in ("wine", "proton"):
+                if prefix_path and is_prefix_busy(prefix_path):
+                    reason = get_prefix_busy_reason(prefix_path)
                     issues.append(
                         LaunchIssue(
-                            code="missing_runner",
+                            code="prefix_busy",
                             severity="error",
-                            message=f"Runner path not found: {runner}",
-                            suggestion="Reinstall the runner or choose another one for this prefix.",
-                            params={"runner": runner},
+                            message=f"Prefix is busy ({reason}). Please wait for the current operation to finish.",
+                            suggestion="Wait until backup, restore, clone, DXVK or runner change completes.",
+                            params={"prefix": str(getattr(game_card, "prefix", "") or ""), "reason": reason},
                         )
                     )
+                if runner and os.path.isabs(runner):
+                    if not RunnerManagerInterface.is_runner_valid(runner):
+                        issues.append(
+                            LaunchIssue(
+                                code="missing_runner",
+                                severity="error",
+                                message=f"Runner path not found or invalid: {runner}",
+                                suggestion="Reinstall the runner or choose another one for this prefix.",
+                                params={"runner": runner},
+                            )
+                        )
 
         envvar = getattr(game_card, "envvar", None) or {}
         if isinstance(envvar, dict):

@@ -25,8 +25,9 @@ def _seed_stats_csv():
     now = datetime.now().replace(microsecond=0)
     start1 = now - timedelta(hours=3)
     end1 = now - timedelta(hours=1)
-    start2 = now - timedelta(days=1, hours=2)
-    end2 = now - timedelta(days=1)
+    # 与第一条固定相隔一天，否则凌晨 2 点多运行时两条会落在同一天
+    start2 = start1 - timedelta(days=1)
+    end2 = end1 - timedelta(days=1)
     rows = [
         "Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags",
         f"{start2.strftime('%Y-%m-%d %H:%M:%S')};{end2.strftime('%Y-%m-%d %H:%M:%S')};2:00:00;1:30:00;sp.exe_1;Summer Pockets;Tracked;",

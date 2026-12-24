@@ -18,6 +18,8 @@ Control {
     // 列表中的列用 cellComponent 渲染控件；实例需声明 row / column / rowModel 属性
     property Component cellComponent: null
     property var cellColumns: []
+    // 不滚动、展开全部行时需要的高度
+    readonly property real fullHeight: headerView.implicitHeight + tableView.rows * rowHeight
 
     signal sortRequested(int column, int order)
     signal rowClicked(int row)

@@ -106,3 +106,28 @@ def test_navigation_roles_rail_items_and_activate(qapp, tmp_path):
     # 未知页面 ID 应被忽略
     model.activate("nonexistent")
     assert model.currentPageId == "prefixes"
+
+
+def test_navigation_any_of_features(qapp, tmp_path):
+    specs = [
+        PageSpec("library", "All Games", "gamepad-2", "library", qml="pages/LibraryPage.qml"),
+        PageSpec(
+            "environment",
+            "Environment",
+            "layers",
+            "manage",
+            qml="pages/EnvironmentPage.qml",
+            features=(Feature.PREFIXES, Feature.RUNNERS),
+        ),
+        PageSpec("statistics", "Statistics", "chart-column", "manage", qml="pages/StatisticsPage.qml"),
+    ]
+    for feats in (
+        frozenset({Feature.PREFIXES}),
+        frozenset({Feature.RUNNERS}),
+        frozenset({Feature.PREFIXES, Feature.RUNNERS}),
+    ):
+        model = NavigationModel(specs, PlatformProfile("p", feats), {"library", "manage"}, qml_dir=tmp_path)
+        assert [item["id"] for item in model.dockItems] == ["library", "environment", "statistics"]
+
+    empty_model = NavigationModel(specs, PlatformProfile("none", frozenset()), {"library", "manage"}, qml_dir=tmp_path)
+    assert [item["id"] for item in empty_model.dockItems] == ["library", "statistics"]

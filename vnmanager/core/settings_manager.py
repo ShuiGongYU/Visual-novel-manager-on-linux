@@ -1,6 +1,7 @@
 import json
 import os
 import logging
+import threading
 from core import config
 from pathlib import Path
 
@@ -9,6 +10,8 @@ logger = logging.getLogger(__name__)
 class SettingsManager:
     _instance = None
     _settings = {}
+    # 账号续期会在工作线程写入
+    _write_lock = threading.RLock()
     SETTINGS_FILE = config.USER_SETTINGS
 
     def __new__(cls):
@@ -36,16 +39,19 @@ class SettingsManager:
 
     def set(self, key, value):
         """Update memory and trigger a save."""
-        self._settings[key] = value
-        self._save_to_disk()
+        with self._write_lock:
+            self._settings[key] = value
+            self._save_to_disk()
 
     def set_deferred(self, key, value):
         """Update memory now; the caller will persist a batch of changes later."""
-        self._settings[key] = value
+        with self._write_lock:
+            self._settings[key] = value
 
     def flush(self):
         """Persist values previously set with set_deferred."""
-        self._save_to_disk()
+        with self._write_lock:
+            self._save_to_disk()
 
     def _save_to_disk(self):
         """Persist memory state to disk."""
@@ -58,6 +64,7 @@ class SettingsManager:
 
     def remove(self, key):
         """Completly remove an entry"""
-        if key in self._settings:
-            del self._settings[key]
-            self._save_to_disk()
+        with self._write_lock:
+            if key in self._settings:
+                del self._settings[key]
+                self._save_to_disk()

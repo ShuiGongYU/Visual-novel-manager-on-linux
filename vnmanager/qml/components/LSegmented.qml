@@ -9,9 +9,29 @@ Control {
     property var model: []
     property int currentIndex: 0
     property bool compact: false
+    // 传入后底槽改为玻璃
+    property Item sourceItem: null
+    property bool floating: false
+    property bool iconOnly: false
 
     readonly property alias indicatorSpring: pillX
     readonly property bool _opticsEnabled: Theme.liquidOptics && !Theme.performanceMode
+    readonly property bool _useGlass: sourceItem !== null
+    readonly property Item _scene: sourceItem && sourceItem.isGlassBackdrop === true ? sourceItem.sourceItem : sourceItem
+    // 按最宽字重估算完整文字宽度，与当前是否只显示图标无关，避免来回切换
+    readonly property real fullImplicitWidth: {
+        var items = root.model || []
+        var itemPadding = (root.compact ? Theme.spaceSm : Theme.spaceMd) * 2
+        var total = root.padding * 2 + Math.max(0, items.length - 1) * Theme.spaceXs
+        for (var i = 0; i < items.length; ++i) {
+            var text = root._itemText(items[i])
+            var hasIcon = root._itemIcon(items[i]) !== ""
+            total += itemPadding + (hasIcon ? Theme.iconSm : 0) + (hasIcon && text !== "" ? Theme.spaceXs : 0)
+            if (text !== "")
+                total += Math.ceil(fullMetrics.advanceWidth(text))
+        }
+        return total
+    }
     signal activated(int index)
 
     function _itemText(item) {
@@ -58,18 +78,25 @@ Control {
 
     onCurrentIndexChanged: _syncIndicator(false)
 
+    FontMetrics {
+        id: fullMetrics
+        font: Theme.headline
+    }
+
     SpringValue {
         id: pillX
+        epsilon: Motion.pixelEpsilon
         objectName: "indicatorSpring"
         preset: Motion.standard
     }
 
     SpringValue {
         id: pillW
+        epsilon: Motion.pixelEpsilon
         preset: Motion.standard
     }
 
-    readonly property bool _moving: root._opticsEnabled && (!pillX.settled || !pillW.settled)
+    readonly property bool _moving: root._opticsEnabled && (!pillX.arrived || !pillW.arrived)
 
     SpringValue {
         id: lensSpring
@@ -82,37 +109,21 @@ Control {
     readonly property real _lensValue: root._opticsEnabled ? Math.max(0.0, Math.min(1.0, lensSpring.value)) : 0.0
 
     background: Item {
-        id: trackUnderlay
-
-        Rectangle {
+        LGlass {
             anchors.fill: parent
+            visible: root._useGlass
+            level: "thin"
+            material: "tinted"
             radius: Theme.radiusCapsule
-            color: Theme.secondaryFill
-            border.width: Theme.borderWidth
-            border.color: Theme.separator
+            sourceItem: root.sourceItem
+            showShadow: root.floating
         }
 
-        // 槽内极淡光泽带，增强移动镜片折射质感
-        Rectangle {
+        LControlSurface {
             anchors.fill: parent
-            anchors.margins: Theme.borderWidth
             radius: Theme.radiusCapsule
-            visible: !Theme.reduceTransparency
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.03) }
-                GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
-                GradientStop { position: 1.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(1, 1, 1, 0.35) }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: Theme.radiusCapsule
-            color: Qt.rgba(0, 0, 0, 0)
-            border.width: Theme.focusRingWidth
-            border.color: Theme.focusRing
-            visible: root.visualFocus
+            filled: !root._useGlass
+            focusRingVisible: root.visualFocus
         }
     }
 
@@ -165,17 +176,20 @@ Control {
                 }
             }
 
-            LGlass {
+            Loader {
                 anchors.fill: parent
-                level: "thin"
-                material: "clear"
-                radius: Theme.radiusCapsule
-                sourceItem: root.background
-                lens: root._lensValue
-                showShadow: true
-                interactiveSpecular: false
-                captureSyncValue: lensHost.x + root._lensValue * 10
+                active: visible || item !== null
                 visible: root._lensValue > 0.02
+                sourceComponent: LGlass {
+                    level: "thin"
+                    material: "clear"
+                    radius: Theme.radiusCapsule
+                    sourceItem: root.background
+                    lens: root._lensValue
+                    showShadow: true
+                    interactiveSpecular: false
+                    captureSyncValue: lensHost.x + root._lensValue * 10
+                }
             }
         }
 
@@ -226,7 +240,7 @@ Control {
 
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: segItem.itemText !== ""
+                            visible: segItem.itemText !== "" && !(root.iconOnly && segItem.itemIcon !== "")
                             text: segItem.itemText
                             font: segItem.selected ? Theme.headline : Theme.callout
                             color: segItem.selected || itemMouse.containsMouse
@@ -246,6 +260,19 @@ Control {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: root._select(segItem.index)
+                    }
+
+                    Loader {
+                        id: tipLoader
+                        readonly property bool _wanted: root.iconOnly && itemMouse.containsMouse && segItem.itemText !== ""
+                        active: _wanted || item !== null
+
+                        sourceComponent: LToolTip {
+                            parent: segItem
+                            visible: tipLoader._wanted
+                            text: segItem.itemText
+                            sourceItem: root._scene
+                        }
                     }
                 }
             }

@@ -44,9 +44,12 @@ LSheet {
         wrapMode: Text.WordWrap
     }
 
+    LReveal { id: codeReveal; shown: GdriveAuth.state === "waiting" }
+
     RowLayout {
         Layout.fillWidth: true
-        visible: GdriveAuth.state === "waiting"
+        visible: codeReveal.shown
+        opacity: codeReveal.value
         spacing: Theme.spaceSm
 
         Text {
@@ -70,7 +73,8 @@ LSheet {
     LButton {
         objectName: "gdriveOpenLinkButton"
         Layout.fillWidth: true
-        visible: GdriveAuth.state === "waiting"
+        visible: codeReveal.shown
+        opacity: codeReveal.value
         variant: "plain"
         iconName: "external-link"
         text: GdriveAuth.verificationUrl

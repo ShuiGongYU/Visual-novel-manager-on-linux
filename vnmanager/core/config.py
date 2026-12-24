@@ -1,6 +1,6 @@
 from pathlib import Path
 import tempfile
-from core.platform_profile import get_cache_dir, get_data_dir
+from core.platform_profile import get_data_dir
 
 def QT_TRANSLATE_NOOP(_context: str, text: str) -> str:
     """保持 core 纯 Python 的静态翻译标记。"""
@@ -13,14 +13,18 @@ VERSION = 'v0.6.2'
 BASE_DIR = Path(__file__).resolve().parent.parent
 LOCALE_DIR = BASE_DIR / "locale"
 DATA_DIR = get_data_dir()
-CACHE_DIR = get_cache_dir()
-COVER_BLUR_CACHE_DIR = CACHE_DIR / "cover_blur"
 WINE_RUNNERS_DIR = DATA_DIR / "runners" / "wine"
 # PROTON_RUNNERS_DIR = DATA_DIR / "runners" / "proton"
 PROTON_RUNNERS_DIR =  Path.home() / ".local" / "share" / "Steam" / "compatibilitytools.d"
 DXVK_DIR = DATA_DIR / "runners" / "dxvk"
 PREFIXES_DIR = DATA_DIR / "prefixes"
 COVERS_DIR = DATA_DIR / "covers"
+SCREENSHOTS_DIR = DATA_DIR / "screenshots"
+DETAILS_DIR = DATA_DIR / "details"
+DETAIL_ASSETS_DIR = DATA_DIR / "detail_cache"
+REVIEWS_CACHE_DIR = DATA_DIR / "reviews_cache"
+COLLECTION_COVERS_DIR = DATA_DIR / "collection_covers"
+ACCOUNTS_AVATAR_DIR = DATA_DIR / "accounts" / "avatars"
 LOG_DIR = DATA_DIR / "tracking"
 PC98_DIR = DATA_DIR / "emulation" / "pc98"
 PC98_SYSTEM_DIR = PC98_DIR / "system"
@@ -41,7 +45,7 @@ TEMP_COVERS = Path(tempfile.gettempdir()) / "vn-manager" / "search"
 GSYNC_METADATA = DATA_DIR / ".gsync_metadata.json"
 SOURCES_DATA = DATA_DIR / ".sources.json"
 SCAN_RESULTS_DATA = DATA_DIR / ".scan_results.json"
-IMPORT_TEMPLATES_DIR = BASE_DIR.parent / "game_import_jsons"
+IMPORT_TEMPLATES_DIR = BASE_DIR / "assets" / "game_import_jsons"
 
 # Desktop scripts
 GNOME_EXTENSION_UUID = "vnmanager-window-tracker@vnmanager"
@@ -56,6 +60,18 @@ KRON4EK_API_URL = "https://api.github.com/repos/Kron4ek/Wine-Builds/releases"
 PROTONGE_API_URL = "https://api.github.com/repos/GloriousEggroll/proton-ge-custom/releases"
 DXVK_API_URL = "https://api.github.com/repos/doitsujin/dxvk/releases/latest"
 VNDB_API_URL = "https://api.vndb.org/kana"
+VNDB_TOKENS_URL = "https://vndb.org/u/tokens"
+BANGUMI_API_URL = "https://api.bgm.tv"
+BANGUMI_NEXT_API_URL = "https://next.bgm.tv/p1"
+BANGUMI_OAUTH_AUTHORIZE_URL = "https://bgm.tv/oauth/authorize"
+BANGUMI_OAUTH_TOKEN_URL = "https://bgm.tv/oauth/access_token"
+BANGUMI_OAUTH_CALLBACK_HOST = "127.0.0.1"
+BANGUMI_OAUTH_CALLBACK_PORT = 18456
+BANGUMI_OAUTH_CALLBACK_PATH = "/callback"
+BANGUMI_OAUTH_REDIRECT_URI = (
+    f"http://{BANGUMI_OAUTH_CALLBACK_HOST}:{BANGUMI_OAUTH_CALLBACK_PORT}{BANGUMI_OAUTH_CALLBACK_PATH}"
+)
+BANGUMI_USER_AGENT = "linux-vn-manager/1.0 (https://github.com/ShuiGongYU/Visual-novel-manager-on-linux)"
 SGDB_API_URL = "https://www.steamgriddb.com/api/v2"
 STEAM_STORE_API_URL = "https://store.steampowered.com/api/storesearch/"
 STEAM_CDN = "https://cdn.akamai.steamstatic.com/steam/apps"
@@ -221,6 +237,7 @@ USER_CONF_TIMETRACKER_GDRIVE_SYNC = "sync_tracking"
 USER_CONF_SAVED_LABELS = "saved_labels"
 USER_CONF_GAME_FOLDERS = "game_folders"
 USER_CONF_COVERS_PATH = "covers_dir"
+USER_CONF_SCREENSHOT_LOCATION = "screenshot_location"
 USER_CONF_WINE_RUNNERS_PATH = "wine_runners_dir"
 USER_CONF_PROTON_RUNNERS_PATH = "proton_runners_dir"
 USER_CONF_PREFIXES_PATH = "prefixes_dir"
@@ -233,7 +250,22 @@ USER_CONF_METADATA_BANGUMI_ENABLED = "bangumi_enabled"
 USER_CONF_METADATA_YMGAL_ENABLED = "ymgal_enabled"
 USER_CONF_METADATA_TIMEOUT = "timeout_seconds"
 USER_CONF_METADATA_BANGUMI_TOKEN = "bangumi_token"
+USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE = "bangumi_auto_sync_state"
 USER_CONF_METADATA_FIELD_PRIORITIES = "field_priorities"
+USER_CONF_METADATA_BLUR_SENSITIVE = "blur_sensitive_images"
+USER_CONF_ACCOUNTS = "accounts"
+USER_CONF_ACCOUNTS_VNDB_TOKEN = "vndb_token"
+USER_CONF_ACCOUNTS_VNDB_USER_ID = "vndb_user_id"
+USER_CONF_ACCOUNTS_VNDB_USERNAME = "vndb_username"
+USER_CONF_ACCOUNTS_VNDB_AVATAR_PATH = "vndb_avatar_path"
+USER_CONF_ACCOUNTS_BANGUMI_ACCESS_TOKEN = "bangumi_access_token"
+USER_CONF_ACCOUNTS_BANGUMI_REFRESH_TOKEN = "bangumi_refresh_token"
+USER_CONF_ACCOUNTS_BANGUMI_EXPIRES_AT = "bangumi_expires_at"
+USER_CONF_ACCOUNTS_BANGUMI_USER_ID = "bangumi_user_id"
+USER_CONF_ACCOUNTS_BANGUMI_USERNAME = "bangumi_username"
+USER_CONF_ACCOUNTS_BANGUMI_NICKNAME = "bangumi_nickname"
+USER_CONF_ACCOUNTS_BANGUMI_AVATAR_PATH = "bangumi_avatar_path"
+USER_CONF_ACCOUNTS_BANGUMI_REAUTH_REQUIRED = "bangumi_reauth_required"
 USER_CONF_SAVEDATA_AUTO_DETECT = "auto_detect_save"
 USER_CONF_SAVEDATA_ENABLED = "enabled"
 USER_CONF_SAVEDATA_GDRIVE_CLIENT_ID = "gdrive_client_id"
@@ -250,7 +282,6 @@ USER_CONF_REDUCE_MOTION = "reduce_motion"
 USER_CONF_REDUCE_TRANSPARENCY = "reduce_transparency"
 USER_CONF_LIQUID_OPTICS = "liquid_optics"
 USER_CONF_PERFORMANCE_MODE = "performance_mode"
-USER_CONF_SECONDARY_BACKDROP_MODE = "secondary_backdrop_mode"
 USER_CONF_EMULATION = "emulation_management"
 USER_CONF_EMULATION_PSX_PATH = "psx_path"
 USER_CONF_EMULATION_PSX_CONFIG = "psx_config"
@@ -305,8 +336,6 @@ DEFAULT_REDUCE_MOTION = False
 DEFAULT_REDUCE_TRANSPARENCY = False
 DEFAULT_LIQUID_OPTICS = True
 DEFAULT_PERFORMANCE_MODE = False
-SECONDARY_BACKDROP_MODES = ("accent", "last_cover")
-DEFAULT_SECONDARY_BACKDROP_MODE = "accent"
 
 # User config
 GAMESCOPE_INSTALLED = False
@@ -318,6 +347,10 @@ RT_UPSCALING_INSTALLED = False
 # Ensure directories exist
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 COVERS_DIR.mkdir(parents=True, exist_ok=True)
+SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+DETAILS_DIR.mkdir(parents=True, exist_ok=True)
+DETAIL_ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+COLLECTION_COVERS_DIR.mkdir(parents=True, exist_ok=True)
 LOG_DIR.mkdir(parents=True, exist_ok=True)
 WINE_RUNNERS_DIR.mkdir(parents=True, exist_ok=True)
 # PROTON_RUNNERS_DIR.mkdir(parents=True, exist_ok=True) # Don't create in case steam not installed

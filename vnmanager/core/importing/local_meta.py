@@ -7,6 +7,11 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Optional
 
+from core.metadata.user_overrides import (
+    normalize_meta_field_sources,
+    normalize_meta_locked_sources,
+    normalize_meta_locks,
+)
 from core.model.game_card import GameCard, VALID_STATUSES, normalize_str_list
 
 logger = logging.getLogger(__name__)
@@ -103,6 +108,12 @@ class LocalMetaStore:
         cover_rel = LocalMetaStore._copy_asset(meta_dir, card.cover_path, "cover")
         layout_rel = LocalMetaStore._copy_asset(meta_dir, card.layout_path, "layout")
 
+        # 便携元数据不导出本机 banner 锁；cover 锁仅导出标记，避免泄漏本机路径
+        portable_locks = {
+            k: v for k, v in card.meta_locks.items() if k not in ("cover", "banner")
+        }
+        cover_locked = "cover" in card.meta_locks
+
         payload: dict[str, Any] = {
             "schema_version": LocalMetaStore.SCHEMA_VERSION,
             "name": card.name,
@@ -129,6 +140,10 @@ class LocalMetaStore:
             "status": card.status if card.status in VALID_STATUSES else "not_started",
             "tags": list(card.tags),
             "developers": list(card.developers),
+            "meta_locks": portable_locks,
+            "meta_cover_locked": cover_locked,
+            "meta_field_sources": dict(card.meta_field_sources),
+            "meta_locked_sources": list(card.meta_locked_sources),
         }
         if isinstance(prefix_info, dict) and prefix_info:
             payload["prefix_info"] = LocalMetaStore._sanitize_prefix_info(prefix_info)
@@ -196,6 +211,16 @@ class LocalMetaStore:
                 tags = [legacy_label]
         developers = normalize_str_list(raw.get("developers"))
 
+        raw_locks = raw.get("meta_locks")
+        meta_locks = normalize_meta_locks(raw_locks)
+        # 导入内容视为不可信，忽略外部自带的本机路径锁
+        meta_locks.pop("banner", None)
+        meta_locks.pop("cover", None)
+        if raw.get("meta_cover_locked") is True and resolved_cover:
+            meta_locks["cover"] = resolved_cover
+        meta_field_sources = normalize_meta_field_sources(raw.get("meta_field_sources"))
+        meta_locked_sources = normalize_meta_locked_sources(raw.get("meta_locked_sources"))
+
         normalized: dict[str, Any] = {
             "schema_version": int(raw.get("schema_version", LocalMetaStore.SCHEMA_VERSION)),
             "name": str(raw.get("name", "") or ""),
@@ -222,6 +247,9 @@ class LocalMetaStore:
             "status": status,
             "tags": tags,
             "developers": developers,
+            "meta_locks": meta_locks,
+            "meta_field_sources": meta_field_sources,
+            "meta_locked_sources": meta_locked_sources,
         }
         if isinstance(prefix_info, dict) and prefix_info:
             normalized["prefix_info"] = dict(prefix_info)

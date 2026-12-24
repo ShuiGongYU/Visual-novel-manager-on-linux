@@ -95,12 +95,3 @@ def _rewrite_legacy_paths(new_dir: Path, old_dir: Path) -> None:
 def get_data_dir() -> Path:
     """返回可写的数据目录路径，必要时先执行旧目录迁移。"""
     return migrate_data_dir()
-
-
-def get_cache_dir(home: Optional[Path] = None) -> Path:
-    """返回 XDG 缓存目录（可随时重建的派生缓存）。"""
-    xdg_cache = os.environ.get("XDG_CACHE_HOME", "").strip()
-    if xdg_cache and Path(xdg_cache).is_absolute():
-        return Path(xdg_cache) / DATA_DIR_NAME
-    base_home = Path(home) if home is not None else Path.home()
-    return base_home / ".cache" / DATA_DIR_NAME

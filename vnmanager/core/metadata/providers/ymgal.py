@@ -5,6 +5,7 @@ from typing import Any, Optional
 
 import requests
 
+from core.metadata.detail import GameDetail
 from core.metadata.models import MetadataHit, MetadataRecord
 
 logger = logging.getLogger(__name__)
@@ -87,24 +88,27 @@ class YmgalProvider:
         return None
 
     def search(self, name: str, limit: int = 20) -> list[MetadataHit]:
+        try:
+            return self.search_or_raise(name, limit)
+        except Exception as exc:
+            logger.error("[Ymgal] 搜索 '%s' 失败: %s", name, exc)
+            return []
+
+    def search_or_raise(self, name: str, limit: int = 20) -> list[MetadataHit]:
+        """同 search，但网络失败时抛出异常。"""
         query = str(name or "").strip()
         if not query:
             return []
 
-        try:
-            payload = self._request_json(
-                "/open/archive/search-game",
-                params={
-                    "keyword": query,
-                    "pageNum": 1,
-                    "pageSize": limit,
-                    "mode": "list",
-                },
-            )
-        except Exception as exc:
-            logger.error("[Ymgal] 搜索 '%s' 失败: %s", query, exc)
-            return []
-
+        payload = self._request_json(
+            "/open/archive/search-game",
+            params={
+                "keyword": query,
+                "pageNum": 1,
+                "pageSize": limit,
+                "mode": "list",
+            },
+        )
         if not payload or not payload.get("success"):
             return []
 
@@ -182,16 +186,24 @@ class YmgalProvider:
         if dev_name:
             developers.append(dev_name)
 
+        description = str(game.get("introduction") or "").strip()
+        release_date = str(game.get("releaseDate") or "").strip()
+        detail = GameDetail(
+            descriptions={self.source: description} if description else {},
+            release_date=release_date,
+        )
+
         return MetadataRecord(
             source=self.source,
             id=resolved_id,
             title=cn_name or orig_name,
             original_title=orig_name,
             cn_title=cn_name,
-            description=str(game.get("introduction") or ""),
-            release_date=str(game.get("releaseDate") or ""),
+            description=description,
+            release_date=release_date,
             rating=0.0,
             developers=developers,
             tags=[],
             cover_url=str(game.get("mainImg") or "").strip(),
+            detail=detail,
         )

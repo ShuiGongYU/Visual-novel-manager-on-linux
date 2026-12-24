@@ -47,7 +47,7 @@ class GameProcessManager(QObject):
         # Polling loop to check if games were closed
         self.monitor_timer = QTimer(self)
         self.monitor_timer.timeout.connect(self._check_active_runners)
-        self.monitor_timer.start(1000)
+        self.monitor_timer.setInterval(1000)
 
         self._exit_hooks: list[Callable[[str, LauncherBaseGame], None]] = [
             self._capture_final_log,
@@ -75,6 +75,7 @@ class GameProcessManager(QObject):
                 self.runner_start_times[name] = time.monotonic()
                 self._crashed_exits.discard(name)
                 self._user_stopped.discard(name)
+                self.monitor_timer.start()
                 logger.debug(f"Started {name}. Total running: {len(self.active_runners)}")
 
                 # Initialize Time tracking if enabled
@@ -110,7 +111,7 @@ class GameProcessManager(QObject):
         if name in self.active_trackers:
             return self.active_trackers[name]
             
-        save_interval = timetracker_settings.get(config.USER_CONF_TIMETRACKER_PERIODIC_SAVE, 0)
+        save_interval = timetracker_settings.get(config.USER_CONF_TIMETRACKER_PERIODIC_SAVE, 3)
         afk_timer = timetracker_settings.get(config.USER_CONF_TIMETRACKER_AFK_TIMER, 0)
         
         runner = self.active_runners.get(name)
@@ -137,7 +138,7 @@ class GameProcessManager(QObject):
     @staticmethod
     def _should_autostart_timetracker(game_card, timetracker_settings: dict) -> bool:
         override = getattr(game_card, "timetracker_autostart", None)
-        return timetracker_settings.get(config.USER_CONF_TIMETRACKER_AUTOSTART, False) if override is None else override
+        return timetracker_settings.get(config.USER_CONF_TIMETRACKER_AUTOSTART, True) if override is None else override
 
     def get_tracker(self, name: str):
         return self.active_trackers.get(name)
@@ -200,6 +201,9 @@ class GameProcessManager(QObject):
                 rc_value = -1 if returncode is None else int(returncode)
                 self.game_launch_crashed.emit(name, crash_summary, rc_value)
             self._crashed_exits.discard(name)
+
+        if not self.active_runners:
+            self.monitor_timer.stop()
 
     @staticmethod
     def _format_crash_summary(crash_info) -> str:

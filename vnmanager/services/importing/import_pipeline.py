@@ -197,8 +197,8 @@ class GameImportPipeline:
 
     @staticmethod
     def trigger_auto_metadata(card: GameCard, root_dir: str = "", save_local_meta: bool = True) -> None:
-        """触发异步元数据补全，并在更新后按需回写本地 .vnmanager/meta.json。"""
-        if (not card.vndb and not card.bangumi) or card.cover_path:
+        """触发异步元数据补全（即使已有封面也抓取完整详情），并按需回写本地 meta.json。"""
+        if not card.vndb and not card.bangumi and not card.ymgal:
             return
 
         service = GameMetadataService.get_instance()
@@ -210,7 +210,7 @@ class GameImportPipeline:
                 service=service,
             )
 
-        if card.vndb and not card.bangumi:
+        if card.vndb and not card.bangumi and not card.ymgal:
             service.fetch_vndb(card.name, card.vndb, card.cover_path)
             return
 
@@ -219,6 +219,8 @@ class GameImportPipeline:
             source_ids["vndb"] = card.vndb
         if card.bangumi:
             source_ids["bangumi"] = card.bangumi
+        if card.ymgal:
+            source_ids["ymgal"] = card.ymgal
         service.fetch_metadata(card.name, source_ids=source_ids, current_cover_path=card.cover_path)
 
     @staticmethod
@@ -325,7 +327,7 @@ class GameImportPipeline:
                     logger.warning("写入本地元数据失败 %s: %s", root_path, exc)
 
         if opts.auto_fetch_metadata:
-            if (card.vndb or card.bangumi) and not card.cover_path:
+            if card.vndb or card.bangumi or card.ymgal:
                 cls.trigger_auto_metadata(card, candidate.root_dir, save_local_meta=opts.save_local_meta)
             need_match, _ = AutoMatchService.plan_metadata_completion(card)
             if need_match:
@@ -333,6 +335,7 @@ class GameImportPipeline:
                     [(card, candidate.root_dir)],
                     save_local_meta=opts.save_local_meta,
                 )
+            AutoMatchService.get_instance().request_record_pull([card.name])
 
         return card
 
@@ -401,7 +404,7 @@ class GameImportPipeline:
         def _on_registered() -> None:
             if opts.auto_fetch_metadata and registered_holder:
                 card = registered_holder[0]
-                if (card.vndb or card.bangumi) and not card.cover_path:
+                if card.vndb or card.bangumi or card.ymgal:
                     cls.trigger_auto_metadata(
                         card,
                         staged_candidate.root_dir,
@@ -413,6 +416,7 @@ class GameImportPipeline:
                         [(card, staged_candidate.root_dir)],
                         save_local_meta=opts.save_local_meta,
                     )
+                AutoMatchService.get_instance().request_record_pull([card.name])
 
         queue.add_task(
             _task_download_assets,

@@ -39,23 +39,7 @@ def test_inspector_subpage_push_back_and_drawer_widening_no_warnings(
     warnings = []
     conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
     try:
-        win = qml_create(
-            f"""
-import QtQuick
-import QtQuick.Controls.Basic
-
-ApplicationWindow {{
-    width: 1100
-    height: 760
-    visible: true
-    Loader {{
-        objectName: "pageLoader"
-        anchors.fill: parent
-        source: "{(QML_DIR / "pages" / "LibraryPage.qml").as_uri()}"
-    }}
-}}
-"""
-        )
+        win = qml_create(QML_DIR / "Main.qml")
         assert QTest.qWaitForWindowExposed(win)
         win.requestActivate()
         assert QTest.qWaitForWindowActive(win)

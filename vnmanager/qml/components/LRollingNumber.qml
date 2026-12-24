@@ -39,7 +39,7 @@ Item {
                 SpringValue {
                     id: digitSpring
                     preset: Motion.standard
-                    value: isDigit ? digitVal : 0
+                    settleOnLoad: true
                     target: isDigit ? digitVal : 0
                 }
 

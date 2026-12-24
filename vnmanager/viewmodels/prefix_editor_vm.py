@@ -11,11 +11,13 @@ from PySide6.QtCore import (
 )
 
 from core import config
+from core.importing.bundle_parser import ConfigBundleParser
 from core.prefix_manager import PrefixManager
-from core.runner_manager import RunnerManagerInterface
+from core.runner_manager import RunnerManagerInterface, parse_runner_version
 from core.settings_manager import SettingsManager
 from services.prefix_service import PrefixService
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
@@ -36,10 +38,18 @@ class PrefixEditorModel(QObject):
     waylandChanged = Signal()
     threetwopChanged = Signal()
     codecsChanged = Signal()
+    codecStatesChanged = Signal()
     winetricksChanged = Signal()
+    winetrickStatesChanged = Signal()
     extraTricksChanged = Signal()
     canSubmitChanged = Signal()
     errorTextChanged = Signal()
+    runnerWarningChanged = Signal()
+    presetOptionsChanged = Signal()
+    presetIndexChanged = Signal()
+    fontWarningChanged = Signal()
+    envVarsChanged = Signal()
+    envVarStatesChanged = Signal()
 
     prefixCreated = Signal(str)
     prefixRenamed = Signal(str)
@@ -51,12 +61,14 @@ class PrefixEditorModel(QObject):
         self,
         *,
         console: Optional[ConsoleSession] = None,
+        env_var_manager: Optional[EnvVarManagerModel] = None,
         before_mutation: Optional[Callable[[], None]] = None,
         games_changed: Optional[Callable[[], None]] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
         self._console = console
+        self._env_var_manager = env_var_manager
         self._before_mutation = before_mutation
         self._games_changed = games_changed
 
@@ -64,6 +76,11 @@ class PrefixEditorModel(QObject):
         self._visible = False
         self._manager: Optional[PrefixManager] = None
         self._runner_map: dict[str, str] = {}
+        self._download_runner_map: dict[str, dict[str, str]] = {}
+
+        self._preset_templates: list[dict[str, Any]] = []
+        self._preset_options: list[str] = []
+        self._preset_index = 0
 
         self._name = ""
         self._path_preview = ""
@@ -77,6 +94,7 @@ class PrefixEditorModel(QObject):
         self._fonts_checked = False
         self._fonts_locked = False
         self._font_folder = ""
+        self._font_warning = ""
         self._dpi = False
         self._wayland = False
         self._threetwop = False
@@ -84,10 +102,19 @@ class PrefixEditorModel(QObject):
         self._threetwop_locked = False
 
         self._codecs: list[dict[str, Any]] = []
+        self._codec_states: dict[str, bool] = {}
         self._winetricks: list[dict[str, Any]] = []
+        self._winetrick_states: dict[str, bool] = {}
         self._extra_tricks = ""
+        self._env_vars: list[dict[str, Any]] = []
+        self._env_var_states: dict[str, bool] = {}
+        self._awaiting_env_manager = False
         self._error_text = ""
+        self._runner_warning = ""
+        self._current_runner_path = ""
         LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
+        if self._env_var_manager is not None:
+            self._env_var_manager.committed.connect(self._on_env_vars_committed)
 
     def _on_language_changed(self) -> None:
         if self._mode == "edit" and self._manager is not None:
@@ -149,15 +176,310 @@ class PrefixEditorModel(QObject):
         if idx == self._runner_index:
             return
         prev_valid = self.get_can_submit()
+        prev_type = self._detect_selected_runner_type()
         self._runner_index = idx
         self.runnerIndexChanged.emit()
         self._update_arch_visibility()
+        self._update_runner_warning()
+        runner_type = self._detect_selected_runner_type()
+        if runner_type != prev_type:
+            self._rebuild_env_vars(runner_type, self._collect_checked_env_vars())
         if self._error_text:
             self._set_error("")
         if self.get_can_submit() != prev_valid:
             self.canSubmitChanged.emit()
 
     runnerIndex = Property(int, get_runner_index, set_runner_index, notify=runnerIndexChanged)
+
+    def get_runner_warning(self) -> str:
+        return self._runner_warning
+
+    runnerDowngradeWarning = Property(str, get_runner_warning, notify=runnerWarningChanged)
+
+    def get_preset_options(self) -> list[str]:
+        return list(self._preset_options)
+
+    presetOptions = Property("QStringList", get_preset_options, notify=presetOptionsChanged)
+
+    def get_preset_index(self) -> int:
+        return self._preset_index
+
+    def set_preset_index(self, index: int) -> None:
+        idx = int(index)
+        if idx < 0 or idx >= len(self._preset_options):
+            idx = 0
+        if idx == self._preset_index:
+            return
+        self._preset_index = idx
+        self.presetIndexChanged.emit()
+        if self._mode == "create":
+            self._apply_preset(idx)
+
+    presetIndex = Property(int, get_preset_index, set_preset_index, notify=presetIndexChanged)
+
+    def get_font_warning(self) -> str:
+        return self._font_warning
+
+    fontWarning = Property(str, get_font_warning, notify=fontWarningChanged)
+
+    def get_env_vars(self) -> list[dict[str, Any]]:
+        return [dict(item) for item in self._env_vars]
+
+    envVars = Property("QVariantList", get_env_vars, notify=envVarsChanged)
+
+    def get_env_var_states(self) -> dict[str, bool]:
+        return dict(self._env_var_states)
+
+    envVarStates = Property("QVariantMap", get_env_var_states, notify=envVarStatesChanged)
+
+    def _set_font_warning(self, message: str) -> None:
+        msg = str(message or "")
+        if msg != self._font_warning:
+            self._font_warning = msg
+            self.fontWarningChanged.emit()
+
+    def _detect_selected_runner_type(self) -> str:
+        if self._mode == "edit" and self._manager is not None:
+            return str(self._manager.type or "wine").lower()
+        selected = (
+            self._runner_options[self._runner_index]
+            if 0 <= self._runner_index < len(self._runner_options)
+            else ""
+        )
+        dl = self._download_runner_map.get(selected)
+        if dl:
+            return dl["runner_type"]
+        path = self._runner_map.get(selected, "")
+        return "proton" if path and (Path(path) / "proton").exists() else "wine"
+
+    def _rebuild_env_vars(self, runner_type: str, active_env: dict[str, str]) -> None:
+        definitions = SettingsManager().get(
+            config.USER_CONF_ENV_VARIABLE_LIST, config.ENV_VARIABLES
+        ) or []
+        items: list[dict[str, Any]] = []
+        states: dict[str, bool] = {}
+        matched_keys: set[str] = set()
+        normalized_type = str(runner_type or "wine").lower()
+
+        for var in definitions:
+            req = str(var.get("req") or "").strip().lower()
+            var_id = str(var.get("id") or "")
+            key = str(var.get("key") or "").strip()
+            val = str(var.get("value", ""))
+            if not var_id or not key:
+                continue
+            checked = active_env.get(key) == val
+            if checked:
+                matched_keys.add(key)
+            # 另一类运行器专用的变量不显示也不保留
+            if req and req != normalized_type:
+                continue
+            label = str(var.get("name") or var_id)
+            if label != var_id:
+                label = QCoreApplication.translate("Config", label)
+            items.append({
+                "id": var_id,
+                "label": label,
+                "key": key,
+                "value": val,
+                "tooltip": f"{key}={val}",
+            })
+            states[var_id] = checked
+
+        # 预设或旧容器里存在定义列表之外的自定义变量时保留为勾选项
+        for key, val in (active_env or {}).items():
+            norm_key = str(key or "").strip()
+            if not norm_key or norm_key in matched_keys:
+                continue
+            custom_id = f"__custom__{norm_key}"
+            items.append({
+                "id": custom_id,
+                "label": f"{norm_key}={val}",
+                "key": norm_key,
+                "value": str(val),
+                "tooltip": f"{norm_key}={val}",
+            })
+            states[custom_id] = True
+
+        self._env_vars = items
+        self._env_var_states = states
+        self.envVarsChanged.emit()
+        self.envVarStatesChanged.emit()
+
+    def _collect_checked_env_vars(self) -> dict[str, str]:
+        result: dict[str, str] = {}
+        for item in self._env_vars:
+            if self._env_var_states.get(item["id"]):
+                result[item["key"]] = str(item["value"])
+        return result
+
+    def _on_env_vars_committed(
+        self, _new_vars: list[dict[str, Any]], _new_global_states: dict[str, bool]
+    ) -> None:
+        if not self._awaiting_env_manager:
+            return
+        self._awaiting_env_manager = False
+        current = self._collect_checked_env_vars()
+        self._rebuild_env_vars(self._detect_selected_runner_type(), current)
+
+    def _reload_presets(self) -> None:
+        self._preset_templates = ConfigBundleParser.list_builtin_templates()
+        self._preset_options = [self._tr("Custom")] + [
+            str(tpl.get("name") or tpl.get("id") or "") for tpl in self._preset_templates
+        ]
+        self._preset_index = 0
+        self.presetOptionsChanged.emit()
+        self.presetIndexChanged.emit()
+
+    def _apply_preset(self, index: int) -> None:
+        if index <= 0 or index - 1 >= len(self._preset_templates):
+            self._reset_create_fields(keep_name=True)
+            return
+
+        tpl = self._preset_templates[index - 1]
+        runner_type = str(tpl.get("runner_type") or "wine").strip().lower()
+        runner_name = str(tpl.get("runner_name") or "").strip()
+
+        installed = RunnerManagerInterface.get_all_installed_runners()
+        self._runner_map = dict(installed)
+        self._download_runner_map = {}
+        self._runner_options = list(self._runner_map.keys())
+        selected_idx = -1
+
+        if runner_name:
+            if runner_name in self._runner_map:
+                selected_idx = self._runner_options.index(runner_name)
+            else:
+                auto_suffix = self._tr("will auto-download")
+                auto_label = f"{runner_name} ({auto_suffix})"
+                self._runner_options.insert(0, auto_label)
+                self._download_runner_map[auto_label] = {
+                    "runner_type": runner_type,
+                    "runner_name": runner_name,
+                }
+                selected_idx = 0
+        elif self._runner_options:
+            selected_idx = 0
+
+        self._runner_index = selected_idx
+        self.runnerOptionsChanged.emit()
+        self.runnerIndexChanged.emit()
+
+        self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
+        has_fonts = bool(self._font_folder)
+        wants_fonts = bool(tpl.get("fonts", False))
+        self._fonts_available = has_fonts
+        self._fonts_locked = not has_fonts
+        if wants_fonts and not has_fonts:
+            self._fonts_checked = False
+            self._set_font_warning(
+                self._tr(
+                    "This preset recommends symlinking fonts, but no font folder is configured in Settings. Font linking will be skipped."
+                )
+            )
+        else:
+            self._fonts_checked = wants_fonts and has_fonts
+            self._set_font_warning("")
+        self.fontsChanged.emit()
+
+        self._dpi = bool(tpl.get("dpi", False))
+        self.dpiChanged.emit()
+        self._wayland = bool(tpl.get("wayland", False))
+        self.waylandChanged.emit()
+
+        self._threetwop_locked = False
+        self._threetwop = bool(tpl.get("threetwop", False))
+        self._update_arch_visibility()
+        self.threetwopChanged.emit()
+
+        codec_set = set(str(tpl.get("codecs") or "").split())
+        self._codecs = [
+            {"id": item["id"], "checked": item["id"] in codec_set, "locked": False}
+            for item in config.CODEC_LIST
+        ]
+        self._codec_states = {item["id"]: bool(item["checked"]) for item in self._codecs}
+        self.codecsChanged.emit()
+        self.codecStatesChanged.emit()
+
+        trick_set = set(str(tpl.get("winetricks") or "").split())
+        known_ids = {item["id"] for item in config.WINETRICKS_LIST}
+        extra = [t for t in str(tpl.get("winetricks") or "").split() if t not in known_ids]
+        self._winetricks = [
+            {"id": item["id"], "checked": item["id"] in trick_set, "locked": False}
+            for item in config.WINETRICKS_LIST
+        ]
+        self._winetrick_states = {item["id"]: bool(item["checked"]) for item in self._winetricks}
+        self.winetricksChanged.emit()
+        self.winetrickStatesChanged.emit()
+
+        self._extra_tricks = " ".join(extra)
+        self.extraTricksChanged.emit()
+
+        self._rebuild_env_vars(runner_type, dict(tpl.get("envvar") or {}))
+        self._set_error("")
+        self.canSubmitChanged.emit()
+
+    def _reset_create_fields(self, *, keep_name: bool) -> None:
+        self._runner_map = RunnerManagerInterface.get_all_installed_runners()
+        self._download_runner_map = {}
+        self._runner_options = list(self._runner_map.keys())
+        self._runner_index = 0 if self._runner_options else -1
+        self.runnerOptionsChanged.emit()
+        self.runnerIndexChanged.emit()
+
+        self._runner_label = ""
+        self._type_label = ""
+        self._update_date = ""
+        self.readOnlyInfoChanged.emit()
+
+        if not keep_name:
+            self._name = ""
+            self.nameChanged.emit()
+            self._path_preview = ""
+            self._update_path_preview()
+
+        self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
+        has_fonts = bool(self._font_folder)
+        self._fonts_available = has_fonts
+        self._fonts_checked = has_fonts
+        self._fonts_locked = not has_fonts
+        self._set_font_warning("")
+        self.fontsChanged.emit()
+
+        self._dpi = False
+        self.dpiChanged.emit()
+        self._wayland = False
+        self.waylandChanged.emit()
+
+        self._threetwop_locked = False
+        self._threetwop = False
+        self._threetwop_visible = False
+        self._update_arch_visibility()
+        self.threetwopChanged.emit()
+
+        self._codecs = [
+            {"id": item["id"], "checked": False, "locked": False}
+            for item in config.CODEC_LIST
+        ]
+        self._codec_states = {item["id"]: False for item in self._codecs}
+        self.codecsChanged.emit()
+        self.codecStatesChanged.emit()
+
+        self._winetricks = [
+            {"id": item["id"], "checked": False, "locked": False}
+            for item in config.WINETRICKS_LIST
+        ]
+        self._winetrick_states = {item["id"]: False for item in self._winetricks}
+        self.winetricksChanged.emit()
+        self.winetrickStatesChanged.emit()
+
+        self._extra_tricks = ""
+        self.extraTricksChanged.emit()
+        self._rebuild_env_vars(self._detect_selected_runner_type(), {})
+        self._current_runner_path = ""
+        self._update_runner_warning()
+        self._set_error("")
+        self.canSubmitChanged.emit()
 
     def get_runner_label(self) -> str:
         return self._runner_label
@@ -251,10 +573,20 @@ class PrefixEditorModel(QObject):
 
     codecs = Property("QVariantList", get_codecs, notify=codecsChanged)
 
+    def get_codec_states(self) -> dict[str, bool]:
+        return dict(self._codec_states)
+
+    codecStates = Property("QVariantMap", get_codec_states, notify=codecStatesChanged)
+
     def get_winetricks(self) -> list[dict[str, Any]]:
         return [dict(item) for item in self._winetricks]
 
     winetricks = Property("QVariantList", get_winetricks, notify=winetricksChanged)
+
+    def get_winetrick_states(self) -> dict[str, bool]:
+        return dict(self._winetrick_states)
+
+    winetrickStates = Property("QVariantMap", get_winetrick_states, notify=winetrickStatesChanged)
 
     def get_extra_tricks(self) -> str:
         return self._extra_tricks
@@ -312,6 +644,28 @@ class PrefixEditorModel(QObject):
             self._path_preview = next_path
             self.pathPreviewChanged.emit()
 
+    def _update_runner_warning(self) -> None:
+        warning = ""
+        if self._mode == "edit" and self._manager is not None:
+            selected = (
+                self._runner_options[self._runner_index]
+                if 0 <= self._runner_index < len(self._runner_options)
+                else ""
+            )
+            selected_path = self._runner_map.get(selected, "")
+            if selected_path and selected_path != self._current_runner_path:
+                old_ver = parse_runner_version(Path(self._current_runner_path).name)
+                new_ver = parse_runner_version(Path(selected_path).name)
+                if old_ver and new_ver and new_ver < old_ver:
+                    warning = self._tr(
+                        "Downgrading runner (%1 → %2) may cause compatibility issues with this prefix."
+                    ).replace("%1", Path(self._current_runner_path).name).replace(
+                        "%2", Path(selected_path).name
+                    )
+        if warning != self._runner_warning:
+            self._runner_warning = warning
+            self.runnerWarningChanged.emit()
+
     def _update_arch_visibility(self) -> None:
         if self._mode != "create":
             return
@@ -335,57 +689,8 @@ class PrefixEditorModel(QObject):
         self._manager = None
         self._mode = "create"
         self.modeChanged.emit()
-
-        self._runner_map = RunnerManagerInterface.get_all_installed_runners()
-        self._runner_options = list(self._runner_map.keys())
-        self._runner_index = 0 if self._runner_options else -1
-        self.runnerOptionsChanged.emit()
-        self.runnerIndexChanged.emit()
-
-        self._runner_label = ""
-        self._type_label = ""
-        self._update_date = ""
-        self.readOnlyInfoChanged.emit()
-
-        self._name = ""
-        self.nameChanged.emit()
-        self._path_preview = ""
-        self._update_path_preview()
-
-        self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
-        has_fonts = bool(self._font_folder)
-        self._fonts_available = has_fonts
-        self._fonts_checked = has_fonts
-        self._fonts_locked = not has_fonts
-        self.fontsChanged.emit()
-
-        self._dpi = False
-        self.dpiChanged.emit()
-        self._wayland = False
-        self.waylandChanged.emit()
-
-        self._threetwop_locked = False
-        self._threetwop = False
-        self._threetwop_visible = False
-        self._update_arch_visibility()
-        self.threetwopChanged.emit()
-
-        self._codecs = [
-            {"id": item["id"], "checked": False, "locked": False}
-            for item in config.CODEC_LIST
-        ]
-        self.codecsChanged.emit()
-
-        self._winetricks = [
-            {"id": item["id"], "checked": False, "locked": False}
-            for item in config.WINETRICKS_LIST
-        ]
-        self.winetricksChanged.emit()
-
-        self._extra_tricks = ""
-        self.extraTricksChanged.emit()
-        self._set_error("")
-        self.canSubmitChanged.emit()
+        self._reload_presets()
+        self._reset_create_fields(keep_name=False)
         self._set_visible(True)
 
     @Slot(str)
@@ -398,13 +703,43 @@ class PrefixEditorModel(QObject):
         self._mode = "edit"
         self.modeChanged.emit()
 
+        current_runner = str(manager.runner_path or "")
+        self._current_runner_path = current_runner
+        current_valid = bool(current_runner) and RunnerManagerInterface.is_runner_valid(current_runner)
+
+        installed = RunnerManagerInterface.get_all_installed_runners()
+        filtered: dict[str, str] = {}
+        for r_name, r_path in installed.items():
+            is_proton = (Path(r_path) / "proton").exists()
+            if manager.type == "proton" and not is_proton:
+                continue
+            if manager.type == "wine" and is_proton:
+                continue
+            if manager.threetwop and "wow64" in r_name.lower():
+                continue
+            if RunnerManagerInterface.is_runner_valid(r_path):
+                filtered[r_name] = r_path
+
         self._runner_map = {}
         self._runner_options = []
-        self._runner_index = -1
+        selected_idx = -1
+        if not current_valid and current_runner:
+            missing_label = f"{Path(current_runner).name} ({self._tr('missing')})"
+            self._runner_options.append(missing_label)
+            self._runner_map[missing_label] = current_runner
+            selected_idx = 0
+
+        for r_name, r_path in filtered.items():
+            self._runner_options.append(r_name)
+            self._runner_map[r_name] = r_path
+            if r_path == current_runner:
+                selected_idx = len(self._runner_options) - 1
+
+        self._runner_index = selected_idx
         self.runnerOptionsChanged.emit()
         self.runnerIndexChanged.emit()
 
-        self._runner_label = str(manager.runner_path or "")
+        self._runner_label = current_runner
         self._type_label = (manager.type or "").capitalize()
         card_date = getattr(getattr(manager, "card", None), "update_date", "") or ""
         self._update_date = str(card_date) if card_date else self._tr("Never")
@@ -442,7 +777,9 @@ class PrefixEditorModel(QObject):
             }
             for item in config.CODEC_LIST
         ]
+        self._codec_states = {item["id"]: bool(item["checked"]) for item in self._codecs}
         self.codecsChanged.emit()
+        self.codecStatesChanged.emit()
 
         installed_tricks = str(manager.winetricks or "").split()
         installed_trick_set = set(installed_tricks)
@@ -459,10 +796,16 @@ class PrefixEditorModel(QObject):
             }
             for item in trick_items
         ]
+        self._winetrick_states = {item["id"]: bool(item["checked"]) for item in self._winetricks}
         self.winetricksChanged.emit()
+        self.winetrickStatesChanged.emit()
 
         self._extra_tricks = ""
         self.extraTricksChanged.emit()
+        self._download_runner_map = {}
+        self._set_font_warning("")
+        self._rebuild_env_vars(str(manager.type or "wine"), dict(manager.envvar))
+        self._update_runner_warning()
         self._set_error("")
         self.canSubmitChanged.emit()
         self._set_visible(True)
@@ -473,8 +816,11 @@ class PrefixEditorModel(QObject):
             if item["id"] == codec_id:
                 if item["locked"]:
                     return
-                item["checked"] = not item["checked"]
-                self.codecsChanged.emit()
+                next_checked = not item["checked"]
+                item["checked"] = next_checked
+                self._codec_states[codec_id] = next_checked
+                # 仅广播勾选映射，避免 Repeater 重建整组复选框
+                self.codecStatesChanged.emit()
                 return
 
     @Slot(str)
@@ -483,9 +829,26 @@ class PrefixEditorModel(QObject):
             if item["id"] == trick_id:
                 if item["locked"]:
                     return
-                item["checked"] = not item["checked"]
-                self.winetricksChanged.emit()
+                next_checked = not item["checked"]
+                item["checked"] = next_checked
+                self._winetrick_states[trick_id] = next_checked
+                self.winetrickStatesChanged.emit()
                 return
+
+    @Slot(str)
+    def toggleEnvVar(self, var_id: str) -> None:
+        key = str(var_id or "")
+        if key not in self._env_var_states:
+            return
+        self._env_var_states[key] = not self._env_var_states[key]
+        self.envVarStatesChanged.emit()
+
+    @Slot()
+    def openEnvVarManager(self) -> None:
+        if self._env_var_manager is None:
+            return
+        self._awaiting_env_manager = True
+        self._env_var_manager.open()
 
     def get_data(self) -> dict[str, Any]:
         """按旧 CreatePrefixDialog / EditPrefixDialog.get_data() 规则组装表单数据。"""
@@ -500,15 +863,19 @@ class PrefixEditorModel(QObject):
             manual_tricks = self._extra_tricks.strip()
             if manual_tricks:
                 new_tricks.extend(manual_tricks.split())
+            dl_spec = self._download_runner_map.get(selected_runner)
             data: dict[str, Any] = {
                 "name": self._name.strip(),
-                "runner_path": self._runner_map.get(selected_runner, ""),
+                "runner_path": "" if dl_spec else self._runner_map.get(selected_runner, ""),
                 "codecs": " ".join(new_codecs),
                 "winetricks": " ".join(new_tricks),
                 "dpi": self._dpi,
                 "wayland": self._wayland,
                 "32bit": self._threetwop,
+                "envvar": self._collect_checked_env_vars(),
             }
+            if dl_spec:
+                data["download_runner"] = dict(dl_spec)
             if self._fonts_checked:
                 data["fonts"] = self._font_folder
             return data
@@ -529,7 +896,16 @@ class PrefixEditorModel(QObject):
             "winetricks": " ".join(new_tricks),
             "dpi": self._dpi,
             "wayland": self._wayland,
+            "envvar": self._collect_checked_env_vars(),
         }
+        selected_runner = (
+            self._runner_options[self._runner_index]
+            if 0 <= self._runner_index < len(self._runner_options)
+            else ""
+        )
+        selected_path = self._runner_map.get(selected_runner, "")
+        if selected_path and selected_path != self._current_runner_path:
+            data["runner_path"] = selected_path
         if self._fonts_checked:
             data["fonts"] = self._font_folder
         return data
@@ -620,12 +996,13 @@ class PrefixEditorModel(QObject):
         renamed = manager.name != original_name
         self._set_visible(False)
 
-        def _finish_edit() -> None:
-            try:
-                PrefixService.finalize_edit(manager)
-            except RuntimeError as exc:
-                # 弹窗已关闭，错误改走全局对话框
-                self.errorOccurred.emit(self._tr("Error"), str(exc))
+        def _finish_edit(succeeded: bool = True) -> None:
+            if succeeded:
+                try:
+                    PrefixService.finalize_edit(manager)
+                except RuntimeError as exc:
+                    # 弹窗已关闭，错误改走全局对话框
+                    self.errorOccurred.emit(self._tr("Error"), str(exc))
             self.prefixesChanged.emit()
             if renamed:
                 # 列表刷新后再选中新名称
@@ -638,12 +1015,12 @@ class PrefixEditorModel(QObject):
             _finish_edit()
             return
 
-        def _on_done(_succeeded: bool) -> None:
+        def _on_done(succeeded: bool) -> None:
             try:
                 self._console.finished.disconnect(_on_done)
             except (RuntimeError, TypeError):
                 pass
-            _finish_edit()
+            _finish_edit(succeeded)
 
         self._console.finished.connect(_on_done)
         self._console.start()

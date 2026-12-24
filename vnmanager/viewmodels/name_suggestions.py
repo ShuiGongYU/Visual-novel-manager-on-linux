@@ -245,13 +245,6 @@ class NameSuggestionProvider(QObject):
             worker.start()
         elif self._source in ("bangumi", "ymgal"):
             settings = SettingsManager()
-            bgm_token = str(
-                SettingsService.read(
-                    settings,
-                    f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TOKEN}",
-                )
-                or ""
-            )
             timeout_sec = int(
                 SettingsService.read(
                     settings,
@@ -261,7 +254,6 @@ class NameSuggestionProvider(QObject):
             worker = MetadataSearchWorker(
                 self._source,
                 search_term,
-                bangumi_token=bgm_token,
                 timeout_seconds=timeout_sec,
             )
             self._current_worker = worker

@@ -1,6 +1,9 @@
 import logging
+import threading
 from pathlib import Path
 from typing import Any, Optional
+
+from core.runner_manager import RunnerDownloadCancelled
 
 logger = logging.getLogger(__name__)
 
@@ -22,7 +25,7 @@ class RunnerInstallService:
         tag = release["tag"]
         target_dir = Path(base_dir)
 
-        def download_task(logger) -> None:
+        def download_task(logger, cancel_event: Optional[threading.Event] = None) -> None:
             RunnerInstallService._task_download(
                 logger,
                 manager,
@@ -30,15 +33,17 @@ class RunnerInstallService:
                 release,
                 arch,
                 shared_data,
+                cancel_event=cancel_event,
             )
 
-        def extract_task(logger) -> None:
+        def extract_task(logger, cancel_event: Optional[threading.Event] = None) -> None:
             RunnerInstallService._task_extract(
                 logger,
                 manager,
                 target_dir,
                 release,
                 shared_data,
+                cancel_event=cancel_event,
             )
 
         queue.add_task(download_task, {}, f"Downloading Version {tag}")
@@ -52,6 +57,7 @@ class RunnerInstallService:
         rel_data: dict[str, Any],
         arch: Optional[str],
         shared_data: dict[str, Optional[Path]],
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
         last_percent = -1
 
@@ -68,11 +74,13 @@ class RunnerInstallService:
                     rel_data,
                     arch,
                     progress_callback=internal_progress,
+                    cancel_event=cancel_event,
                 )
             else:
                 result_path = manager.get_runner_download(
                     rel_data,
                     progress_callback=internal_progress,
+                    cancel_event=cancel_event,
                 )
 
             if result_path:
@@ -81,10 +89,12 @@ class RunnerInstallService:
                 raise Exception("Download failed or returned no path.")
 
             console_logger("Download finished.")
+        except RunnerDownloadCancelled:
+            raise
         except Exception as exc:
             console_logger(f"\nFATAL ERROR {str(exc)}")
             logger.error("Installation error: %s", exc, exc_info=True)
-            raise RuntimeError(f"Installation failed: {exc}")
+            raise RuntimeError(f"Installation failed: {exc}") from exc
 
     @staticmethod
     def _task_extract(
@@ -93,6 +103,7 @@ class RunnerInstallService:
         base_dir: Path,
         rel_data: dict[str, Any],
         shared_data: dict[str, Optional[Path]],
+        cancel_event: Optional[threading.Event] = None,
     ) -> None:
         path = shared_data.get("downloaded_path")
         if not path or not Path(path).exists():
@@ -106,6 +117,7 @@ class RunnerInstallService:
             base_dir,
             rel_data["tag"],
             compression=ext,
+            cancel_event=cancel_event,
         )
         if success:
             console_logger("\nExtraction complete.")

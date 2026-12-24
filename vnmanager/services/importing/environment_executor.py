@@ -83,7 +83,11 @@ class EnvironmentExecutor:
 
         if runner_type == "proton":
             manager = RunnerManagerProtonGE()
-            path = manager.get_runner_download({"tag": runner_name}, progress_callback=progress)
+            path = manager.get_runner_download(
+                {"tag": runner_name},
+                progress_callback=progress,
+                cancel_event=cancel_event,
+            )
         else:
             tag, arch = EnvironmentExecutor.parse_wine_runner_name(runner_name)
             release_data = {
@@ -92,7 +96,12 @@ class EnvironmentExecutor:
                 "has_amd64": arch == "amd64",
             }
             manager = RunnerManagerKron4ek()
-            path = manager.get_runner_download(release_data, arch=arch, progress_callback=progress)
+            path = manager.get_runner_download(
+                release_data,
+                arch=arch,
+                progress_callback=progress,
+                cancel_event=cancel_event,
+            )
 
         if not path:
             raise RuntimeError("Download returned no path.")
@@ -124,7 +133,13 @@ class EnvironmentExecutor:
         top_dir = EnvironmentExecutor._detect_tar_top_dir(tar_path, compression)
 
         console_logger(f"Extracting {tar_path.name}...")
-        success = RunnerManagerInterface.extract_tar(tar_path, dest_dir, runner_name, compression=compression)
+        success = RunnerManagerInterface.extract_tar(
+            tar_path,
+            dest_dir,
+            runner_name,
+            compression=compression,
+            cancel_event=cancel_event,
+        )
         if not success:
             raise RuntimeError("Extraction failed.")
 

@@ -10,14 +10,23 @@ from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
+from services.memory_reclaimer import MemoryReclaimer
 from viewmodels.about_vm import AboutModel
+from viewmodels.accounts_vm import AccountsModel
 from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
+from viewmodels.collection_sync_vm import CollectionSyncModel
+from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.record_pull_vm import RecordPullModel
+from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.console_vm import ConsoleSession
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
+from viewmodels.game_detail_vm import GameDetailViewModel
+from viewmodels.game_reviews_vm import GameReviewsViewModel
 from viewmodels.game_editor_vm import GameEditorViewModel
 from viewmodels.game_events import GameEvents
 from viewmodels.game_logs_vm import GameLogs
+from viewmodels.game_screenshots_vm import GameScreenshots
 from viewmodels.gdrive_auth_vm import GdriveAuthModel
 from viewmodels.import_center_vm import ImportCenterViewModel
 from viewmodels.library_sources_vm import LibrarySourcesViewModel
@@ -46,20 +55,19 @@ def build_page_specs(platform: PlatformProfile = CURRENT_PLATFORM) -> list[PageS
             qml="pages/LibraryPage.qml",
         ),
         PageSpec(
-            page_id="prefixes",
-            title=QT_TRANSLATE_NOOP("NavigationModel", "Prefixes"),
-            icon="layers",
-            section="manage",
-            qml="pages/PrefixesPage.qml",
-            feature=Feature.PREFIXES,
+            page_id="collections",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Collections"),
+            icon="heart",
+            section="library",
+            qml="pages/CollectionsPage.qml",
         ),
         PageSpec(
-            page_id="runners",
-            title=QT_TRANSLATE_NOOP("NavigationModel", "Runners"),
-            icon="cpu",
+            page_id="environment",
+            title=QT_TRANSLATE_NOOP("NavigationModel", "Environment"),
+            icon="layers",
             section="manage",
-            qml="pages/RunnersPage.qml",
-            feature=Feature.RUNNERS,
+            qml="pages/EnvironmentPage.qml",
+            features=(Feature.PREFIXES, Feature.RUNNERS),
         ),
         PageSpec(
             page_id="statistics",
@@ -151,16 +159,24 @@ def create_main_window(
     # game_editor 稍后创建，闭包在调用时再取
     prefix_editor = PrefixEditorModel(
         console=console,
+        env_var_manager=env_var_manager,
         before_mutation=lambda: game_editor.flush(),
         games_changed=events.gamesChanged.emit,
     )
     prefixes_vm = PrefixesViewModel(
+        console=console,
         before_mutation=lambda: game_editor.flush(),
         games_changed=events.gamesChanged.emit,
     )
     runners_vm = RunnersViewModel(console=console)
+    runners_vm.runnersMutated.connect(prefixes_vm.refresh)
     app_settings = AppSettingsModel(platform=platform, env_var_manager=env_var_manager)
     metadata_settings = MetadataSettingsViewModel(settings=settings)
+    accounts_vm = AccountsModel()
+    accounts_vm.ensure_bangumi_profile()
+    collection_sync_vm = CollectionSyncModel()
+    comment_publish_vm = CommentPublishModel()
+    record_pull_vm = RecordPullModel(is_game_busy=comment_publish_vm.isGameBusy)
     gdrive_auth = GdriveAuthModel()
     system_info = SystemInfoModel(platform=platform)
     about = AboutModel(platform=platform)
@@ -180,7 +196,11 @@ def create_main_window(
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
+    game_screenshots = GameScreenshots(settings=settings)
     library_vm = LibraryViewModel(events=events, platform=platform)
+    collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    game_detail = GameDetailViewModel(settings=settings)
+    game_reviews = GameReviewsViewModel()
     game_editor = GameEditorViewModel(
         events=events,
         platform=platform,
@@ -190,12 +210,24 @@ def create_main_window(
     )
     window_ctrl = WindowController()
 
+    collection_sync_vm.syncCompleted.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    comment_publish_vm.localStatusUpdated.connect(lambda *_: (library_vm.refresh(), game_detail.refresh()))
+    record_pull_vm.recordsApplied.connect(lambda: (library_vm.refresh(), game_detail.refresh()))
+    auto_match_vm.recordsPullRequested.connect(record_pull_vm.pullForImported)
+    game_detail.manualMatchApplied.connect(record_pull_vm.pullForManualMatch)
+    library_vm.gameStatusChanged.connect(comment_publish_vm.syncStatus)
+    game_detail.myRatingChanged.connect(comment_publish_vm.syncRating)
+    library_vm.foldersChanged.connect(collections_vm.refresh)
+    collections_vm.foldersChanged.connect(library_vm.syncFolders)
+    metadata_settings.changed.connect(accounts_vm.refresh)
+    metadata_settings.changed.connect(game_detail.refresh)
     game_editor.savedataManagementRequested.connect(savedata_management.requestWindow)
     gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)
+    game_editor.saved.connect(collections_vm.onGameSaved)
     game_editor.saved.connect(lambda *_: prefixes_vm.refresh())
     game_editor.modeChanged.connect(
-        lambda: library_vm.clearPendingNewGameFolder() if game_editor.mode == "" else None
+        lambda: collections_vm.clearPendingNewGameCollection() if game_editor.mode == "" else None
     )
     game_editor.deleted.connect(library_vm.onGameDeleted)
     game_editor.deleted.connect(lambda *_: prefixes_vm.refresh())
@@ -254,6 +286,10 @@ def create_main_window(
         "Runners": runners_vm,
         "AppSettings": app_settings,
         "MetadataSettings": metadata_settings,
+        "Accounts": accounts_vm,
+        "CollectionSync": collection_sync_vm,
+        "CommentPublish": comment_publish_vm,
+        "RecordPull": record_pull_vm,
         "GdriveAuth": gdrive_auth,
         "SystemInfo": system_info,
         "About": about,
@@ -265,17 +301,24 @@ def create_main_window(
         "LibrarySources": library_sources,
         "ScanResult": scan_result,
         "GameLogs": game_logs,
+        "GameScreenshots": game_screenshots,
         "LibraryViewModel": library_vm,
+        "Collections": collections_vm,
+        "GameDetail": game_detail,
+        "GameReviews": game_reviews,
         "GameEditor": game_editor,
         "WindowController": window_ctrl,
     }
     engine, _ = create_qml_engine(app, settings=settings, singletons=singletons)
-    # 引擎与应用同生命周期，其子对象单例在引擎析构时按顺序清理
+    # 由 app 持有引擎，退出时 launcher 在 app 析构前销毁它
     engine.setParent(app)
     engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
 
     roots = engine.rootObjects()
     if not roots or not isinstance(roots[0], QQuickWindow):
         raise RuntimeError("加载 Main.qml 失败，未创建主窗口实例")
+    reclaimer = MemoryReclaimer(engine, parent=engine, window=roots[0])
+    roots[0].pagesReleased.connect(reclaimer.request)
+    GameProcessManager.get_instance().game_started.connect(reclaimer.request)
     QTimer.singleShot(0, library_sources.scanStartupSources)
     return roots[0]

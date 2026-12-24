@@ -10,13 +10,21 @@ class _FakeAutoMatchService(QObject):
     matched = Signal(str, str)
     skipped = Signal(str)
     finished = Signal()
+    batchRecordsPullRequested = Signal(list)
 
     def __init__(self) -> None:
         super().__init__()
         self.cancel_calls = 0
+        self.complete_calls = 0
+        self.complete_result = 0
 
     def cancel(self) -> None:
         self.cancel_calls += 1
+
+    def complete_library_source(self, source: str) -> int:
+        assert source == "bangumi"
+        self.complete_calls += 1
+        return self.complete_result
 
 
 def test_auto_match_vm_aggregates_progress_and_summary(qapp):
@@ -51,3 +59,20 @@ def test_auto_match_vm_aggregates_progress_and_summary(qapp):
 
     vm.dismiss()
     assert vm.resultVisible is False
+
+
+def test_auto_match_vm_complete_library_source_returns_count_and_skips_when_running(qapp):
+    svc = _FakeAutoMatchService()
+    vm = AutoMatchViewModel(service=svc)
+
+    svc.complete_result = 0
+    assert vm.completeLibrarySource("bangumi") == 0
+    assert svc.complete_calls == 1
+
+    svc.complete_result = 4
+    assert vm.completeLibrarySource("bangumi") == 4
+    assert svc.complete_calls == 2
+
+    svc.runningChanged.emit(True)
+    assert vm.completeLibrarySource("bangumi") == 0
+    assert svc.complete_calls == 2

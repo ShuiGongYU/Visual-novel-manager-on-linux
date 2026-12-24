@@ -373,6 +373,10 @@ class BatchImportService(QObject):
                     auto_match_targets,
                     save_local_meta=self._active_options.save_local_meta,
                 )
+            AutoMatchService.get_instance().request_record_pull(
+                [i.game_name for i in result.items if i.status == ScanItemStatus.SUCCESS]
+                + [i.related_game_name for i in result.items if i.status == ScanItemStatus.ALREADY_EXISTS]
+            )
 
         self.importCompleted.emit(result, was_cancelled)
 

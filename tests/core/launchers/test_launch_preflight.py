@@ -38,7 +38,8 @@ def test_preflight_warns_on_missing_locale_with_non_ascii_path(tmp_path):
     exe = game_dir / "FateFD.exe"
     exe.write_bytes(b"MZ")
     runner = tmp_path / "wine-runner"
-    runner.mkdir()
+    (runner / "bin").mkdir(parents=True)
+    (runner / "bin" / "wine").touch()
 
     game = SimpleNamespace(
         path=str(exe),
@@ -64,7 +65,8 @@ def test_preflight_accepts_installed_locale_case_insensitively(tmp_path):
     exe = tmp_path / "game.exe"
     exe.write_bytes(b"MZ")
     runner = tmp_path / "wine-runner"
-    runner.mkdir()
+    (runner / "bin").mkdir(parents=True)
+    (runner / "bin" / "wine").touch()
 
     game = SimpleNamespace(
         path=str(exe),

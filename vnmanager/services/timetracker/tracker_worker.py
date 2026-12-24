@@ -17,6 +17,7 @@ class TrackerWorker(ManagedThread):
     def __init__(self, window_id, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0, gamescope_ses=False):
         super().__init__()
 
+        self._wake = threading.Event()
         self.app_name = app_name
         self.utils = desktop_utils
         self.target_window_id = window_id
@@ -171,8 +172,8 @@ class TrackerWorker(ManagedThread):
                 self._trigger_log_save()
                 last_save_time = now
 
-            # Small sleep to reduce CPU usage
-            time.sleep(0.1)
+            # 睡到下一次整秒计时，stop() 与中断请求会立即唤醒
+            self._wake.wait(max(0.05, 1.0 - accumulator))
 
         # Stop swayidle
         SystemUtils.stop_afk_daemon()
@@ -207,6 +208,11 @@ class TrackerWorker(ManagedThread):
 
     def stop(self):
         self.running = False
+        self._wake.set()
+
+    def requestInterruption(self):
+        super().requestInterruption()
+        self._wake.set()
 
 class GamescopeWorker(TrackerWorker):
     def __init__(self, target_pid, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0):

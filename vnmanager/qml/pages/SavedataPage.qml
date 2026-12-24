@@ -12,7 +12,6 @@ Item {
     objectName: "savedataPage"
 
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
@@ -20,11 +19,12 @@ Item {
     readonly property int _gdriveColumn: SavedataManagement.hasPrefixColumn ? 3 : 2
     readonly property Item _effectiveOverlayParent: overlayParent ? overlayParent : root
     readonly property Item _effectiveBackdrop: backdropSource ? backdropSource : root
-    readonly property Item _effectiveDialogBg: dialogBackground ? dialogBackground : root
 
     property string _copyGame: ""
     property string _configGame: ""
     property string _overwritePrefix: ""
+    readonly property int _bottomSpace: bottomContentInset
+        + (SavedataManagement.busy ? syncBar.height + Theme.spaceMd : 0)
 
     function _columnWidth(column) {
         var total = savedataTable.width
@@ -60,6 +60,8 @@ Item {
     }
 
     Component.onCompleted: SavedataManagement.refresh()
+
+    LReveal { id: busyReveal; shown: SavedataManagement.busy }
 
     Component {
         id: savedataCells
@@ -174,63 +176,99 @@ Item {
         }
     }
 
-    ColumnLayout {
+    Flickable {
+        id: pageScroll
+        objectName: "savedataScroll"
         anchors.fill: parent
-        anchors.topMargin: root.topContentInset
-        anchors.leftMargin: Theme.contentInset
-        anchors.rightMargin: Theme.contentInset
-        anchors.bottomMargin: root.bottomContentInset
-        spacing: Theme.spaceMd
-
-        Text {
-            Layout.fillWidth: true
-            text: SavedataManagement.hasPrefixColumn
-                ? qsTr("Add one or more savedata folders, with optional file exclusions, or select the individual files the game uses. Sources inside the game's prefix can also be copied to another prefix.")
-                : qsTr("Add one or more savedata folders, with optional file exclusions, or select the individual files the game uses.")
-            font: Theme.body
-            color: Theme.secondaryLabel
-            wrapMode: Text.WordWrap
+        clip: true
+        contentWidth: width
+        contentHeight: pageColumn.implicitHeight + root.topContentInset + root._bottomSpace
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: LScrollBar {
+            topPadding: root.topContentInset
+            bottomPadding: root.bottomContentInset
         }
+        onOriginYChanged: if (atYBeginning) contentY = originY
 
-        Text {
-            Layout.fillWidth: true
-            text: SavedataManagement.hasPrefixColumn
-                ? qsTr("Enable Gdrive sync individually per game. Before changing a prefix or savedata source, copy the saves to the new prefix to avoid sync conflicts.")
-                : qsTr("Enable Gdrive sync individually per game. Cloud location information translates Windows user folders and Wine prefix folders between operating systems.")
-            font: Theme.body
-            color: Theme.secondaryLabel
-            wrapMode: Text.WordWrap
-        }
+        ColumnLayout {
+            id: pageColumn
+            x: Theme.contentInset
+            y: root.topContentInset
+            width: pageScroll.width - Theme.contentInset * 2
+            spacing: Theme.spaceMd
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: Theme.radiusPanel
-            color: Theme.detailSectionBg
-            border.width: Theme.borderWidth
-            border.color: Theme.separator
-            clip: true
+            Text {
+                Layout.fillWidth: true
+                text: SavedataManagement.hasPrefixColumn
+                    ? qsTr("Add one or more savedata folders, with optional file exclusions, or select the individual files the game uses. Sources inside the game's prefix can also be copied to another prefix.")
+                    : qsTr("Add one or more savedata folders, with optional file exclusions, or select the individual files the game uses.")
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
 
-            LTable {
-                id: savedataTable
-                objectName: "savedataTable"
-                anchors.fill: parent
-                anchors.margins: Theme.spaceXs
-                transparentBackground: true
-                model: SavedataManagement.tableModel
-                rowHeight: Theme.controlHeightLg
-                cellComponent: savedataCells
-                cellColumns: SavedataManagement.hasPrefixColumn ? [1, 2, 3] : [1, 2]
-                columnWidthProvider: function(column) { return root._columnWidth(column) }
-                onSortRequested: function(column, order) {
-                    SavedataManagement.sortByColumn(column, order === Qt.AscendingOrder)
+            Text {
+                Layout.fillWidth: true
+                text: SavedataManagement.hasPrefixColumn
+                    ? qsTr("Enable Gdrive sync individually per game. Before changing a prefix or savedata source, copy the saves to the new prefix to avoid sync conflicts.")
+                    : qsTr("Enable Gdrive sync individually per game. Cloud location information translates Windows user folders and Wine prefix folders between operating systems.")
+                font: Theme.body
+                color: Theme.secondaryLabel
+                wrapMode: Text.WordWrap
+            }
+
+            Rectangle {
+                id: tableCard
+                Layout.fillWidth: true
+                // 表格按全部行展开，随整页滚动；行少时仍铺满可视区域
+                Layout.preferredHeight: Math.max(
+                    savedataTable.fullHeight + Theme.spaceXs * 2,
+                    pageScroll.height - root.topContentInset - root._bottomSpace - tableCard.y)
+                radius: Theme.radiusPanel
+                color: Theme.detailSectionBg
+                border.width: Theme.borderWidth
+                border.color: Theme.separator
+                clip: true
+
+                LTable {
+                    id: savedataTable
+                    objectName: "savedataTable"
+                    anchors.fill: parent
+                    anchors.margins: Theme.spaceXs
+                    transparentBackground: true
+                    model: SavedataManagement.tableModel
+                    rowHeight: Theme.controlHeightLg
+                    cellComponent: savedataCells
+                    cellColumns: SavedataManagement.hasPrefixColumn ? [1, 2, 3] : [1, 2]
+                    columnWidthProvider: function(column) { return root._columnWidth(column) }
+                    onSortRequested: function(column, order) {
+                        SavedataManagement.sortByColumn(column, order === Qt.AscendingOrder)
+                    }
                 }
             }
         }
+    }
+
+    LGlass {
+        id: syncBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Theme.contentInset
+        anchors.rightMargin: Theme.contentInset
+        anchors.bottomMargin: root.bottomContentInset
+        height: Theme.controlHeightLg
+        visible: busyReveal.present
+        opacity: busyReveal.value
+        level: "thin"
+        material: "tinted"
+        radius: Theme.radiusCapsule
+        sourceItem: pageScroll
 
         RowLayout {
-            Layout.fillWidth: true
-            visible: SavedataManagement.busy
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spaceLg
+            anchors.rightMargin: Theme.spaceLg
             spacing: Theme.spaceMd
 
             Text {
@@ -295,7 +333,6 @@ Item {
         id: overwriteDialog
         objectName: "overwriteSavedataDialog"
         parent: root._effectiveOverlayParent
-        backgroundItem: root._effectiveDialogBg
         sourceItem: root._effectiveBackdrop
         implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Savedata Already Exists")
@@ -346,7 +383,6 @@ Item {
     SavedataConflictDialog {
         id: conflictDialog
         parent: root._effectiveOverlayParent
-        backgroundItem: root._effectiveDialogBg
         sourceItem: root._effectiveBackdrop
         onAnswered: function(requestId, resolution) {
             SavedataManagement.answerConflict(requestId, resolution)
@@ -357,7 +393,7 @@ Item {
         id: noticeDialog
         objectName: "savedataNoticeDialog"
         parent: root._effectiveOverlayParent
-        backgroundItem: root._effectiveDialogBg
+        sourceItem: root._effectiveBackdrop
     }
 
     Connections {

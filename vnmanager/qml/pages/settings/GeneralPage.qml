@@ -213,27 +213,56 @@ SettingsPageBase {
             ColumnLayout {
                 spacing: Theme.spaceSm
 
-                GridLayout {
-                    columns: 2
-                    columnSpacing: Theme.space2xl
-                    rowSpacing: Theme.spaceXs
+                LCollapsible {
+                    id: envCollapsible
+                    objectName: "envCollapsible"
+                    Layout.fillWidth: true
+                    implicitWidth: envGrid.implicitWidth
+                    expanded: root._envExpanded
+                    // itemAt 不触发重算，借 count 建立依赖
+                    collapsedHeight: envRepeater.count > 0 && envRepeater.itemAt(0)
+                        ? envRepeater.itemAt(0).height : 0
 
-                    Repeater {
-                        model: AppSettings.globalEnvVars
+                    GridLayout {
+                        id: envGrid
+                        columns: 2
+                        columnSpacing: Theme.space2xl
+                        rowSpacing: Theme.spaceXs
 
-                        LCheckBox {
-                            required property int index
-                            required property var modelData
+                        Repeater {
+                            id: envRepeater
+                            model: AppSettings.globalEnvVars
 
-                            visible: root._envExpanded || index < 2
-                            text: modelData.name
-                            checked: modelData.checked
-                            onToggled: AppSettings.setGlobalEnv(modelData.id, checked)
+                            LCheckBox {
+                                id: envCheckBox
+                                objectName: "envCheckBox_" + modelData.id
+                                required property int index
+                                required property var modelData
 
-                            LToolTip {
-                                visible: parent.hovered
-                                sourceItem: root.backdropSource
-                                text: modelData.text
+                                readonly property bool _isExtra: index >= 2
+                                readonly property int _extraRow: Math.max(0, Math.floor(index / 2) - 1)
+                                readonly property real _fadeStart: Math.min(0.55, _extraRow * 0.12)
+                                readonly property real _fadeSpan: 0.45
+
+                                Layout.alignment: Qt.AlignLeft | Qt.AlignVCenter
+                                // 保持参与布局避免两列跳变，收起时禁焦点与点击并随高度依次淡出
+                                enabled: !_isExtra || root._envExpanded
+                                focusPolicy: (!_isExtra || root._envExpanded) ? Qt.StrongFocus : Qt.NoFocus
+                                opacity: !_isExtra ? 1.0 : Math.max(
+                                    0.0,
+                                    Math.min(1.0, (envCollapsible.progress - _fadeStart) / _fadeSpan)
+                                )
+                                text: modelData.name
+                                checked: Boolean(AppSettings.globalEnvStates[modelData.id])
+                                onToggled: AppSettings.setGlobalEnv(modelData.id, checked)
+
+                                LToolTip {
+                                    objectName: "envToolTip_" + envCheckBox.modelData.id
+                                    visible: envCheckBox.hovered && envCheckBox.enabled
+                                    sourceItem: root.backdropSource
+                                    placement: "right"
+                                    text: envCheckBox.modelData.text
+                                }
                             }
                         }
                     }
@@ -419,21 +448,6 @@ SettingsPageBase {
         }
 
         LFormRow {
-            label: qsTr("Page backdrop")
-            LSegmented {
-                id: backdropModeSegmented
-                objectName: "secondaryBackdropSegmented"
-                compact: true
-                enabled: !ThemeController.reduceTransparency
-                model: [qsTr("Accent gradient"), qsTr("Last game cover")]
-                currentIndex: ThemeController.secondaryBackdropMode === "last_cover" ? 1 : 0
-                onActivated: function(idx) {
-                    ThemeController.secondaryBackdropMode = (idx === 1 ? "last_cover" : "accent")
-                }
-            }
-        }
-
-        LFormRow {
             label: qsTr("UI Zoom")
             LComboBox {
                 objectName: "uiZoomCombo"
@@ -482,6 +496,19 @@ SettingsPageBase {
             DirRow {
                 label: qsTr("Timetrack Logs Dir")
                 dirKey: "logs_dir"
+            }
+            LFormRow {
+                label: qsTr("Game Screenshot Location")
+                description: qsTr("Existing screenshots will not be moved when switching.")
+                LSegmented {
+                    objectName: "screenshotLocationSegmented"
+                    compact: true
+                    model: [qsTr("App Folder"), qsTr("Game Folder")]
+                    currentIndex: AppSettings.screenshotLocation === "game" ? 1 : 0
+                    onActivated: function(idx) {
+                        AppSettings.screenshotLocation = idx === 1 ? "game" : "app"
+                    }
+                }
             }
         }
 
@@ -549,7 +576,6 @@ SettingsPageBase {
         id: moveDialog
         objectName: "moveDirectoryDialog"
         parent: root.dialogParent
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         confirmText: qsTr("Move")
         alternateText: qsTr("Don't Move")
@@ -562,7 +588,6 @@ SettingsPageBase {
         id: deleteCoversDialog
         objectName: "deleteCoversDialog"
         parent: root.dialogParent
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
 

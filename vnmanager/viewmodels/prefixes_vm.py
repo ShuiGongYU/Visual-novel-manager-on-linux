@@ -16,7 +16,10 @@ from PySide6.QtCore import (
 
 from core.game_manager import GameManager
 from core.prefix_manager import PrefixManager
+from core.runner_manager import RunnerManagerInterface
 from services.prefix_service import PrefixService
+from viewmodels.console_vm import ConsoleSession
+from viewmodels.prefix_backup_model import PrefixBackupListModel
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +33,7 @@ class PrefixesViewModel(QAbstractListModel):
     TypeRole = Qt.ItemDataRole.UserRole + 4
     UpdateDateRole = Qt.ItemDataRole.UserRole + 5
     UsedByRole = Qt.ItemDataRole.UserRole + 6
+    RunnerMissingRole = Qt.ItemDataRole.UserRole + 7
 
     searchTextChanged = Signal()
     sortKeyChanged = Signal()
@@ -44,11 +48,13 @@ class PrefixesViewModel(QAbstractListModel):
     def __init__(
         self,
         *,
+        console: Optional[ConsoleSession] = None,
         before_mutation: Optional[Callable[[], None]] = None,
         games_changed: Optional[Callable[[], None]] = None,
         parent: Optional[QObject] = None,
     ) -> None:
         super().__init__(parent)
+        self._console = console
         self._before_mutation = before_mutation
         self._games_changed = games_changed
 
@@ -61,6 +67,7 @@ class PrefixesViewModel(QAbstractListModel):
         self._sort_key = "updated"
         self._selected_name = ""
         self._selected: dict[str, Any] = {}
+        self._backups_model = PrefixBackupListModel(self)
 
         self.refresh()
 
@@ -84,6 +91,7 @@ class PrefixesViewModel(QAbstractListModel):
             self.TypeRole: b"type",
             self.UpdateDateRole: b"updateDate",
             self.UsedByRole: b"usedBy",
+            self.RunnerMissingRole: b"runnerMissing",
         }
 
     def data(
@@ -101,6 +109,7 @@ class PrefixesViewModel(QAbstractListModel):
             self.TypeRole: "type",
             self.UpdateDateRole: "updateDate",
             self.UsedByRole: "usedBy",
+            self.RunnerMissingRole: "runnerMissing",
             Qt.ItemDataRole.DisplayRole: "displayName",
         }
         key = mapping.get(role)
@@ -152,6 +161,11 @@ class PrefixesViewModel(QAbstractListModel):
 
     filteredCount = Property(int, get_filtered_count, notify=filteredCountChanged)
 
+    def get_backups(self) -> PrefixBackupListModel:
+        return self._backups_model
+
+    backups = Property(QObject, get_backups, constant=True)
+
     @Slot()
     def refresh(self) -> None:
         """重新读取 Prefix 元数据与游戏引用关系并刷新列表。"""
@@ -174,12 +188,27 @@ class PrefixesViewModel(QAbstractListModel):
         games = list(self._usage.get(name, []))
         display_name = f"{name} ({', '.join(games)})" if games else name
         runner_path = str(info.get("runner") or "")
+        prefix_type = str(info.get("type") or "")
+        runner_missing = (
+            prefix_type in ("wine", "proton")
+            and (not runner_path or not RunnerManagerInterface.is_runner_valid(runner_path))
+        )
+        raw_env = info.get("envvar")
+        envvar = (
+            {str(k): str(v) for k, v in raw_env.items() if str(k).strip()}
+            if isinstance(raw_env, dict)
+            else {}
+        )
+        envvar_text = ", ".join(f"{k}={v}" for k, v in envvar.items())
+
         return {
             "name": name,
             "displayName": display_name,
             "runnerName": Path(runner_path).name if runner_path else "",
             "runner": runner_path,
-            "type": str(info.get("type") or ""),
+            "runnerMissing": runner_missing,
+            "type": prefix_type,
+            "isWine": prefix_type == "wine",
             "updateDate": str(info.get("update_date") or ""),
             "path": str(info.get("path") or ""),
             "fonts": bool(info.get("fonts", False)),
@@ -188,7 +217,18 @@ class PrefixesViewModel(QAbstractListModel):
             "threetwop": bool(info.get("threetwop", False)),
             "codecs": str(info.get("codecs") or ""),
             "winetricks": str(info.get("winetricks") or ""),
+            "envvar": envvar,
+            "envvarText": envvar_text,
             "usedBy": games,
+        }
+
+    def _build_selected_entry(self, name: str) -> dict[str, Any]:
+        """选中项额外检测 DXVK；需读取 DLL，不能放进整个列表。"""
+        dxvk = PrefixManager(name).detect_dxvk_status()
+        return {
+            **self._build_entry(name, self._raw_prefixes[name]),
+            "dxvk": dxvk["version"],
+            "dxvkStatus": dxvk["status"],
         }
 
     def _rebuild_sorted_items(self) -> None:
@@ -232,7 +272,7 @@ class PrefixesViewModel(QAbstractListModel):
         if info is None:
             self._set_selected("")
             return
-        entry = self._build_entry(self._selected_name, info)
+        entry = self._build_selected_entry(self._selected_name)
         if entry != self._selected:
             self._selected = entry
             self.selectedChanged.emit()
@@ -242,7 +282,7 @@ class PrefixesViewModel(QAbstractListModel):
         changed_name = target != self._selected_name
         self._selected_name = target
         next_payload = (
-            self._build_entry(target, self._raw_prefixes[target]) if target else {}
+            self._build_selected_entry(target) if target else {}
         )
         changed_payload = next_payload != self._selected
         self._selected = next_payload
@@ -250,6 +290,124 @@ class PrefixesViewModel(QAbstractListModel):
             self.selectedNameChanged.emit()
         if changed_payload:
             self.selectedChanged.emit()
+        if target:
+            self._backups_model.load_for(target, str(next_payload.get("path") or ""))
+        else:
+            self._backups_model.clear()
+
+    def _run_console_task(self, title: str, enqueue_fn: Callable[[Any], None], *, select_after: str = "") -> None:
+        if self._console is None:
+            self.errorOccurred.emit(self._tr("Error"), self._tr("Task console is unavailable."))
+            return
+        if self._before_mutation is not None:
+            self._before_mutation()
+
+        queue = self._console.begin(title, show=False)
+        try:
+            enqueue_fn(queue)
+        except (ValueError, RuntimeError) as exc:
+            self._console.cancelAndHide()
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+            return
+
+        def _on_done(succeeded: bool) -> None:
+            try:
+                self._console.finished.disconnect(_on_done)
+            except (RuntimeError, TypeError):
+                pass
+            self.refresh()
+            self.prefixesMutated.emit()
+            if succeeded and select_after:
+                self._set_selected(select_after)
+            elif self._selected_name:
+                self._backups_model.load_for(
+                    self._selected_name,
+                    str(self._selected.get("path") or ""),
+                )
+
+        self._console.finished.connect(_on_done)
+        self._console.start()
+
+    @Slot()
+    def refreshBackups(self) -> None:
+        """异步刷新当前选中容器的备份列表。"""
+        if not self._selected_name:
+            self._backups_model.clear()
+            return
+        self._backups_model.load_for(
+            self._selected_name,
+            str(self._selected.get("path") or ""),
+        )
+
+    @Slot()
+    def createBackup(self) -> None:
+        """为当前选中的容器创建手动备份。"""
+        target = self._selected_name
+        if not target:
+            return
+        self._run_console_task(
+            self._tr("Backing up Prefix: {}").format(target),
+            lambda q: PrefixService.enqueue_create_backup(target, q),
+        )
+
+    @Slot(str)
+    def restoreBackup(self, backup_id: str) -> None:
+        """从指定备份恢复当前选中的容器。"""
+        target = self._selected_name
+        if not target or not backup_id:
+            return
+        self._run_console_task(
+            self._tr("Restoring Prefix: {}").format(target),
+            lambda q: PrefixService.enqueue_restore_backup(target, backup_id, q),
+        )
+
+    @Slot(str)
+    def deleteBackup(self, backup_id: str) -> None:
+        """删除当前选中容器的指定备份。"""
+        target = self._selected_name
+        if not target or not backup_id:
+            return
+        try:
+            PrefixService.delete_backup(target, backup_id)
+        except Exception as exc:
+            self.errorOccurred.emit(self._tr("Error"), str(exc))
+            return
+        self.refreshBackups()
+
+    @Slot(str)
+    def cloneSelected(self, new_name: str) -> None:
+        """将当前选中的容器克隆为独立新容器（不继承游戏关联）。"""
+        source = self._selected_name
+        target = str(new_name or "").strip()
+        if not source:
+            return
+        self._run_console_task(
+            self._tr("Cloning Prefix: {} -> {}").format(source, target),
+            lambda q: PrefixService.enqueue_clone(source, target, q),
+            select_after=target,
+        )
+
+    @Slot()
+    def installDxvk(self) -> None:
+        """为当前选中的 Wine 容器安装或更新 DXVK 到最新版本。"""
+        target = self._selected_name
+        if not target:
+            return
+        self._run_console_task(
+            self._tr("Installing DXVK: {}").format(target),
+            lambda q: PrefixService.enqueue_install_dxvk(target, q),
+        )
+
+    @Slot()
+    def uninstallDxvk(self) -> None:
+        """从当前选中的 Wine 容器卸载 DXVK 并恢复自带 DLL。"""
+        target = self._selected_name
+        if not target:
+            return
+        self._run_console_task(
+            self._tr("Uninstalling DXVK: {}").format(target),
+            lambda q: PrefixService.enqueue_uninstall_dxvk(target, q),
+        )
 
     @Slot(str)
     def select(self, name: str) -> None:

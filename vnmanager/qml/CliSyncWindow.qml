@@ -39,9 +39,9 @@ ApplicationWindow {
         id: contentHost
         anchors.fill: parent
 
-        LCoverBackdrop {
+        Rectangle {
             anchors.fill: parent
-            fallbackColor: Theme.windowBackground
+            color: Theme.windowBackground
         }
 
         ColumnLayout {
@@ -115,7 +115,7 @@ ApplicationWindow {
         id: failureDialog
         objectName: "cliSyncFailureDialog"
         parent: contentHost
-        backgroundItem: contentHost
+        sourceItem: contentHost
         closePolicy: Popup.NoAutoClose
         confirmText: qsTr("Yes")
         onConfirmed: {
@@ -135,7 +135,7 @@ ApplicationWindow {
     SavedataConflictDialog {
         id: conflictDialog
         parent: contentHost
-        backgroundItem: contentHost
+        sourceItem: contentHost
         onAnswered: function(requestId, resolution) {
             CliSync.answerConflict(requestId, resolution)
         }

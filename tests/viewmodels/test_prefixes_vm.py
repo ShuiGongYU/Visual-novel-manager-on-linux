@@ -181,6 +181,7 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
         "wayland": True,
         "32bit": True,
         "fonts": "/tmp/my-fonts",
+        "envvar": {},
     }
 
     # 提交创建 -> 异步队列完成后发出 prefixCreated
@@ -220,6 +221,7 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
         "dpi": False,
         "wayland": False,
         "fonts": "/tmp/my-fonts",
+        "envvar": {},
     }
 
     # 无任务改名编辑：不打开控制台，直接 before_mutation -> finalize -> games_changed

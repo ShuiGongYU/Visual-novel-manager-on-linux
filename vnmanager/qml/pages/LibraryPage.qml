@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
-import QtQuick.Effects
 import QtQuick.Layouts
 import theme 1.0
 import components 1.0
@@ -15,8 +14,10 @@ Item {
 
     property var navModel: NavigationModel
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
+    property real stageOpacity: 1.0
+    property bool detailOpened: false
+    property real detailProgress: 0.0
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
 
@@ -24,16 +25,8 @@ Item {
     readonly property int _cardAspectH: Math.round((_minCellWidth - Theme.spaceMd) * Theme.cardAspectRatio)
     readonly property int _cellHeight: _cardAspectH + Theme.space3xl + Theme.spaceMd
     readonly property bool _showContinueSection: LibraryViewModel.filterKind === "all"
-        && LibraryViewModel.searchText.trim() === ""
-        && LibraryViewModel.continueModel.rowCount() > 0
+        && !LibraryViewModel.searchActive
 
-    property string _menuGameName: ""
-    property var _menuState: ({})
-    property string _pendingDeleteName: ""
-    property string _pendingFolderGame: ""
-    property string _pendingExportGame: ""
-    property bool _exportFromInspector: false
-    property string _pendingShortcutGame: ""
     property string _pendingFailureId: ""
     property string _pendingFailureMessage: ""
     property string _pendingPreflightId: ""
@@ -51,7 +44,7 @@ Item {
     }
 
     function _rectsForItem(cardItem, coverItem) {
-        var target = detailPage.parent ? detailPage.parent : root
+        var target = root.overlayParent ? root.overlayParent : root
         if (!cardItem) {
             return {
                 card: Qt.rect(0, 0, 0, 0),
@@ -69,14 +62,14 @@ Item {
     }
 
     function _isRectVisibleInViewport(rectItem) {
-        var target = detailPage.parent ? detailPage.parent : root
+        var target = root.overlayParent ? root.overlayParent : root
         var topBound = root.topContentInset - Theme.controlHeightLg
         var bottomBound = target.height - root.bottomContentInset + Theme.dockHeight
         return rectItem.y + rectItem.height > topBound && rectItem.y < bottomBound
             && rectItem.x + rectItem.width > 0 && rectItem.x < target.width
     }
 
-    function _findCardRects(gameName) {
+    function findCardRects(gameName) {
         var content = flatGridView.contentItem
         if (content && content.childItems) {
             var items = content.childItems
@@ -96,51 +89,17 @@ Item {
     }
 
     function openGameDetailFromCard(gameName, cardItem, coverItem) {
-        LibraryViewModel.clearBackdropPreview()
         LibraryViewModel.selectedName = gameName
         var rects = root._rectsForItem(cardItem, coverItem)
-        GameEditor.load(gameName)
-        detailPage.openFromRects(rects.card, rects.cover)
+        var win = root.Window.window
+        if (win && typeof win.openGameDetail === "function")
+            win.openGameDetail(gameName, rects.card, rects.cover, "library")
+        else
+            GameEditor.load(gameName)
     }
 
     function openGameContextMenu(name, anchorItem, mx, my) {
-        _menuGameName = name
-        _menuState = LibraryViewModel.menuStateFor(name)
-        _rebuildFolderSubmenu()
-        _syncWineSubmenu()
-        gameMenu.openAt(anchorItem, mx, my)
-    }
-
-    function _rebuildFolderSubmenu() {
-        while (folderSubMenu.count > 2) {
-            var oldItem = folderSubMenu.takeItem(0)
-            if (oldItem)
-                oldItem.destroy()
-        }
-        var folders = _menuState.allFolders || []
-        var cur = _menuState.folders || []
-        for (var i = 0; i < folders.length; i++) {
-            var f = folders[i]
-            var fid = String(f.id || "")
-            var fname = String(f.name || "")
-            // 传入 null 父对象再交给 insertItem 接管，避免未挂入场景的 QML 警告
-            var created = folderMenuItemFactory.createObject(null, {
-                objectName: "menuFolderItem",
-                text: fname,
-                checked: cur.indexOf(fid) >= 0,
-                folderId: fid
-            })
-            folderSubMenu.insertItem(i, created)
-        }
-    }
-
-    function _syncWineSubmenu() {
-        var menuItem = wineSubMenu.menuItem
-        if (!menuItem)
-            return
-        var hasWine = Boolean(_menuState.isWine)
-        menuItem.visible = hasWine
-        menuItem.height = hasWine ? menuItem.implicitHeight : 0
+        gameContextMenu.ensure().openForGame(name, anchorItem, mx, my)
     }
 
     // 顶部「继续游玩」横向大卡
@@ -168,19 +127,12 @@ Item {
             target: (featMouse.containsMouse && !Motion.reduceMotion) ? 1.0 : 0.0
         }
 
-        Timer {
-            id: featHoverTimer
-            interval: Motion.hoverPreviewDelay
-            onTriggered: LibraryViewModel.setBackdropPreview(featRoot.name)
-        }
-
         Rectangle {
             id: featFrame
             anchors.fill: parent
             y: -featLift.value * Theme.cardHoverLift
             radius: Theme.radiusCard
             color: Theme.secondaryFill
-            clip: true
             border.width: featRoot.selected ? Theme.focusRingWidth : Theme.borderWidth
             border.color: featRoot.selected ? Theme.accent : Theme.glassBorder
 
@@ -269,11 +221,6 @@ Item {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onEntered: featHoverTimer.restart()
-                onExited: {
-                    featHoverTimer.stop()
-                    LibraryViewModel.clearBackdropPreview()
-                }
                 onClicked: function(mouse) {
                     if (mouse.button === Qt.RightButton) {
                         LibraryViewModel.selectedName = featRoot.name
@@ -290,221 +237,33 @@ Item {
         }
     }
 
-    component GameCoverCard: Item {
-        id: cellRoot
+    LReveal { id: emptyReveal; shown: LibraryViewModel.totalCount === 0 && !root.detailOpened }
+    LReveal { id: gridReveal; shown: LibraryViewModel.filteredCount > 0 }
+    LReveal { id: noMatchReveal; shown: LibraryViewModel.totalCount > 0 && LibraryViewModel.filteredCount === 0 && !root.detailOpened }
 
-        required property string name
-        required property url coverUrl
-        required property string prefix
-        required property string playtimeText
-        required property bool isRunning
+    // 切换筛选分类时网格重新淡入，输入搜索词不触发
+    SpringValue {
+        id: filterSwap
+        preset: Motion.fade
+        settleOnLoad: true
+        target: 1.0
+    }
 
-        readonly property bool selected: LibraryViewModel.selectedName === name
-        readonly property string initialChar: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
-        readonly property Item cardVisual: cardFrame
-        readonly property Item coverVisual: coverBox
+    function openExport(name, fromInspector) {
+        gameContextMenu.ensure().openExport(name, fromInspector)
+    }
 
-        SpringValue {
-            id: hoverLiftSpring
-            preset: Motion.hoverY
-            value: 0.0
-            target: (cardMouse.containsMouse && !Motion.reduceMotion) ? 1.0 : 0.0
+    Connections {
+        target: LibraryViewModel
+        function onFilterChanged() {
+            filterSwap.snap(0.0)
         }
+    }
 
-        SpringValue {
-            id: hoverScaleSpring
-            preset: Motion.quick
-            value: 1.0
-            target: (cardMouse.containsMouse && !Motion.reduceMotion) ? Theme.cardHoverScale : 1.0
-        }
-
-        Timer {
-            id: hoverPreviewTimer
-            interval: Motion.hoverPreviewDelay
-            onTriggered: LibraryViewModel.setBackdropPreview(cellRoot.name)
-        }
-
-        Rectangle {
-            id: cardFrame
-            anchors.fill: parent
-            anchors.margins: Theme.spaceXs
-            radius: Theme.radiusCard
-            color: Theme.detailStatCardBg
-            scale: hoverScaleSpring.value
-            transform: Translate {
-                y: -hoverLiftSpring.value * Theme.cardHoverLift
-            }
-            border.width: cellRoot.selected ? Theme.focusRingWidth : Theme.borderWidth
-            border.color: cellRoot.selected ? Theme.accent : Theme.glassBorder
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: Theme.spaceXs
-                spacing: Theme.spaceSm
-
-                Rectangle {
-                    id: coverBox
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: Theme.inner(Theme.radiusCard, Theme.spaceXs)
-                    color: Theme.secondaryFill
-                    clip: true
-
-                    Text {
-                        anchors.centerIn: parent
-                        visible: coverImg.status !== Image.Ready
-                        text: cellRoot.initialChar
-                        font: Theme.largeTitle
-                        color: Theme.secondaryLabel
-                    }
-
-                    LRoundedImage {
-                        id: coverImg
-                        anchors.fill: parent
-                        source: cellRoot.coverUrl
-                        radius: Theme.inner(Theme.radiusCard, Theme.spaceXs)
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        sourceSize: Qt.size(360, 500)
-                    }
-
-                    // 悬停顶边镜面高光
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: Math.round(parent.height * Theme.gridSheenHeightRatio)
-                        radius: Theme.inner(Theme.radiusCard, Theme.spaceXs)
-                        opacity: Theme.gridSheenBaseOpacity + hoverLiftSpring.value * Theme.gridSheenHoverOpacity
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Theme.textOnMedia }
-                            GradientStop { position: 1.0; color: "transparent" }
-                        }
-                    }
-
-                    LBadge {
-                        anchors.top: parent.top
-                        anchors.right: parent.right
-                        anchors.margins: Theme.spaceXs
-                        visible: cellRoot.isRunning
-                        text: qsTr("Running")
-                        variant: "success"
-                    }
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spaceXs
-                    Layout.rightMargin: Theme.spaceXs
-                    Layout.bottomMargin: Theme.spaceXs
-                    spacing: Theme.spaceXs / 2
-
-                    Text {
-                        Layout.fillWidth: true
-                        text: cellRoot.name
-                        font: Theme.headline
-                        color: Theme.label
-                        elide: Text.ElideRight
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: Theme.spaceXs
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: cellRoot.prefix
-                            font: Theme.subheadline
-                            color: Theme.secondaryLabel
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            visible: cellRoot.playtimeText !== ""
-                            text: cellRoot.playtimeText
-                            font: Theme.numeric
-                            color: Theme.accent
-                        }
-                    }
-                }
-            }
-
-            MouseArea {
-                id: cardMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
-                cursorShape: cardMouse._dragStarted ? Qt.ClosedHandCursor : Qt.PointingHandCursor
-                property real _pressX: 0
-                property real _pressY: 0
-                property bool _dragStarted: false
-                property bool _ignoreNextClick: false
-                readonly property real _dragThreshold: Math.max(Theme.spaceSm, Qt.styleHints.startDragDistance)
-
-                onEntered: hoverPreviewTimer.restart()
-                onExited: {
-                    hoverPreviewTimer.stop()
-                    LibraryViewModel.clearBackdropPreview()
-                }
-                onPressed: function(mouse) {
-                    if (mouse.button === Qt.LeftButton) {
-                        _pressX = mouse.x
-                        _pressY = mouse.y
-                        _dragStarted = false
-                        _ignoreNextClick = false
-                    }
-                }
-                onPositionChanged: function(mouse) {
-                    if (!(mouse.buttons & Qt.LeftButton))
-                        return
-                    var layer = dragOverlayProxy.parent
-                    if (!layer)
-                        return
-                    var pt = cardMouse.mapToItem(layer, mouse.x, mouse.y)
-                    if (!_dragStarted) {
-                        if (Math.hypot(mouse.x - _pressX, mouse.y - _pressY) >= _dragThreshold) {
-                            _dragStarted = true
-                            _ignoreNextClick = true
-                            hoverPreviewTimer.stop()
-                            var originPt = cardFrame.mapToItem(layer, cardFrame.width / 2, cardFrame.height / 2)
-                            dragOverlayProxy.beginDrag(cellRoot.name, cellRoot.coverUrl, pt.x, pt.y, originPt.x, originPt.y)
-                        }
-                    } else {
-                        dragOverlayProxy.moveDrag(pt.x, pt.y)
-                    }
-                }
-                onReleased: function(mouse) {
-                    if (_dragStarted) {
-                        dragOverlayProxy.endDrag()
-                        _dragStarted = false
-                    }
-                }
-                onCanceled: {
-                    if (_dragStarted) {
-                        dragOverlayProxy.endDrag()
-                        _dragStarted = false
-                    }
-                }
-                onClicked: function(mouse) {
-                    if (_ignoreNextClick) {
-                        _ignoreNextClick = false
-                        return
-                    }
-                    if (mouse.button === Qt.RightButton) {
-                        LibraryViewModel.selectedName = cellRoot.name
-                        root.openGameContextMenu(cellRoot.name, cardFrame, mouse.x, mouse.y)
-                    } else {
-                        root.openGameDetailFromCard(cellRoot.name, cardFrame, coverBox)
-                    }
-                }
-                onDoubleClicked: function(mouse) {
-                    if (_ignoreNextClick)
-                        return
-                    if (mouse.button === Qt.LeftButton)
-                        LibraryViewModel.launch(cellRoot.name)
-                }
-            }
-        }
+    // 切换分类已有整体淡入，不叠加卡片重排
+    LItemTransitions {
+        id: gridTransitions
+        enabled: filterSwap.settled
     }
 
     // 平铺封面网格（头部内嵌「继续游玩」大卡，整体从悬浮顶栏与 Dock 下方滚过）
@@ -514,55 +273,68 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: Theme.contentInset
         anchors.rightMargin: Theme.contentInset
-        visible: LibraryViewModel.filteredCount > 0 && opacity > Theme.transitionEpsilon
-        opacity: Math.max(0.0, 1.0 - detailPage._p * Theme.gridFadeOutMultiplier)
-        enabled: !detailPage.opened
+        readonly property real _detailFade: Math.max(0.0, 1.0 - root.detailProgress * Theme.gridFadeOutMultiplier)
+        visible: gridReveal.present && _detailFade > Theme.transitionEpsilon
+        opacity: _detailFade * filterSwap.value * gridReveal.value
+        enabled: !root.detailOpened
         clip: true
         readonly property int columns: Math.max(1, Math.floor(width / root._minCellWidth))
         cellWidth: Math.floor(width / columns)
         cellHeight: root._cellHeight
         model: LibraryViewModel.model
+        add: gridTransitions.add
+        remove: gridTransitions.remove
+        move: gridTransitions.displaced
+        displaced: gridTransitions.displaced
         ScrollBar.vertical: LScrollBar {}
-        onOriginYChanged: if (atYBeginning) contentY = originY
+        // 头部展开时 originY 先变，需沿用变化前的贴顶状态
+        property bool _pinnedToTop: true
+        onContentYChanged: _pinnedToTop = contentY <= originY + 1
+        onOriginYChanged: if (_pinnedToTop) contentY = originY
 
         header: Column {
             width: flatGridView.width
-            spacing: Theme.spaceLg
             bottomPadding: Theme.spaceSm
 
             Item {
                 width: 1
-                height: root.topContentInset - Theme.spaceLg
+                height: root.topContentInset
             }
 
             // 「继续游玩」横向大卡（仅在全部游戏且无搜索词时展示）
-            Column {
+            LCollapsible {
+                objectName: "continueSection"
                 width: parent.width
-                spacing: Theme.spaceSm
-                visible: LibraryViewModel.filterKind === "all"
-                    && LibraryViewModel.searchText.trim() === ""
-                    && continueRepeater.count > 0
+                expanded: root._showContinueSection && continueRepeater.count > 0
+                visible: contentActive
+                opacity: progress
 
-                Text {
-                    text: qsTr("Continue Playing")
-                    font: Theme.title2
-                    color: Theme.label
-                }
-
-                Row {
-                    id: continueRow
+                Column {
                     width: parent.width
-                    spacing: Theme.spaceMd
+                    spacing: Theme.spaceSm
+                    bottomPadding: Theme.spaceLg
 
-                    Repeater {
-                        id: continueRepeater
-                        model: LibraryViewModel.continueModel
+                    Text {
+                        text: qsTr("Continue Playing")
+                        font: Theme.title2
+                        color: Theme.label
+                    }
 
-                        delegate: ContinueCard {
-                            width: Math.floor(
-                                (continueRow.width - Math.max(0, continueRepeater.count - 1) * Theme.spaceMd)
-                                / Math.max(1, continueRepeater.count)
-                            )
+                    Row {
+                        id: continueRow
+                        width: parent.width
+                        spacing: Theme.spaceMd
+
+                        Repeater {
+                            id: continueRepeater
+                            model: LibraryViewModel.continueModel
+
+                            delegate: ContinueCard {
+                                width: Math.floor(
+                                    (continueRow.width - Math.max(0, continueRepeater.count - 1) * Theme.spaceMd)
+                                    / Math.max(1, continueRepeater.count)
+                                )
+                            }
                         }
                     }
                 }
@@ -581,9 +353,27 @@ Item {
             height: root.bottomContentInset
         }
 
-        delegate: GameCoverCard {
+        delegate: LGameCoverCard {
             width: flatGridView.cellWidth
             height: flatGridView.cellHeight
+            selected: LibraryViewModel.selectedName === name
+            draggable: true
+            dragLayer: dragOverlayProxy.parent
+            onClicked: function(cardItem, coverItem) {
+                root.openGameDetailFromCard(name, cardItem, coverItem)
+            }
+            onDoubleClicked: LibraryViewModel.launch(name)
+            onRightClicked: function(anchorItem, mx, my) {
+                LibraryViewModel.selectedName = name
+                root.openGameContextMenu(name, anchorItem, mx, my)
+            }
+            onDragStarted: function(px, py, originX, originY) {
+                dragOverlayProxy.beginDrag(name, coverUrl, px, py, originX, originY)
+            }
+            onDragMoved: function(px, py) {
+                dragOverlayProxy.moveDrag(px, py)
+            }
+            onDragEnded: dragOverlayProxy.endDrag()
         }
     }
 
@@ -593,7 +383,8 @@ Item {
         objectName: "emptyLibraryCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: LibraryViewModel.totalCount === 0 && !detailPage.opened
+        visible: emptyReveal.present
+        opacity: emptyReveal.value
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 13)
         padding: Theme.space2xl
 
@@ -642,7 +433,6 @@ Item {
                     variant: "bordered"
                     iconName: "download"
                     text: qsTr("Import")
-                    sourceItem: root.backdropSource
                     onClicked: ImportCenter.openCenter("folder")
                 }
 
@@ -652,7 +442,7 @@ Item {
                     variant: "prominent"
                     iconName: "plus"
                     text: qsTr("Add Game")
-                    onClicked: addGameMenu.openAt(emptyAddGameButton, 0, emptyAddGameButton.height)
+                    onClicked: addGameMenu.toggleAt(emptyAddGameButton, 0, emptyAddGameButton.height + Theme.spaceSm)
                 }
             }
         }
@@ -664,7 +454,8 @@ Item {
         objectName: "noSearchResultsCard"
         anchors.centerIn: parent
         anchors.verticalCenterOffset: root.topContentInset / 2
-        visible: LibraryViewModel.totalCount > 0 && LibraryViewModel.filteredCount === 0 && !detailPage.opened
+        visible: noMatchReveal.present
+        opacity: noMatchReveal.value
         width: Math.min(parent.width - Theme.contentInset * 2, Theme.space3xl * 12)
         padding: Theme.space2xl
 
@@ -698,508 +489,38 @@ Item {
         }
     }
 
-    // 整页英雄详情视图（替换原右侧 GameInspector）
-    GameDetailPage {
-        id: detailPage
-        parent: root.overlayParent ? root.overlayParent : root
-        anchors.fill: parent
-        z: 10
-        sourceItem: root.backdropSource
-        dialogBackground: root.dialogBackground
-        overlayParent: root.overlayParent
-        topContentInset: root.topContentInset
-        bottomContentInset: root.bottomContentInset
-        selectedGame: LibraryViewModel.selectedGame
-        onExportRequested: function(gameName) {
-            root._exportFromInspector = true
-            root._pendingExportGame = gameName
-            exportFileDialog.currentFile = gameName + ".json"
-            exportFileDialog.open()
-        }
-        onDeleteRequested: function(gameName) {
-            LibraryViewModel.delete(gameName)
-        }
-        onRequestCloseOrigin: function(gameName) {
-            var rects = root._findCardRects(gameName)
-            detailPage.originRect = rects.card
-            detailPage.originCoverRect = rects.cover
-        }
-    }
-
-    // 跨区域拖拽缩略封面代理（SpringValue 驱动拖起缩放与无效区弹回）
-    Item {
+    LGameDragProxy {
         id: dragOverlayProxy
         objectName: "gameDragProxy"
         parent: root.overlayParent ? root.overlayParent : root
-        z: 999
-        width: Theme.space3xl * 2.5
-        height: Math.round(width * Theme.dragProxyHeightRatio)
-        visible: dragging || proxyOpacity.value > Theme.transitionEpsilon
-        x: proxyX.value
-        y: proxyY.value
-        scale: proxyScale.value
-        opacity: proxyOpacity.value
-
-        property string gameName: ""
-        property url coverUrl: ""
-        property string initialChar: ""
-        property bool dragging: false
-        property bool _dropAccepted: false
-        property real _originX: 0
-        property real _originY: 0
-
-        Drag.active: dragging
-        Drag.keys: ["vnmanager/game"]
-        Drag.hotSpot.x: width / 2
-        Drag.hotSpot.y: height / 2
-
-        SpringValue {
-            id: proxyX
-            preset: Motion.momentum
-            value: 0
-            target: 0
-        }
-
-        SpringValue {
-            id: proxyY
-            preset: Motion.momentum
-            value: 0
-            target: 0
-        }
-
-        SpringValue {
-            id: proxyScale
-            preset: Motion.quick
-            value: 1.0
-            target: 1.0
-        }
-
-        SpringValue {
-            id: proxyOpacity
-            preset: Motion.fade
-            value: 0.0
-            target: 0.0
-        }
-
-        function beginDrag(name, cover, startX, startY, originX, originY) {
-            gameName = name
-            coverUrl = cover
-            initialChar = name.length > 0 ? name.charAt(0).toUpperCase() : "?"
-            _originX = originX
-            _originY = originY
-            _dropAccepted = false
-            dragging = true
-            proxyX.jump(startX - width / 2)
-            proxyY.jump(startY - height / 2)
-            proxyScale.jump(1.0)
-            proxyScale.target = Motion.reduceMotion ? 1.0 : Theme.dragProxyHoverScale
-            proxyOpacity.jump(Theme.dragProxyStartOpacity)
-            proxyOpacity.target = 1.0
-        }
-
-        function moveDrag(px, py) {
-            proxyX.jump(px - width / 2)
-            proxyY.jump(py - height / 2)
-        }
-
-        function acceptDropAt(centerX, centerY) {
-            _dropAccepted = true
-            dragging = false
-            if (Motion.reduceMotion) {
-                proxyOpacity.target = 0.0
-            } else {
-                proxyX.preset = Motion.quick
-                proxyY.preset = Motion.quick
-                proxyX.target = centerX - width / 2
-                proxyY.target = centerY - height / 2
-                proxyScale.target = Theme.dragProxyDropScale
-                proxyOpacity.target = 0.0
-            }
-        }
-
-        function endDrag() {
-            if (!dragging)
-                return
-            Drag.drop()
-            if (!_dropAccepted) {
-                dragging = false
-                if (Motion.reduceMotion) {
-                    proxyOpacity.target = 0.0
-                } else {
-                    proxyX.preset = Motion.momentum
-                    proxyY.preset = Motion.momentum
-                    proxyX.target = _originX - width / 2
-                    proxyY.target = _originY - height / 2
-                    proxyScale.target = 1.0
-                    proxyOpacity.target = 0.0
-                }
-            }
-        }
-
-        Rectangle {
-            id: proxyCardBg
-            anchors.fill: parent
-            radius: Theme.radiusCard
-            color: Theme.contentBackground
-            border.width: Theme.focusRingWidth
-            border.color: Theme.accent
-            clip: true
-
-            Text {
-                anchors.centerIn: parent
-                visible: proxyCoverImg.status !== Image.Ready
-                text: dragOverlayProxy.initialChar
-                font: Theme.largeTitle
-                color: Theme.secondaryLabel
-            }
-
-            LRoundedImage {
-                id: proxyCoverImg
-                anchors.fill: parent
-                source: dragOverlayProxy.coverUrl
-                radius: Theme.radiusCard
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
-            }
-        }
-
-        MultiEffect {
-            source: proxyCardBg
-            anchors.fill: proxyCardBg
-            visible: !Theme.reduceTransparency
-            shadowEnabled: true
-            shadowColor: Theme.cardShadow
-            shadowBlur: 0.4
-            shadowVerticalOffset: Theme.spaceXs
-        }
     }
 
-    Component {
-        id: folderMenuItemFactory
-        LMenuItem {
-            property string folderId: ""
-            checkable: true
-            onTriggered: LibraryViewModel.toggleGameFolder(root._menuGameName, folderId)
-        }
-    }
-
-    // 游戏右键菜单（严格对照旧 GameListItem.contextMenuEvent 顺序）
     LAddGameMenu {
         id: addGameMenu
         sourceItem: root.backdropSource
     }
 
-    LMenu {
-        id: gameMenu
-        objectName: "gameContextMenu"
-        sourceItem: root.backdropSource
-
-        LMenuItem {
-            objectName: "menuRunStopItem"
-            iconName: root._menuState.isRunning ? "square" : "play"
-            text: root._menuState.isRunning ? qsTr("Stop Game") : qsTr("Run Game")
-            onTriggered: LibraryViewModel.toggleRun(root._menuGameName)
-        }
-
-        LMenuItem {
-            visible: Boolean(root._menuState.texthookerEnabled)
-            height: visible ? implicitHeight : 0
-            text: qsTr("Open texthooker")
-            onTriggered: LibraryViewModel.openTexthooker(root._menuGameName)
-        }
-
-        LMenuItem {
-            iconName: "terminal"
-            text: qsTr("Show Logs")
-            onTriggered: LibraryViewModel.openLogs(root._menuGameName)
-        }
-
-        LMenuItem {
-            iconName: "pencil"
-            text: qsTr("Edit...")
-            onTriggered: root.openGameDetailFromCard(root._menuGameName, null, null)
-        }
-
-        LMenuItem {
-            visible: Boolean(root._menuState.advancedSupported)
-            height: visible ? implicitHeight : 0
-            iconName: "sliders-horizontal"
-            text: qsTr("Advanced Settings")
-            onTriggered: {
-                LibraryViewModel.selectedName = root._menuGameName
-                GameEditor.load(root._menuGameName)
-                GameEditor.openAdvanced()
-                detailPage.open()
+    LLazyPopup {
+        id: gameContextMenu
+        sourceComponent: LGameContextMenu {
+            backdropSource: root.backdropSource
+            overlayParent: root.overlayParent
+            onEditRequested: function(gameName) {
+                root.openGameDetailFromCard(gameName, null, null)
+            }
+            onAdvancedRequested: function(gameName) {
+                LibraryViewModel.selectedName = gameName
+                var win = root.Window.window
+                if (win && typeof win.openGameDetailAdvanced === "function")
+                    win.openGameDetailAdvanced(gameName, "library")
+            }
+            onImagesRequested: function(gameName) {
+                LibraryViewModel.selectedName = gameName
+                var win = root.Window.window
+                if (win && typeof win.openGameDetailImages === "function")
+                    win.openGameDetailImages(gameName, "library")
             }
         }
-
-        LMenuItem {
-            iconName: "image"
-            text: qsTr("Manage Images")
-            onTriggered: {
-                LibraryViewModel.selectedName = root._menuGameName
-                GameEditor.load(root._menuGameName)
-                GameEditor.openImages()
-                detailPage.open()
-            }
-        }
-
-        LMenuItem {
-            iconName: "folder"
-            text: qsTr("Browse Files")
-            onTriggered: LibraryViewModel.browseFiles(root._menuGameName)
-        }
-
-        LMenuItem {
-            iconName: "refresh-cw"
-            text: qsTr("Refresh List")
-            onTriggered: LibraryViewModel.refresh()
-        }
-
-        LMenuItem {
-            objectName: "menuRematchItem"
-            iconName: "search"
-            text: qsTr("Rematch")
-            onTriggered: LibraryViewModel.rematch(root._menuGameName)
-        }
-
-        LMenu {
-            id: statusSubMenu
-            objectName: "statusSubMenu"
-            title: qsTr("Play Status")
-            sourceItem: root.backdropSource
-
-            LMenuItem {
-                objectName: "menuStatusNotStartedItem"
-                checkable: true
-                checked: String(root._menuState.status || "not_started") === "not_started"
-                text: qsTr("Not Started")
-                onTriggered: LibraryViewModel.setGameStatus(root._menuGameName, "not_started")
-            }
-
-            LMenuItem {
-                objectName: "menuStatusPlayingItem"
-                checkable: true
-                checked: String(root._menuState.status || "not_started") === "playing"
-                text: qsTr("Playing")
-                onTriggered: LibraryViewModel.setGameStatus(root._menuGameName, "playing")
-            }
-
-            LMenuItem {
-                objectName: "menuStatusCompletedItem"
-                checkable: true
-                checked: String(root._menuState.status || "not_started") === "completed"
-                text: qsTr("Completed")
-                onTriggered: LibraryViewModel.setGameStatus(root._menuGameName, "completed")
-            }
-
-            LMenuItem {
-                objectName: "menuStatusOnHoldItem"
-                checkable: true
-                checked: String(root._menuState.status || "not_started") === "on_hold"
-                text: qsTr("On Hold")
-                onTriggered: LibraryViewModel.setGameStatus(root._menuGameName, "on_hold")
-            }
-        }
-
-        LMenu {
-            id: folderSubMenu
-            objectName: "foldersSubMenu"
-            title: qsTr("Add to Folder")
-            sourceItem: root.backdropSource
-
-            LMenuSeparator {
-                visible: (root._menuState.allFolders || []).length > 0
-                height: visible ? implicitHeight : 0
-            }
-
-            LMenuItem {
-                objectName: "menuNewFolderItem"
-                text: qsTr("New Folder...")
-                onTriggered: {
-                    root._pendingFolderGame = root._menuGameName
-                    newFolderInput.text = ""
-                    addFolderSheet.open()
-                    newFolderInput.forceActiveFocus()
-                }
-            }
-        }
-
-        LMenuSeparator {}
-
-        LMenu {
-            id: wineSubMenu
-            title: qsTr("Wine Features")
-            sourceItem: root.backdropSource
-
-            LMenuItem {
-                text: qsTr("Open Regedit")
-                onTriggered: LibraryViewModel.runWineTool(root._menuGameName, "regedit")
-            }
-            LMenuItem {
-                text: qsTr("Open Winecfg")
-                onTriggered: LibraryViewModel.runWineTool(root._menuGameName, "winecfg")
-            }
-            LMenuItem {
-                text: qsTr("Open Winefile")
-                onTriggered: LibraryViewModel.runWineTool(root._menuGameName, "winefile")
-            }
-            LMenuItem {
-                text: qsTr("Open windows cmd")
-                onTriggered: LibraryViewModel.runWineTool(root._menuGameName, "wineconsole")
-            }
-            LMenuItem {
-                iconName: "terminal"
-                text: qsTr("Open Bash Terminal")
-                onTriggered: LibraryViewModel.openBash(root._menuGameName)
-            }
-        }
-
-        LMenuSeparator {
-            visible: Boolean(root._menuState.isWine)
-            height: visible ? implicitHeight : 0
-        }
-
-        LMenuItem {
-            iconName: "monitor"
-            text: qsTr("Desktop Shortcut")
-            onTriggered: LibraryViewModel.addDesktopShortcut(root._menuGameName, "")
-        }
-
-        LMenuItem {
-            visible: Boolean(root._menuState.steamSupported)
-            height: visible ? implicitHeight : 0
-            iconName: "gamepad"
-            text: qsTr("Steam Shortcut")
-            onTriggered: LibraryViewModel.addSteamShortcut(root._menuGameName)
-        }
-
-        LMenuSeparator {}
-
-        LMenuItem {
-            iconName: "upload"
-            text: qsTr("Export")
-            onTriggered: {
-                root._pendingExportGame = root._menuGameName
-                exportFileDialog.currentFile = root._menuGameName + ".json"
-                exportFileDialog.open()
-            }
-        }
-
-        LMenuItem {
-            iconName: "copy"
-            text: qsTr("Duplicate")
-            onTriggered: LibraryViewModel.duplicate(root._menuGameName)
-        }
-
-        LMenuItem {
-            objectName: "menuDeleteItem"
-            iconName: "trash-2"
-            destructive: true
-            text: qsTr("Delete")
-            onTriggered: {
-                root._pendingDeleteName = root._menuGameName
-                deleteDialogSlide.reset()
-                deleteConfirmDialog.open()
-            }
-        }
-    }
-
-    // 删除确认弹窗（滑动确认不可撤销操作）
-    LDialog {
-        id: deleteConfirmDialog
-        objectName: "deleteConfirmDialog"
-        parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
-        sourceItem: root.backdropSource
-        implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
-        title: qsTr("Confirm Deletion")
-
-        ColumnLayout {
-            width: deleteConfirmDialog.availableWidth
-            spacing: Theme.spaceMd
-
-            Text {
-                Layout.fillWidth: true
-                text: qsTr("Are you sure you want to delete '%1'?").arg(root._pendingDeleteName)
-                font: Theme.body
-                color: Theme.secondaryLabel
-                wrapMode: Text.WordWrap
-            }
-
-            LSlideToConfirm {
-                id: deleteDialogSlide
-                objectName: "confirmDeleteButton"
-                Layout.fillWidth: true
-                text: qsTr("Slide to delete")
-                busyText: qsTr("Deleting...")
-                doneText: qsTr("Deleted")
-                destructive: true
-                sourceItem: root.backdropSource
-                onConfirmed: LibraryViewModel.delete(root._pendingDeleteName)
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Theme.spaceMd
-
-                Item { Layout.fillWidth: true }
-
-                LButton {
-                    objectName: "cancelDeleteButton"
-                    variant: "bordered"
-                    text: qsTr("Cancel")
-                    onClicked: deleteConfirmDialog.reject()
-                }
-            }
-        }
-    }
-
-    // 新增文件夹面板
-    LSheet {
-        id: addFolderSheet
-        objectName: "addFolderSheet"
-        parent: root.overlayParent ? root.overlayParent : root
-        sourceItem: root.backdropSource
-        title: qsTr("New Folder")
-
-        LFormSection {
-            Layout.fillWidth: true
-            LFormRow {
-                label: qsTr("Folder")
-                LTextField {
-                    id: newFolderInput
-                    objectName: "addFolderInput"
-                    placeholderText: qsTr("Enter folder name...")
-                    onAccepted: if (acceptFolderBtn.enabled) acceptFolderBtn.clicked()
-                }
-            }
-        }
-
-        footerData: [
-            Item { Layout.fillWidth: true },
-            LButton {
-                variant: "bordered"
-                text: qsTr("Cancel")
-                onClicked: addFolderSheet.close()
-            },
-            LButton {
-                id: acceptFolderBtn
-                objectName: "addFolderAcceptButton"
-                variant: "prominent"
-                text: qsTr("Accept")
-                enabled: newFolderInput.text.trim() !== ""
-                onClicked: {
-                    var name = newFolderInput.text.trim()
-                    var fid = LibraryViewModel.createFolder(name)
-                    if (fid !== "") {
-                        if (root._pendingFolderGame !== "")
-                            LibraryViewModel.addGameToFolder(root._pendingFolderGame, fid)
-                        addFolderSheet.close()
-                    }
-                }
-            }
-        ]
     }
 
     // 运行于 Prefix 面板
@@ -1264,7 +585,6 @@ Item {
         id: syncFailureDialog
         objectName: "syncFailureDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         closePolicy: Popup.NoAutoClose
         implicitWidth: Math.max(Theme.space3xl * 13, failureBtns.implicitWidth + leftPadding + rightPadding)
@@ -1315,7 +635,6 @@ Item {
     SavedataConflictDialog {
         id: savedataConflictDialog
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         onAnswered: function(requestId, resolution) {
             LibraryViewModel.answerConflict(requestId, resolution)
@@ -1385,7 +704,6 @@ Item {
         id: preflightWarningDialog
         objectName: "preflightWarningDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         closePolicy: Popup.NoAutoClose
         implicitWidth: Math.max(Theme.space3xl * 13, preflightBtns.implicitWidth + leftPadding + rightPadding)
@@ -1436,7 +754,6 @@ Item {
         id: libraryErrorDialog
         objectName: "libraryErrorDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Theme.space3xl * 13
         title: root._errorTitle
@@ -1483,7 +800,6 @@ Item {
         id: prefixWarningDialog
         objectName: "prefixWarningDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Theme.space3xl * 13
         title: root._prefixWarningTitle
@@ -1513,29 +829,6 @@ Item {
     }
 
     FileDialog {
-        id: exportFileDialog
-        title: qsTr("Export Game")
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("JSON Files (*.json)")]
-        onAccepted: {
-            if (root._exportFromInspector) {
-                root._exportFromInspector = false
-                GameEditor.exportTo(selectedFile.toString())
-            } else {
-                LibraryViewModel.exportTo(root._pendingExportGame, selectedFile.toString())
-            }
-        }
-    }
-
-    FileDialog {
-        id: shortcutFileDialog
-        title: qsTr("Save shortcut as")
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("Desktop Entry (*.desktop)")]
-        onAccepted: LibraryViewModel.addDesktopShortcut(root._pendingShortcutGame, selectedFile.toString())
-    }
-
-    FileDialog {
         id: runExeFileDialog
         title: qsTr("Select Game Executable")
         fileMode: FileDialog.OpenFile
@@ -1545,13 +838,6 @@ Item {
 
     Connections {
         target: LibraryViewModel
-
-        function onGameDeleted(name) {
-            if (deleteConfirmDialog.opened && root._pendingDeleteName === name) {
-                deleteDialogSlide.finish()
-                deleteConfirmDialog.accept()
-            }
-        }
 
         function onErrorOccurred(title, message) {
             root._errorTitle = title
@@ -1568,9 +854,7 @@ Item {
         }
 
         function onDesktopShortcutNeedsPath(name, defaultPath) {
-            root._pendingShortcutGame = name
-            shortcutFileDialog.currentFile = "file://" + defaultPath
-            shortcutFileDialog.open()
+            gameContextMenu.ensure().openShortcutSave(name, defaultPath)
         }
 
         function onFailurePrompt(requestId, message) {

@@ -126,7 +126,8 @@ def test_session_service_preflight_warning_requires_confirmation_and_blocks_reen
     exe = game_dir / "FateFD.exe"
     exe.write_bytes(b"MZ")
     runner = tmp_path / "wine-runner"
-    runner.mkdir()
+    (runner / "bin").mkdir(parents=True)
+    (runner / "bin" / "wine").touch()
 
     fake_game = SimpleNamespace(
         name="Fate",

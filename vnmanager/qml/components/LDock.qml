@@ -13,6 +13,7 @@ Control {
     readonly property alias indicatorSpring: pillX
     readonly property bool _opticsEnabled: Theme.liquidOptics && !Theme.performanceMode
     signal activated(string id)
+    signal itemHovered(string id)
 
     function _itemId(item) {
         if (typeof item === "string")
@@ -93,16 +94,18 @@ Control {
 
     SpringValue {
         id: pillX
+        epsilon: Motion.pixelEpsilon
         objectName: "indicatorSpring"
         preset: Motion.standard
     }
 
     SpringValue {
         id: pillW
+        epsilon: Motion.pixelEpsilon
         preset: Motion.standard
     }
 
-    readonly property bool _moving: root._opticsEnabled && (!pillX.settled || !pillW.settled)
+    readonly property bool _moving: root._opticsEnabled && (!pillX.arrived || !pillW.arrived)
 
     SpringValue {
         id: lensSpring
@@ -119,18 +122,17 @@ Control {
 
         LGlass {
             anchors.fill: parent
-            level: "thick"
+            level: "thin"
             material: "tinted"
             radius: Theme.radiusCapsule
             sourceItem: root.sourceItem
-            showShadow: true
         }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
             radius: Theme.radiusCapsule
-            color: Qt.rgba(0, 0, 0, 0)
+            color: "transparent"
             border.width: Theme.focusRingWidth
             border.color: Theme.focusRing
             visible: root.visualFocus
@@ -142,7 +144,7 @@ Control {
         implicitWidth: itemsRow.implicitWidth
         implicitHeight: itemsRow.implicitHeight
 
-        // 兄弟槽层供移动镜片安全采样，避免抓到自身或文字产生重影
+        // 兄弟槽层供移动镜片安全采样
         Item {
             id: lensTrackUnderlay
             anchors.fill: parent
@@ -151,7 +153,7 @@ Control {
                 anchors.fill: parent
                 radius: Theme.radiusCapsule
                 color: Theme.secondaryFill
-                visible: !Theme.reduceTransparency
+                visible: !Theme.reduceTransparency && root._lensValue > 0.02
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.06) : Qt.rgba(0, 0, 0, 0.03) }
                     GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
@@ -166,7 +168,7 @@ Control {
         Item {
             id: lensHost
             z: 2
-            x: pillX.value - dockContent._stretchW / 2
+            x: itemsRow.x + pillX.value - dockContent._stretchW / 2
             y: -dockContent._stretchH / 2
             width: pillW.value + dockContent._stretchW
             height: parent.height + dockContent._stretchH
@@ -207,7 +209,7 @@ Control {
             }
         }
 
-        // 图标与文字始终位于镜片上方，清晰可读
+        // 图标与文字始终位于镜片上方
         Row {
             id: itemsRow
             z: 5
@@ -245,6 +247,7 @@ Control {
 
                     SpringValue {
                         id: hx
+                        epsilon: Motion.pixelEpsilon
                         preset: Motion.hoverX
                         value: 0
                         target: (root._opticsEnabled && itemMouse.containsMouse) ? dockItem._hoverTargetX : 0
@@ -252,6 +255,7 @@ Control {
 
                     SpringValue {
                         id: hy
+                        epsilon: Motion.pixelEpsilon
                         preset: Motion.hoverY
                         value: 0
                         target: (root._opticsEnabled && itemMouse.containsMouse) ? dockItem._hoverTargetY : 0
@@ -317,6 +321,7 @@ Control {
                             dockItem._hoverTargetX = 0
                             dockItem._hoverTargetY = 0
                         }
+                        onEntered: root.itemHovered(dockItem.itemId)
                         onClicked: root._selectIndex(dockItem.index)
                     }
                 }

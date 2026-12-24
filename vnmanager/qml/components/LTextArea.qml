@@ -12,6 +12,9 @@ Control {
     property alias wrapMode: area.wrapMode
     property alias cursorPosition: area.cursorPosition
     property bool mono: false
+    // 铺满整页时首尾让出悬浮栏；TextArea 会按 padding 裁字，只能用外层 Flickable 的 margin
+    property int topContentInset: 0
+    property int bottomContentInset: 0
 
     function append(line) {
         area.append(line)
@@ -35,23 +38,45 @@ Control {
             vb.position = Math.max(0, 1.0 - vb.size)
     }
 
+    onTopContentInsetChanged: Qt.callLater(function() {
+        scrollView.contentItem.contentY = -root.topContentInset
+    })
+
     implicitWidth: Theme.space3xl * 10
     implicitHeight: Theme.space3xl * 5
     padding: Theme.borderWidth
     opacity: root.enabled ? 1 : Theme.disabledOpacity
 
-    background: Rectangle {
-        radius: Theme.radiusControl
-        color: Theme.secondaryFill
-        border.width: area.activeFocus ? Theme.focusRingWidth : Theme.borderWidth
-        border.color: area.activeFocus ? Theme.focusRing : Theme.separator
+    background: LControlSurface {
+        hovered: root.hovered
+        editing: area.activeFocus
+    }
+
+    Binding {
+        target: scrollView.contentItem
+        property: "topMargin"
+        value: root.topContentInset
+    }
+
+    Binding {
+        target: scrollView.contentItem
+        property: "bottomMargin"
+        value: root.bottomContentInset
     }
 
     contentItem: ScrollView {
         id: scrollView
         clip: true
-        ScrollBar.vertical: LScrollBar {}
-        ScrollBar.horizontal: LScrollBar {}
+        ScrollBar.vertical: LScrollBar {
+            topPadding: root.topContentInset
+            bottomPadding: root.bottomContentInset
+        }
+        ScrollBar.horizontal: LScrollBar {
+            parent: scrollView
+            x: scrollView.leftPadding
+            y: scrollView.height - height - root.bottomContentInset
+            width: scrollView.availableWidth
+        }
 
         TextArea {
             id: area

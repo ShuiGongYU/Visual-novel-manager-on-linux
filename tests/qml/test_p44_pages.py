@@ -35,6 +35,7 @@ def test_prefixes_page_and_editor_sheet_smoke_and_delete(
 ):
     w, p = _seed_wine_and_proton()
     nav = shell_fakes["nav"]
+    win_ctrl = shell_fakes["win_ctrl"]
     prefixes = shell_fakes["prefixes"]
     editor = shell_fakes["prefix_editor"]
     console = shell_fakes["console"]
@@ -47,7 +48,8 @@ def test_prefixes_page_and_editor_sheet_smoke_and_delete(
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        nav.activate("prefixes")
+        win_ctrl.set_environment_tab("prefixes")
+        nav.activate("environment")
         assert _wait_until(lambda: main_win.findChild(QObject, "emptyPrefixesCard") is not None)
         empty_card = main_win.findChild(QObject, "emptyPrefixesCard")
         assert _wait_until(lambda: empty_card.property("visible") is True)
@@ -171,18 +173,23 @@ def test_runners_page_download_sheet_and_toolbar_search_sync(
         main_win.requestActivate()
         assert QTest.qWaitForWindowActive(main_win)
 
-        # 验证工具栏按页切换与搜索框内容回填
+        # 验证工具栏按页与运行环境分段切换、搜索框内容回填
         search_field = main_win.findChild(QObject, "searchField")
         lib_vm.set_search_text("clannad")
         assert _wait_until(lambda: search_field.property("text") == "clannad")
 
-        nav.activate("prefixes")
+        win_ctrl = shell_fakes["win_ctrl"]
+        win_ctrl.set_environment_tab("prefixes")
+        nav.activate("environment")
         assert _wait_until(lambda: main_win.findChild(QObject, "createPrefixToolbarButton").property("visible") is True)
         assert search_field.property("text") == ""
         search_field.setProperty("text", "alpha")
         assert prefixes.searchText == "alpha"
 
-        nav.activate("runners")
+        env_seg = main_win.findChild(QObject, "environmentSegmented")
+        assert env_seg is not None and env_seg.property("visible") is True
+        env_seg.activated.emit(1)
+        assert _wait_until(lambda: win_ctrl.environmentTab == "runners")
         assert _wait_until(lambda: main_win.findChild(QObject, "downloadRunnerToolbarButton").property("visible") is True)
         assert search_field.property("text") == ""
         search_field.setProperty("text", "wine")
@@ -193,25 +200,22 @@ def test_runners_page_download_sheet_and_toolbar_search_sync(
         assert _wait_until(lambda: search_field.property("text") == "clannad")
         lib_vm.set_search_text("")
 
-        # Runners 页面分段切换与下载弹窗（加载中 -> 列表 -> 空页）
-        nav.activate("runners")
-        assert _wait_until(
-            lambda: (
-                (s := main_win.findChildren(QObject, "runnerTypeSegmented"))
-                and any(x.property("visible") for x in s)
-            )
-        )
+        # Runners 页面合并列表与下载弹窗（弹窗内切换 Proton -> 加载中 -> 列表 -> 空页）
+        nav.activate("environment")
+        win_ctrl.set_environment_tab("runners")
         runners.set_search_text("")
-        segs = [x for x in main_win.findChildren(QObject, "runnerTypeSegmented") if x.property("visible")]
-        segs[-1].activated.emit(1)
-        assert _wait_until(lambda: runners.runnerType == "proton")
+        assert _wait_until(lambda: runners.count >= 2)
 
         dl_btn = main_win.findChild(QObject, "downloadRunnerToolbarButton")
         QMetaObject.invokeMethod(dl_btn, "click")
         dl_sheet = main_win.findChild(QObject, "runnerDownloadSheet")
         prog_bar = main_win.findChild(QObject, "runnerDownloadProgressBar")
         assert _wait_until(lambda: dl_sheet.property("opened") is True)
-        assert prog_bar.property("visible") is True
+        dl_seg = main_win.findChild(QObject, "runnerDownloadTypeSegmented")
+        assert dl_seg is not None
+        dl_seg.activated.emit(1)
+        assert _wait_until(lambda: runners.download.runnerType == "proton")
+        assert _wait_until(lambda: prog_bar.property("visible") is True)
 
         workers[-1].releasesReady.emit(1, [{"tag": "GE-Proton9-21"}], "")
         assert _wait_until(lambda: prog_bar.property("visible") is False)

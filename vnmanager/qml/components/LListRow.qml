@@ -8,6 +8,11 @@ Control {
     id: root
 
     property string iconName: ""
+    // 有封面时替代图标
+    property url coverSource: ""
+    property int leadingSize: Theme.iconMd
+    // 收成窄条时淡出图标以外的内容
+    property real labelOpacity: 1.0
     property string title: ""
     property string subtitle: ""
     property bool selected: false
@@ -59,14 +64,35 @@ Control {
             anchors.rightMargin: Theme.spaceMd
             spacing: Theme.spaceMd
 
-            LIcon {
-                visible: root.iconName !== ""
-                name: root.iconName
-                size: Theme.iconMd
-                color: root.selected ? Theme.accent : Theme.secondaryLabel
+            Item {
+                visible: root.iconName !== "" || coverImage.visible
+                Layout.preferredWidth: root.leadingSize
+                Layout.preferredHeight: root.leadingSize
+
+                LRoundedImage {
+                    id: coverImage
+                    anchors.fill: parent
+                    visible: status === Image.Ready
+                    source: root.coverSource
+                    radius: Theme.radiusSmall
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    sourceSize: Qt.size(96, 96)
+                    fadeIn: true
+                }
+
+                LIcon {
+                    anchors.centerIn: parent
+                    visible: coverImage.status === Image.Null || coverImage.status === Image.Error
+                    name: root.iconName
+                    size: Theme.iconMd
+                    color: root.selected ? Theme.accent : Theme.secondaryLabel
+                }
             }
 
             ColumnLayout {
+                visible: root.labelOpacity > Theme.transitionEpsilon
+                opacity: root.labelOpacity
                 Layout.fillWidth: true
                 spacing: Theme.spaceXs / 2
 
@@ -90,6 +116,8 @@ Control {
 
             RowLayout {
                 id: trailingSlot
+                visible: root.labelOpacity > Theme.transitionEpsilon
+                opacity: root.labelOpacity
                 spacing: Theme.spaceSm
             }
         }

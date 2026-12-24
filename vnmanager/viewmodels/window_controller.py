@@ -18,6 +18,7 @@ class WindowController(QObject):
 
     forceCloseChanged = Signal()
     criticalThreadsFinished = Signal()
+    environmentTabChanged = Signal()
 
     def __init__(
         self,
@@ -69,6 +70,27 @@ class WindowController(QObject):
         self.forceCloseChanged.emit()
 
     forceClose = Property(bool, get_force_close, set_force_close, notify=forceCloseChanged)
+
+    def get_environment_tab(self) -> str:
+        raw = str(self._settings.value("qml/environmentTab", "prefixes") or "").strip()
+        return raw if raw in ("prefixes", "runners") else "prefixes"
+
+    def set_environment_tab(self, tab: str) -> None:
+        clean = (tab or "").strip()
+        if clean not in ("prefixes", "runners"):
+            return
+        if clean == self.get_environment_tab():
+            return
+        self._settings.setValue("qml/environmentTab", clean)
+        self._settings.sync()
+        self.environmentTabChanged.emit()
+
+    environmentTab = Property(
+        str,
+        get_environment_tab,
+        set_environment_tab,
+        notify=environmentTabChanged,
+    )
 
     @Slot(result="QVariantMap")
     def restoreGeometry(self) -> dict[str, Any]:

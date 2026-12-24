@@ -19,9 +19,10 @@ Popup {
 
     SpringValue {
         id: widthSpring
+        epsilon: Motion.pixelEpsilon
         objectName: "widthSpring"
         preset: Motion.sheet
-        value: root.drawerWidth
+        settleOnLoad: true
         target: root.drawerWidth
     }
 
@@ -69,10 +70,12 @@ Popup {
 
     SpringValue {
         id: slideSpring
+        epsilon: Motion.pixelEpsilon
         objectName: "slideSpring"
         preset: Motion.sheet
-        value: root.drawerWidth + Theme.spaceXl
-        target: root._active ? 0 : (root.drawerWidth + Theme.spaceXl)
+        settleOnLoad: true
+        // 拖动会接管 target，显隐时一律显式赋值
+        target: root.drawerWidth + Theme.spaceXl
     }
 
     onAboutToShow: {
@@ -80,10 +83,12 @@ Popup {
             slideSpring.jump(root.drawerWidth + Theme.spaceXl)
         }
         _active = true
+        slideSpring.target = 0
     }
 
     onAboutToHide: {
         _active = false
+        slideSpring.target = root.drawerWidth + Theme.spaceXl
     }
 
     onClosed: {

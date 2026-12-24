@@ -9,6 +9,8 @@ from core.prefix_manager import PrefixManager
 from core.runner_manager import RunnerManagerInterface
 from pathlib import Path
 from dataclasses import asdict
+from core.metadata.detail_store import DetailStore
+from core.model.game_notes import sync_notes_and_comment
 from core.model.game_card import (
     GameCard,
     GameScope,
@@ -66,6 +68,62 @@ class GameManager:
         return games_collection
 
     @staticmethod
+    def cleanup_detail_and_banner(detail_id: str, *, store: DetailStore | None = None) -> None:
+        """删除 detail_id 对应文件及不再被引用的横幅缓存。"""
+        if not detail_id:
+            return
+        detail_store = store or DetailStore()
+        detail = detail_store.load(detail_id)
+        banner_raw = str(detail.banner.local_path or "").strip()
+        detail_store.delete(detail_id)
+        GameManager.cleanup_banner(banner_raw, store=detail_store)
+
+    @staticmethod
+    def cleanup_banner(banner_raw: str, *, store: DetailStore | None = None) -> None:
+        """删除横幅缓存；位于 DETAIL_ASSETS_DIR 之外或仍被任一游戏引用时保留。"""
+        if not banner_raw:
+            return
+        detail_store = store or DetailStore()
+        try:
+            assets_root = config.DETAIL_ASSETS_DIR.resolve()
+            banner_path = Path(banner_raw).resolve()
+            banner_path.relative_to(assets_root)
+        except (OSError, ValueError):
+            return
+        if not banner_path.is_file():
+            return
+
+        # 复制出来的游戏或横幅锁可能引用同一缓存文件
+        games_dict = GameManager._load_data()
+        for entry in games_dict.values():
+            if not isinstance(entry, dict):
+                continue
+            locks = entry.get("meta_locks")
+            locked_banner = str(locks.get("banner") or "").strip() if isinstance(locks, dict) else ""
+            if locked_banner:
+                try:
+                    if Path(locked_banner).resolve() == banner_path:
+                        return
+                except OSError:
+                    pass
+            other_id = str(entry.get("detail_id") or "")
+            if not other_id:
+                continue
+            other_banner = str(detail_store.load(other_id).banner.local_path or "").strip()
+            if not other_banner:
+                continue
+            try:
+                if Path(other_banner).resolve() == banner_path:
+                    return
+            except OSError:
+                continue
+
+        try:
+            banner_path.unlink()
+        except OSError as exc:
+            logger.warning("删除横幅缓存失败 '%s': %s", banner_path, exc)
+
+    @staticmethod
     def delete_game(name):
         """
         Deletes a game entry based on the name key.
@@ -74,8 +132,12 @@ class GameManager:
 
         try:
             if name in games_dict:
+                raw_entry = games_dict[name]
+                detail_id = str(raw_entry.get("detail_id") or "") if isinstance(raw_entry, dict) else ""
                 del games_dict[name]
                 GameManager._save_data(games_dict)
+                if detail_id:
+                    GameManager.cleanup_detail_and_banner(detail_id)
                 logging.info(f"Game '{name}' has been removed from the library.")
                 GameManager.game_deleted.emit(name)
                 return True
@@ -121,6 +183,16 @@ class GameManager:
                 setattr(current_card, attr_key, normalize_str_list(value))
             elif hasattr(current_card, attr_key):
                 setattr(current_card, attr_key, value)
+
+        # 外部仅更新 comment 时同步回写公开短评；否则由 notes + public_note_id 推导 comment
+        comment_only_update = "comment" in updates and "notes" not in updates and "public_note_id" not in updates
+        current_card.notes, current_card.public_note_id, current_card.comment = sync_notes_and_comment(
+            current_card.notes,
+            current_card.public_note_id,
+            current_card.comment,
+            legacy_key=current_card.name,
+            prefer_comment=comment_only_update,
+        )
         
         new_name = current_card.name
         # Handle renaming: remove the old key if the name changed
@@ -224,6 +296,10 @@ class GameManager:
             new_data['name'] = new_name
             new_data['update_date'] = datetime.today().strftime('%Y-%m-%d %H:%M:%S')
             new_data['last_played'] = "" # Reset play time for the copy
+            if source_card.detail_id:
+                new_data['detail_id'] = DetailStore().copy(source_card.detail_id)
+            else:
+                new_data['detail_id'] = ""
 
             games_dict[new_name] = new_data
             GameManager._save_data(games_dict)
@@ -246,6 +322,15 @@ class GameManager:
         game_data["last_played"] = ""
         game_data["status"] = "not_started"
         game_data["tags"] = []
+        game_data["detail_id"] = ""
+        game_data["my_rating"] = 0
+        game_data["comment"] = ""
+        game_data["private_comment"] = False
+        game_data["notes"] = []
+        game_data["public_note_id"] = ""
+        game_data["meta_locks"] = {}
+        game_data["meta_field_sources"] = {}
+        game_data["meta_locked_sources"] = []
         game_data["cover_path"] = ""
         game_data["layout_path"] = ""
         game_data["pre_launch_script"] = ""

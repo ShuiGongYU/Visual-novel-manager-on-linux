@@ -8,6 +8,7 @@ Control {
 
     property Item sourceItem: null
     property string level: "regular"
+    property bool showShadow: true
     readonly property int innerRadius: Theme.inner(Theme.radiusPanel, padding)
     default property alias contentData: bodyContainer.data
 
@@ -17,6 +18,7 @@ Control {
 
     background: LGlass {
         level: root.level
+        showShadow: root.showShadow
         radius: Theme.radiusPanel
         sourceItem: root.sourceItem
     }

@@ -15,14 +15,14 @@ Slider {
     SpringValue {
         id: trackSpring
         preset: Motion.track
-        value: root.visualPosition
+        settleOnLoad: true
         target: root.visualPosition
     }
 
     SpringValue {
         id: valueSpring
         preset: Motion.value
-        value: root.visualPosition
+        settleOnLoad: true
         target: root.visualPosition
     }
 

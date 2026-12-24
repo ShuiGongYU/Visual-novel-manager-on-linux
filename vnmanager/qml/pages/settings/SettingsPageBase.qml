@@ -11,7 +11,6 @@ Item {
 
     property var navModel: null
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: 0
     property int bottomContentInset: Theme.contentInset

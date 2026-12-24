@@ -12,6 +12,8 @@ Button {
     property bool destructive: false
     property string tooltipText: ""
     property Item sourceItem: null
+    // 独立悬浮在内容上时开启玻璃投影
+    property bool floating: false
 
     readonly property bool _pullEnabled: Theme.liquidOptics && !Theme.performanceMode && root.enabled && root.variant !== "plain"
 
@@ -26,22 +28,6 @@ Button {
         if (variant === "prominent")
             return Theme.accentOn
         return Theme.label
-    }
-
-    readonly property color _bgColor: {
-        if (variant === "prominent") {
-            if (destructive)
-                return root.down ? Qt.darker(Theme.danger, 1.12) : Theme.danger
-            return root.down ? Theme.accentPressed : Theme.accent
-        }
-        if (variant === "bordered") {
-            if (root.down)
-                return Theme.pressedFill
-            return root.hovered ? Theme.hoverFill : Theme.fill
-        }
-        if (root.down)
-            return Theme.pressedFill
-        return root.hovered ? Theme.hoverFill : Qt.rgba(0, 0, 0, 0)
     }
 
     function _updatePull() {
@@ -60,7 +46,7 @@ Button {
     onDownChanged: _updatePull()
 
     implicitHeight: Theme.controlHeightMd
-    implicitWidth: Math.max(Theme.controlHeightMd, contentItem.implicitWidth + leftPadding + rightPadding)
+    implicitWidth: Math.max(height, contentItem.implicitWidth + leftPadding + rightPadding)
     leftPadding: text !== "" ? Theme.spaceLg : Theme.spaceSm
     rightPadding: text !== "" ? Theme.spaceLg : Theme.spaceSm
     topPadding: 0
@@ -86,6 +72,7 @@ Button {
 
     SpringValue {
         id: pullX
+        epsilon: Motion.pixelEpsilon
         preset: Motion.press
         value: 0
         target: root._pullEnabled ? root._pullTargetX : 0
@@ -93,16 +80,10 @@ Button {
 
     SpringValue {
         id: pullY
+        epsilon: Motion.pixelEpsilon
         preset: Motion.press
         value: 0
         target: root._pullEnabled ? root._pullTargetY : 0
-    }
-
-    SpringValue {
-        id: hoverSheenSpring
-        preset: Motion.quick
-        value: 0
-        target: (root.hovered && root.enabled && Theme.liquidOptics) ? 1.0 : 0.0
     }
 
     readonly property real _stretchAmt: root._pullEnabled
@@ -127,99 +108,82 @@ Button {
     ]
 
     background: Item {
-        readonly property bool _useGlass: root.variant === "bordered" && root.sourceItem !== null && !Theme.reduceTransparency
+        readonly property bool _useGlass: root.variant === "bordered" && root.sourceItem !== null
+        readonly property bool _prominent: root.variant === "prominent"
 
-        LGlass {
+        Loader {
             anchors.fill: parent
-            visible: parent._useGlass
-            level: "thin"
-            material: "tinted"
-            radius: Theme.radiusCapsule
-            sourceItem: root.sourceItem
-            showShadow: false
-            captureSyncValue: pullX.value + pullY.value
+            active: root.floating && parent._prominent
+            sourceComponent: LGlassShadow { radius: Theme.radiusCapsule }
         }
 
-        Rectangle {
+        Loader {
             anchors.fill: parent
-            visible: !parent._useGlass
-            radius: Theme.radiusCapsule
-            color: root._bgColor
-            border.width: root.variant === "bordered" ? Theme.borderWidth : 0
-            border.color: root.variant === "bordered" ? Theme.separator : Qt.rgba(0, 0, 0, 0)
-
-            Behavior on color {
-                enabled: !Motion.reduceMotion
-                ColorAnimation { duration: Motion.colorDuration }
-            }
-            Behavior on border.color {
-                enabled: !Motion.reduceMotion
-                ColorAnimation { duration: Motion.colorDuration }
+            active: parent._useGlass
+            sourceComponent: LGlass {
+                level: "thin"
+                material: "tinted"
+                radius: Theme.radiusCapsule
+                sourceItem: root.sourceItem
+                showShadow: root.floating
+                captureSyncValue: pullX.value + pullY.value
             }
         }
 
-        // 玻璃模式下的悬停/按下微着色层
-        Rectangle {
+        LControlSurface {
             anchors.fill: parent
-            visible: parent._useGlass && (root.hovered || root.down)
             radius: Theme.radiusCapsule
-            color: root.down ? Theme.pressedFill : Theme.hoverFill
-
-            Behavior on color {
-                enabled: !Motion.reduceMotion
-                ColorAnimation { duration: Motion.colorDuration }
-            }
-        }
-
-        // 胶囊顶边微光泽，模拟液态玻璃表面反光
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: Theme.borderWidth
-            radius: Theme.radiusCapsule
-            visible: root.variant !== "plain" && !Theme.reduceTransparency && !parent._useGlass
-            opacity: (root.variant === "prominent" ? 0.28 : 0.45) + 0.25 * hoverSheenSpring.value
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.72) }
-                GradientStop { position: 0.48; color: Qt.rgba(1, 1, 1, 0.0) }
-                GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.0) }
-            }
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: -(Theme.focusRingWidth + Theme.borderWidth)
-            radius: Theme.radiusCapsule
-            color: Qt.rgba(0, 0, 0, 0)
-            border.width: Theme.focusRingWidth
-            border.color: Theme.focusRing
-            visible: root.visualFocus
+            filled: root.variant !== "plain" && !parent._useGlass
+            outlined: filled && root.variant === "bordered"
+            hovered: root.hovered
+            pressed: root.down
+            restColor: parent._prominent ? (root.destructive ? Theme.danger : Theme.accent) : Theme.controlFill
+            hoverColor: parent._prominent ? restColor : Theme.controlHoverFill
+            pressedColor: !parent._prominent ? Theme.controlPressedFill
+                : (root.destructive ? Qt.darker(Theme.danger, 1.12) : Theme.accentPressed)
+            sheenStrength: parent._prominent ? 0.6 : 1.0
+            focusRingVisible: root.visualFocus
         }
     }
 
-    contentItem: Row {
-        spacing: Theme.spaceSm
-        anchors.centerIn: parent
+    contentItem: Item {
+        implicitWidth: contentRow.implicitWidth
+        implicitHeight: contentRow.implicitHeight
 
-        LIcon {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.iconName !== ""
-            name: root.iconName
-            size: root.iconSize
-            color: root._fgColor
-        }
+        Row {
+            id: contentRow
+            anchors.centerIn: parent
+            spacing: Theme.spaceSm
 
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.text !== ""
-            text: root.text
-            font: Theme.headline
-            color: root._fgColor
+            LIcon {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.iconName !== ""
+                name: root.iconName
+                size: root.iconSize
+                color: root._fgColor
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.text !== ""
+                text: root.text
+                font: Theme.headline
+                color: root._fgColor
+            }
         }
     }
 
-    LToolTip {
-        visible: root.tooltipText !== "" && root.hovered && root.enabled
-        text: root.tooltipText
-        sourceItem: root.sourceItem
+    // 首次悬停才创建，创建后保留
+    Loader {
+        id: tipLoader
+        readonly property bool _wanted: root.tooltipText !== "" && root.hovered && root.enabled
+        active: _wanted || item !== null
+
+        sourceComponent: LToolTip {
+            parent: root
+            visible: tipLoader._wanted
+            text: root.tooltipText
+            sourceItem: root.sourceItem && root.sourceItem.isGlassBackdrop ? root.sourceItem.sourceItem : root.sourceItem
+        }
     }
 }

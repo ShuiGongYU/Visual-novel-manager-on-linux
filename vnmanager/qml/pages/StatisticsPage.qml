@@ -13,7 +13,6 @@ Item {
 
     property var navModel: NavigationModel
     property Item backdropSource: null
-    property Item dialogBackground: null
     property Item overlayParent: null
     property int topContentInset: Theme.controlHeightLg + Theme.spaceMd + Theme.floatInset * 2 + Theme.spaceSm
     property int bottomContentInset: Theme.dockHeight + Theme.floatInset * 3
@@ -39,6 +38,8 @@ Item {
     }
     property string _errorTitle: ""
     property string _errorMessage: ""
+    readonly property int _viewTop: topContentInset + tabSegmented.height + Theme.spaceMd
+    readonly property int _chartMinHeight: Theme.space3xl * 10
 
     readonly property var _timeframeLabels: {
         var opts = Stats.timeframeOptions || []
@@ -93,6 +94,9 @@ Item {
         root._syncAnimatedDailyBars()
     }
 
+    LReveal { id: dailyEmptyReveal; shown: !Stats.hasDailyData }
+    LReveal { id: globalEmptyReveal; shown: !Stats.hasGlobalData }
+
     Instantiator {
         id: barSprings
         model: (Stats.dailyHours || []).length
@@ -100,7 +104,6 @@ Item {
             required property int index
             readonly property real rawTarget: Number((Stats.dailyHours || [])[index]) || 0.0
             preset: Motion.standard
-            value: Motion.reduceMotion ? rawTarget : 0.0
             target: (Motion.reduceMotion || index < root._barRiseCount) ? rawTarget : 0.0
             onValueChanged: root._syncAnimatedDailyBars()
         }
@@ -161,6 +164,22 @@ Item {
         return Math.max(Theme.space3xl + Theme.spaceMd, Math.floor(weights[col] * targetW / totalWeight))
     }
 
+    onVisibleChanged: {
+        if (visible) {
+            root._restartBarRise()
+            showRefreshTimer.restart()
+        } else {
+            showRefreshTimer.stop()
+        }
+    }
+
+    // 重算统计较重，等切页动画结束再刷新
+    Timer {
+        id: showRefreshTimer
+        interval: Motion.exitDurationSheet
+        onTriggered: Stats.refresh()
+    }
+
     Component.onCompleted: {
         _syncTimeframeCombo()
         _syncEntriesAppCombo()
@@ -203,6 +222,7 @@ Item {
         property alias destructive: innerBtn.destructive
         property alias iconName: innerBtn.iconName
         property alias btnEnabled: innerBtn.enabled
+        property alias sourceItem: innerBtn.sourceItem
         property string lockTip: ""
         signal clicked()
 
@@ -216,6 +236,7 @@ Item {
         LButton {
             id: innerBtn
             anchors.fill: parent
+            floating: true
             onClicked: btnWrap.clicked()
         }
 
@@ -230,44 +251,34 @@ Item {
         }
     }
 
-    ColumnLayout {
+    CrossFade {
+        id: viewFade
         anchors.fill: parent
-        anchors.topMargin: root.topContentInset
         anchors.leftMargin: Theme.contentInset
         anchors.rightMargin: Theme.contentInset
-        anchors.bottomMargin: root.bottomContentInset
-        spacing: Theme.spaceMd
+        currentIndex: root.currentTab
 
-        RowLayout {
-            Layout.fillWidth: true
-
-            LSegmented {
-                id: tabSegmented
-                objectName: "statsSegmented"
-                model: [qsTr("Individual App"), qsTr("Global Summary"), qsTr("Log Files")]
-                currentIndex: root.currentTab
-                onActivated: function(idx) {
-                    root.currentTab = idx
-                    root._indTipVisible = false
-                    root._globalTipVisible = false
-                }
+        // 视图一：单游戏每日柱状图
+        Flickable {
+            id: individualScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: width
+            contentHeight: individualColumn.implicitHeight + root._viewTop + root.bottomContentInset
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: LScrollBar {
+                topPadding: root.topContentInset
+                bottomPadding: root.bottomContentInset
             }
 
-            Item { Layout.fillWidth: true }
-        }
-
-        CrossFade {
-            id: viewFade
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            currentIndex: root.currentTab
-
-            // 视图一：单游戏每日柱状图
             ColumnLayout {
-                anchors.fill: parent
+                id: individualColumn
+                y: root._viewTop
+                width: individualScroll.width
                 spacing: Theme.spaceMd
 
                 RowLayout {
+                    id: appRow
                     Layout.fillWidth: true
                     spacing: Theme.spaceSm
 
@@ -302,7 +313,8 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.preferredHeight: Math.max(root._chartMinHeight, individualScroll.height - root._viewTop
+                        - root.bottomContentInset - appRow.height - totalText.height - individualColumn.spacing * 2)
                     radius: Theme.radiusPanel
                     color: Theme.detailSectionBg
                     border.width: Theme.borderWidth
@@ -390,20 +402,37 @@ Item {
                     Text {
                         objectName: "individualEmptyText"
                         anchors.centerIn: parent
-                        visible: !Stats.hasDailyData
+                        visible: dailyEmptyReveal.present
+                        opacity: dailyEmptyReveal.value
                         text: qsTr("No data available")
                         font: Theme.headline
                         color: Theme.secondaryLabel
                     }
                 }
             }
+        }
 
-            // 视图二：全局时间范围排行（橙色横向柱状图，Top 15）
+        // 视图二：全局时间范围排行（橙色横向柱状图，Top 15）
+        Flickable {
+            id: globalScroll
+            anchors.fill: parent
+            clip: true
+            contentWidth: width
+            contentHeight: globalColumn.implicitHeight + root._viewTop + root.bottomContentInset
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: LScrollBar {
+                topPadding: root.topContentInset
+                bottomPadding: root.bottomContentInset
+            }
+
             ColumnLayout {
-                anchors.fill: parent
+                id: globalColumn
+                y: root._viewTop
+                width: globalScroll.width
                 spacing: Theme.spaceMd
 
                 RowLayout {
+                    id: timeframeRow
                     Layout.fillWidth: true
                     spacing: Theme.spaceSm
 
@@ -419,13 +448,7 @@ Item {
                         variant: "bordered"
                         iconName: "clock"
                         text: root._currentTimeframeLabel
-                        sourceItem: root.backdropSource
-                        onClicked: {
-                            if (timeframePopover.opened)
-                                timeframePopover.close()
-                            else
-                                timeframePopover.openFromAnchor()
-                        }
+                        onClicked: timeframePopover.toggleFromAnchor()
                     }
 
                     Item { Layout.fillWidth: true }
@@ -467,7 +490,8 @@ Item {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.preferredHeight: Math.max(root._chartMinHeight, globalScroll.height - root._viewTop
+                        - root.bottomContentInset - timeframeRow.height - summaryText.height - globalColumn.spacing * 2)
                     radius: Theme.radiusPanel
                     color: Theme.detailSectionBg
                     border.width: Theme.borderWidth
@@ -561,70 +585,80 @@ Item {
                     Text {
                         objectName: "globalEmptyText"
                         anchors.centerIn: parent
-                        visible: !Stats.hasGlobalData
+                        visible: globalEmptyReveal.present
+                        opacity: globalEmptyReveal.value
                         text: qsTr("No data available")
                         font: Theme.headline
                         color: Theme.secondaryLabel
                     }
                 }
             }
+        }
 
-            // 视图三：按天分组时长日志记录（表格只读，双击或右键单条编辑）
-            ColumnLayout {
+        // 视图三：按天分组时长日志记录（表格只读，双击或右键单条编辑）
+        Item {
+            anchors.fill: parent
+
+            Flickable {
+                id: daysScroll
+                objectName: "entriesDaysScroll"
                 anchors.fill: parent
-                spacing: Theme.spaceMd
+                clip: true
+                contentWidth: width
+                contentHeight: logColumn.implicitHeight + root._viewTop + root.bottomContentInset
+                    + entryActions.height + Theme.spaceMd
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: LScrollBar {
+                    topPadding: root.topContentInset
+                    bottomPadding: root.bottomContentInset
+                }
+                onOriginYChanged: if (atYBeginning) contentY = originY
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceSm
+                ColumnLayout {
+                    id: logColumn
+                    y: root._viewTop
+                    width: daysScroll.width
+                    spacing: Theme.spaceMd
 
-                    LComboBox {
-                        id: entriesAppCombo
-                        objectName: "entriesAppCombo"
+                    RowLayout {
                         Layout.fillWidth: true
-                        sourceItem: root.backdropSource
-                        textRole: "label"
-                        model: root._entriesComboModel
-                        currentIndex: TrackingEntries.currentAppIndex
-                        onModelChanged: root._syncEntriesAppCombo()
-                        onActivated: function(idx) {
-                            var item = root._entriesComboModel[idx]
-                            if (!item)
-                                return
-                            if (item.app === "__new__") {
-                                root._syncEntriesAppCombo()
-                                newAppNameField.text = ""
-                                newAppSheet.open()
-                            } else {
-                                TrackingEntries.selectApp(item.app)
+                        spacing: Theme.spaceSm
+
+                        LComboBox {
+                            id: entriesAppCombo
+                            objectName: "entriesAppCombo"
+                            Layout.fillWidth: true
+                            sourceItem: root.backdropSource
+                            textRole: "label"
+                            model: root._entriesComboModel
+                            currentIndex: TrackingEntries.currentAppIndex
+                            onModelChanged: root._syncEntriesAppCombo()
+                            onActivated: function(idx) {
+                                var item = root._entriesComboModel[idx]
+                                if (!item)
+                                    return
+                                if (item.app === "__new__") {
+                                    root._syncEntriesAppCombo()
+                                    newAppNameField.text = ""
+                                    newAppSheet.open()
+                                } else {
+                                    TrackingEntries.selectApp(item.app)
+                                }
                             }
+                        }
+
+                        LButton {
+                            objectName: "entriesRefreshButton"
+                            variant: "bordered"
+                            iconName: "refresh-cw"
+                            text: qsTr("Refresh")
+                            onClicked: TrackingEntries.refreshApps()
                         }
                     }
 
-                    LButton {
-                        objectName: "entriesRefreshButton"
-                        variant: "bordered"
-                        iconName: "refresh-cw"
-                        text: qsTr("Refresh")
-                        onClicked: TrackingEntries.refreshApps()
-                    }
-                }
-
-                Flickable {
-                    id: daysScroll
-                    objectName: "entriesDaysScroll"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    contentWidth: width
-                    contentHeight: daysCol.implicitHeight
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: LScrollBar {}
-                    onOriginYChanged: if (atYBeginning) contentY = originY
-
                     ColumnLayout {
                         id: daysCol
-                        width: daysScroll.width
+                        Layout.fillWidth: true
                         spacing: Theme.spaceLg
 
                         Repeater {
@@ -687,52 +721,73 @@ Item {
                         }
                     }
                 }
+            }
 
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spaceSm
+            // 操作栏固定在 Dock 上方，玻璃采样下方滚动内容
+            RowLayout {
+                id: entryActions
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: root.bottomContentInset
+                spacing: Theme.spaceSm
 
-                    LockedActionButton {
-                        objectName: "addEntryButton"
-                        variant: "bordered"
-                        iconName: "plus"
-                        text: qsTr("Add Entry")
-                        btnEnabled: TrackingEntries.editable && TrackingEntries.currentApp !== ""
-                        lockTip: TrackingEntries.lockReason
-                        onClicked: TrackingEntries.openAdd()
+                LockedActionButton {
+                    objectName: "addEntryButton"
+                    sourceItem: daysScroll
+                    variant: "bordered"
+                    iconName: "plus"
+                    text: qsTr("Add Entry")
+                    btnEnabled: TrackingEntries.editable && TrackingEntries.currentApp !== ""
+                    lockTip: TrackingEntries.lockReason
+                    onClicked: TrackingEntries.openAdd()
+                }
+
+                LockedActionButton {
+                    objectName: "deleteEntryButton"
+                    sourceItem: daysScroll
+                    variant: "bordered"
+                    destructive: true
+                    iconName: "trash-2"
+                    text: qsTr("Delete Selected")
+                    btnEnabled: TrackingEntries.editable && TrackingEntries.hasSelection
+                    lockTip: TrackingEntries.lockReason
+                    onClicked: {
+                        deleteEntrySlide.reset()
+                        deleteEntryDialog.open()
                     }
+                }
 
-                    LockedActionButton {
-                        objectName: "deleteEntryButton"
-                        variant: "bordered"
-                        destructive: true
-                        iconName: "trash-2"
-                        text: qsTr("Delete Selected")
-                        btnEnabled: TrackingEntries.editable && TrackingEntries.hasSelection
-                        lockTip: TrackingEntries.lockReason
-                        onClicked: {
-                            deleteEntrySlide.reset()
-                            deleteEntryDialog.open()
-                        }
+                LockedActionButton {
+                    objectName: "deleteLogFileButton"
+                    sourceItem: daysScroll
+                    variant: "bordered"
+                    destructive: true
+                    iconName: "trash-2"
+                    text: qsTr("Delete Log File")
+                    btnEnabled: TrackingEntries.editable && TrackingEntries.canDeleteLog
+                    lockTip: TrackingEntries.lockReason
+                    onClicked: {
+                        deleteLogSlide.reset()
+                        deleteLogDialog.open()
                     }
-
-                    LockedActionButton {
-                        objectName: "deleteLogFileButton"
-                        variant: "bordered"
-                        destructive: true
-                        iconName: "trash-2"
-                        text: qsTr("Delete Log File")
-                        btnEnabled: TrackingEntries.editable && TrackingEntries.canDeleteLog
-                        lockTip: TrackingEntries.lockReason
-                        onClicked: {
-                            deleteLogSlide.reset()
-                            deleteLogDialog.open()
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
                 }
             }
+        }
+    }
+
+    LSegmented {
+        id: tabSegmented
+        objectName: "statsSegmented"
+        x: Theme.contentInset
+        y: root.topContentInset
+        sourceItem: viewFade
+        floating: true
+        model: [qsTr("Individual App"), qsTr("Global Summary"), qsTr("Log Files")]
+        currentIndex: root.currentTab
+        onActivated: function(idx) {
+            root.currentTab = idx
+            root._indTipVisible = false
+            root._globalTipVisible = false
         }
     }
 
@@ -812,7 +867,6 @@ Item {
         id: deleteEntryDialog
         objectName: "deleteEntryDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Math.max(Theme.space3xl * 12, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete Tracking Entry")
@@ -865,7 +919,6 @@ Item {
         id: deleteLogDialog
         objectName: "deleteLogDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Math.max(Theme.space3xl * 13, Theme.slideConfirmWidth + leftPadding + rightPadding)
         title: qsTr("Delete Tracking Log")
@@ -918,7 +971,6 @@ Item {
         id: errorDialog
         objectName: "trackingErrorDialog"
         parent: root.overlayParent ? root.overlayParent : root
-        backgroundItem: root.dialogBackground
         sourceItem: root.backdropSource
         implicitWidth: Theme.space3xl * 12
         title: root._errorTitle
