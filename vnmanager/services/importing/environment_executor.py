@@ -285,14 +285,7 @@ class EnvironmentExecutor:
 
             if prefix_data.get("fonts", False):
                 saved_fonts = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "")
-                if saved_fonts:
-                    prefix.add_fonts(saved_fonts, executor=sub_queue)
-                else:
-                    sub_queue.add_task(
-                        lambda logger: logger("[WARNING] Skipping font symlink. Not configured in Settings."),
-                        {},
-                        EnvironmentExecutor._tr("Fonts"),
-                    )
+                prefix.add_fonts(str(saved_fonts or ""), executor=sub_queue)
 
             if dpi:
                 prefix.set_prefix_dpi(executor=sub_queue)

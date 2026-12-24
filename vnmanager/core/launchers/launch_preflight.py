@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 
-from core.prefix_runtime import get_prefix_busy_reason, is_prefix_busy
+from core.prefix_runtime import get_prefix_busy_reason, is_prefix_busy, merge_layered_env
 from core.runner_manager import RunnerManagerInterface
 
 logger = logging.getLogger(__name__)
@@ -80,6 +80,16 @@ def get_system_locales() -> Optional[set[str]]:
     return locales or None
 
 
+def is_locale_installed(
+    locale_value: str,
+    available_locales: Optional[Iterable[str]],
+) -> bool:
+    """判断 locale 是否已安装；列表不可读时返回 True 以避免误报。"""
+    available = {_normalize_locale(item) for item in available_locales or () if item}
+    norm = _normalize_locale(locale_value)
+    return not norm or not available or norm in _SAFE_DEFAULT_LOCALES or norm in available
+
+
 def _has_non_ascii(value: str) -> bool:
     return any(ord(ch) > 127 for ch in value)
 
@@ -93,22 +103,15 @@ def _check_env_locales(
         return []
 
     if available_locales is None:
-        normalized_available = get_system_locales()
-    else:
-        normalized_available = {_normalize_locale(item) for item in available_locales if item}
-
-    if not normalized_available:
-        return []
+        available_locales = get_system_locales()
+    available = set(available_locales or ())
 
     issues: list[LaunchIssue] = []
     seen_missing: set[str] = set()
     has_non_ascii = _has_non_ascii(game_path)
     for key in ("LC_ALL", "LANG"):
         raw = str(envvar.get(key, "") or "").strip()
-        if not raw:
-            continue
-        norm = _normalize_locale(raw)
-        if norm in _SAFE_DEFAULT_LOCALES or norm in normalized_available:
+        if is_locale_installed(raw, available):
             continue
         if raw in seen_missing:
             continue
@@ -127,8 +130,8 @@ def _check_env_locales(
             )
             code = "missing_locale"
         suggestion = (
-            f"Generate '{raw}' on the system (uncomment it in /etc/locale.gen and run "
-            f"'sudo locale-gen'), or remove/change {key} in game settings."
+            f"Generate '{raw}' using your distribution's tools (for example, locale-gen), "
+            f"or remove/change {key} in settings."
         )
         issues.append(
             LaunchIssue(
@@ -150,6 +153,8 @@ class LaunchPreflight:
         game_card,
         prefix_info: Optional[dict],
         available_locales: Optional[Iterable[str]] = None,
+        *,
+        global_env: Optional[dict[str, str]] = None,
     ) -> list[LaunchIssue]:
         issues: list[LaunchIssue] = []
         game_path = str(getattr(game_card, "path", "") or "").strip()
@@ -205,9 +210,16 @@ class LaunchPreflight:
                             )
                         )
 
-        envvar = getattr(game_card, "envvar", None) or {}
-        if isinstance(envvar, dict):
-            issues.extend(_check_env_locales(game_path, envvar, available_locales))
+        prefix_env = prefix_info.get("envvar") if isinstance(prefix_info, dict) else None
+        game_env = getattr(game_card, "envvar", None)
+        merged_env = merge_layered_env(
+            {},
+            global_env=global_env if isinstance(global_env, dict) else None,
+            prefix_env=prefix_env if isinstance(prefix_env, dict) else None,
+            game_env=game_env if isinstance(game_env, dict) else None,
+        )
+        if merged_env:
+            issues.extend(_check_env_locales(game_path, merged_env, available_locales))
 
         return issues
 

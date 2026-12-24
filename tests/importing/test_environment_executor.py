@@ -247,3 +247,46 @@ def test_environment_executor_virtual_reuse_and_failure_abort(qapp, tmp_path, mo
     assert _wait_until(lambda: len(failed) == 1)
     assert q_fail.completed_successfully is False
     assert registered == []
+
+
+def test_environment_executor_maps_fonts_even_without_font_folder(qapp, tmp_path, monkeypatch):
+    from core.settings_manager import SettingsManager
+
+    runner_dir = config.WINE_RUNNERS_DIR / "wine-10-amd64"
+    (runner_dir / "bin").mkdir(parents=True, exist_ok=True)
+    (runner_dir / "bin" / "wine").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+
+    SettingsManager().set(config.USER_CONF_FONT_FOLDER, "")
+    font_calls = []
+    monkeypatch.setattr(
+        PrefixManager,
+        "create_prefix",
+        lambda self, **kwargs: (setattr(self, "type", kwargs.get("runner_type")), True)[1],
+    )
+    monkeypatch.setattr(PrefixManager, "install_dxvk", lambda self, executor=None: None)
+    monkeypatch.setattr(
+        PrefixManager,
+        "add_fonts",
+        lambda self, path="", executor=None: font_calls.append(path) or True,
+    )
+
+    q = TaskQueue()
+    done = []
+    q.finished_all.connect(lambda: done.append(True))
+
+    err = EnvironmentExecutor.enqueue(
+        q,
+        EnvironmentPlan(
+            mode=EnvironmentMode.CREATE_FROM_BUNDLE,
+            prefix_name="fonts-no-dir",
+            runner_type="wine",
+            runner_name="wine-10-amd64",
+            runner_installed=True,
+            prefix_exists=False,
+            prefix_data={"name": "fonts-no-dir", "type": "wine", "runner": "wine-10-amd64", "fonts": True},
+        ),
+    )
+    assert err == ""
+    q.start_queue()
+    assert _wait_until(lambda: done == [True])
+    assert font_calls == [""]

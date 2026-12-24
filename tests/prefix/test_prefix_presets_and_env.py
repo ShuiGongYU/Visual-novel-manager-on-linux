@@ -79,8 +79,8 @@ def test_prefix_editor_preset_autofill_missing_runner_and_missing_fonts(qapp):
     assert editor.name == "MyKirikiri"
     assert "GE-Proton10-34" in editor.runnerOptions[editor.runnerIndex]
     assert "auto-download" in editor.runnerOptions[editor.runnerIndex].lower()
-    assert editor.fontWarning != ""
-    assert editor.fontsChecked is False
+    assert editor.hasFontFolder is False
+    assert editor.fontsChecked is True
 
     data = editor.get_data()
     assert data["download_runner"] == {
@@ -94,11 +94,11 @@ def test_prefix_editor_preset_autofill_missing_runner_and_missing_fonts(qapp):
     installed_idx = editor.runnerOptions.index("wine-10.0-amd64")
     editor.runnerIndex = installed_idx
     assert "download_runner" not in editor.get_data()
+    assert editor.get_data()["fonts"] == ""
 
     # 切回 Custom 恢复默认并保留名称
     editor.presetIndex = 0
     assert editor.name == "MyKirikiri"
-    assert editor.fontWarning == ""
     assert editor.get_data()["envvar"] == {}
 
 

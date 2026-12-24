@@ -8,6 +8,7 @@ from core import config
 from core.game_manager import GameManager
 from core.launchers.launch_preflight import LaunchIssue, LaunchPreflight
 from core.prefix_manager import PrefixManager
+from core.prefix_runtime import collect_global_env_vars
 from core.settings_manager import SettingsManager
 from services.game_process_manager import GameProcessManager
 from services.pregame_sync_pipeline import (
@@ -210,7 +211,8 @@ class GameSessionService(QObject):
                 return
 
             prefix_info = PrefixManager.resolve_prefix_info(game.prefix)
-            issues = LaunchPreflight.check(game, prefix_info)
+            global_env = collect_global_env_vars(SettingsManager())
+            issues = LaunchPreflight.check(game, prefix_info, global_env=global_env)
             errors = [i for i in issues if i.severity == "error"]
             if errors:
                 self.launch_failed.emit(name, self._format_preflight_issues(errors))
@@ -298,7 +300,7 @@ class GameSessionService(QObject):
                 .replace("%2", key),
                 QCoreApplication.translate(
                     "GameSessionService",
-                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                    "Generate '%1' using your distribution's tools (for example, locale-gen), or remove/change %2 in settings.",
                 )
                 .replace("%1", value)
                 .replace("%2", key),
@@ -315,7 +317,7 @@ class GameSessionService(QObject):
                 .replace("%2", key),
                 QCoreApplication.translate(
                     "GameSessionService",
-                    "Generate '%1' on the system (uncomment it in /etc/locale.gen and run 'sudo locale-gen'), or remove/change %2 in game settings.",
+                    "Generate '%1' using your distribution's tools (for example, locale-gen), or remove/change %2 in settings.",
                 )
                 .replace("%1", value)
                 .replace("%2", key),

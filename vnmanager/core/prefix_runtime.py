@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 import os
 import signal
+import subprocess
 import threading
 import time
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator, Optional
 
 from core import config
 
@@ -116,6 +118,54 @@ def iter_prefix_pids(prefix_path: str | Path, proc_root: Path | None = None) -> 
 def is_prefix_running(prefix_path: str | Path, proc_root: Path | None = None) -> bool:
     """判断指定容器内是否仍有存活进程。"""
     return next(iter_prefix_pids(prefix_path, proc_root), None) is not None
+
+
+def run_cancellable_command(
+    cmd: list[str],
+    env: dict[str, str],
+    cancel_event: Optional[threading.Event] = None,
+    log: Optional[Callable[[str], None]] = None,
+) -> None:
+    """运行可取消的容器命令，非零退出时附带末尾输出。"""
+    proc = subprocess.Popen(
+        cmd,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        start_new_session=True,
+    )
+    tail: deque[str] = deque(maxlen=10)
+
+    def _drain() -> None:
+        with proc.stdout:
+            for line in proc.stdout:
+                text = line.strip()
+                if text:
+                    tail.append(text)
+                    if log is not None:
+                        log(text)
+
+    # wineserver 会继承管道并晚于主进程退出，只能独立读取，不能等到 EOF
+    reader = threading.Thread(target=_drain, daemon=True)
+    reader.start()
+
+    while proc.poll() is None:
+        if cancel_event is not None and cancel_event.is_set():
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            raise RuntimeError("Operation cancelled.")
+        time.sleep(0.05)
+
+    if proc.returncode != 0:
+        reader.join(timeout=1)
+        detail = "\n".join(tail) or f"exit code {proc.returncode}"
+        raise RuntimeError(f"Command failed: {detail}")
 
 
 def wait_prefix_idle(

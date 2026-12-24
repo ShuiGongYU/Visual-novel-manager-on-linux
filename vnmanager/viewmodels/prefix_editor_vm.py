@@ -12,6 +12,7 @@ from PySide6.QtCore import (
 
 from core import config
 from core.importing.bundle_parser import ConfigBundleParser
+from core.launchers.launch_preflight import get_system_locales, is_locale_installed
 from core.prefix_manager import PrefixManager
 from core.runner_manager import RunnerManagerInterface, parse_runner_version
 from core.settings_manager import SettingsManager
@@ -47,7 +48,7 @@ class PrefixEditorModel(QObject):
     runnerWarningChanged = Signal()
     presetOptionsChanged = Signal()
     presetIndexChanged = Signal()
-    fontWarningChanged = Signal()
+    localeWarningChanged = Signal()
     envVarsChanged = Signal()
     envVarStatesChanged = Signal()
 
@@ -90,11 +91,12 @@ class PrefixEditorModel(QObject):
         self._type_label = ""
         self._update_date = ""
 
-        self._fonts_available = False
         self._fonts_checked = False
-        self._fonts_locked = False
+        self._fonts_configured = False
         self._font_folder = ""
-        self._font_warning = ""
+        self._locale_warning = ""
+        self._system_locales_loaded = False
+        self._system_locales: Optional[set[str]] = None
         self._dpi = False
         self._wayland = False
         self._threetwop = False
@@ -217,10 +219,20 @@ class PrefixEditorModel(QObject):
 
     presetIndex = Property(int, get_preset_index, set_preset_index, notify=presetIndexChanged)
 
-    def get_font_warning(self) -> str:
-        return self._font_warning
+    def get_locale_warning(self) -> str:
+        return self._locale_warning
 
-    fontWarning = Property(str, get_font_warning, notify=fontWarningChanged)
+    localeWarning = Property(str, get_locale_warning, notify=localeWarningChanged)
+
+    def get_fonts_configured(self) -> bool:
+        return self._fonts_configured
+
+    fontsConfigured = Property(bool, get_fonts_configured, notify=fontsChanged)
+
+    def get_has_font_folder(self) -> bool:
+        return bool(self._font_folder)
+
+    hasFontFolder = Property(bool, get_has_font_folder, notify=fontsChanged)
 
     def get_env_vars(self) -> list[dict[str, Any]]:
         return [dict(item) for item in self._env_vars]
@@ -232,11 +244,38 @@ class PrefixEditorModel(QObject):
 
     envVarStates = Property("QVariantMap", get_env_var_states, notify=envVarStatesChanged)
 
-    def _set_font_warning(self, message: str) -> None:
+    def _set_locale_warning(self, message: str) -> None:
         msg = str(message or "")
-        if msg != self._font_warning:
-            self._font_warning = msg
-            self.fontWarningChanged.emit()
+        if msg != self._locale_warning:
+            self._locale_warning = msg
+            self.localeWarningChanged.emit()
+
+    def _ensure_system_locales(self) -> Optional[set[str]]:
+        if not self._system_locales_loaded:
+            self._system_locales = get_system_locales()
+            self._system_locales_loaded = True
+        return self._system_locales
+
+    def _update_locale_warning(self) -> None:
+        locales = self._ensure_system_locales()
+        if not locales:
+            self._set_locale_warning("")
+            return
+        active = self._collect_checked_env_vars()
+        missing: list[str] = []
+        seen: set[str] = set()
+        for key in ("LC_ALL", "LANG"):
+            raw = str(active.get(key, "") or "").strip()
+            if not raw or raw in seen:
+                continue
+            if not is_locale_installed(raw, available_locales=locales):
+                seen.add(raw)
+                missing.append(
+                    self._tr(
+                        "Locale '%1' is not installed. Generate it using your distribution's tools."
+                    ).replace("%1", raw)
+                )
+        self._set_locale_warning("\n".join(missing))
 
     def _detect_selected_runner_type(self) -> str:
         if self._mode == "edit" and self._manager is not None:
@@ -305,6 +344,7 @@ class PrefixEditorModel(QObject):
         self._env_var_states = states
         self.envVarsChanged.emit()
         self.envVarStatesChanged.emit()
+        self._update_locale_warning()
 
     def _collect_checked_env_vars(self) -> dict[str, str]:
         result: dict[str, str] = {}
@@ -366,20 +406,8 @@ class PrefixEditorModel(QObject):
         self.runnerIndexChanged.emit()
 
         self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
-        has_fonts = bool(self._font_folder)
-        wants_fonts = bool(tpl.get("fonts", False))
-        self._fonts_available = has_fonts
-        self._fonts_locked = not has_fonts
-        if wants_fonts and not has_fonts:
-            self._fonts_checked = False
-            self._set_font_warning(
-                self._tr(
-                    "This preset recommends symlinking fonts, but no font folder is configured in Settings. Font linking will be skipped."
-                )
-            )
-        else:
-            self._fonts_checked = wants_fonts and has_fonts
-            self._set_font_warning("")
+        self._fonts_configured = False
+        self._fonts_checked = bool(tpl.get("fonts", False))
         self.fontsChanged.emit()
 
         self._dpi = bool(tpl.get("dpi", False))
@@ -439,11 +467,8 @@ class PrefixEditorModel(QObject):
             self._update_path_preview()
 
         self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
-        has_fonts = bool(self._font_folder)
-        self._fonts_available = has_fonts
-        self._fonts_checked = has_fonts
-        self._fonts_locked = not has_fonts
-        self._set_font_warning("")
+        self._fonts_configured = False
+        self._fonts_checked = True
         self.fontsChanged.emit()
 
         self._dpi = False
@@ -496,17 +521,10 @@ class PrefixEditorModel(QObject):
 
     updateDate = Property(str, get_update_date, notify=readOnlyInfoChanged)
 
-    def get_fonts_available(self) -> bool:
-        return self._fonts_available
-
-    fontsAvailable = Property(bool, get_fonts_available, notify=fontsChanged)
-
     def get_fonts_checked(self) -> bool:
         return self._fonts_checked
 
     def set_fonts_checked(self, value: bool) -> None:
-        if self._fonts_locked:
-            return
         next_val = bool(value)
         if next_val == self._fonts_checked:
             return
@@ -514,11 +532,6 @@ class PrefixEditorModel(QObject):
         self.fontsChanged.emit()
 
     fontsChecked = Property(bool, get_fonts_checked, set_fonts_checked, notify=fontsChanged)
-
-    def get_fonts_locked(self) -> bool:
-        return self._fonts_locked
-
-    fontsLocked = Property(bool, get_fonts_locked, notify=fontsChanged)
 
     def get_dpi(self) -> bool:
         return self._dpi
@@ -688,6 +701,8 @@ class PrefixEditorModel(QObject):
         """打开创建新 Prefix 弹窗并初始化默认值。"""
         self._manager = None
         self._mode = "create"
+        self._system_locales_loaded = False
+        self._system_locales = None
         self.modeChanged.emit()
         self._reload_presets()
         self._reset_create_fields(keep_name=False)
@@ -701,6 +716,8 @@ class PrefixEditorModel(QObject):
         manager = PrefixManager(name)
         self._manager = manager
         self._mode = "edit"
+        self._system_locales_loaded = False
+        self._system_locales = None
         self.modeChanged.emit()
 
         current_runner = str(manager.runner_path or "")
@@ -751,11 +768,8 @@ class PrefixEditorModel(QObject):
         self.pathPreviewChanged.emit()
 
         self._font_folder = SettingsManager().get(config.USER_CONF_FONT_FOLDER, "").strip()
-        has_font_cfg = bool(self._font_folder)
-        linked_fonts = bool(manager.fonts)
-        self._fonts_available = has_font_cfg or linked_fonts
-        self._fonts_checked = linked_fonts
-        self._fonts_locked = linked_fonts or not has_font_cfg
+        self._fonts_configured = bool(manager.fonts)
+        self._fonts_checked = False
         self.fontsChanged.emit()
 
         self._dpi = bool(manager.dpi)
@@ -803,7 +817,6 @@ class PrefixEditorModel(QObject):
         self._extra_tricks = ""
         self.extraTricksChanged.emit()
         self._download_runner_map = {}
-        self._set_font_warning("")
         self._rebuild_env_vars(str(manager.type or "wine"), dict(manager.envvar))
         self._update_runner_warning()
         self._set_error("")
@@ -842,6 +855,7 @@ class PrefixEditorModel(QObject):
             return
         self._env_var_states[key] = not self._env_var_states[key]
         self.envVarStatesChanged.emit()
+        self._update_locale_warning()
 
     @Slot()
     def openEnvVarManager(self) -> None:

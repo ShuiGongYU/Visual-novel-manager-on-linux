@@ -57,7 +57,7 @@ def test_launch_step_matrix_and_direct_start(
     _FakePipeline.created.clear()
     _reset_service_singletons(monkeypatch)
     monkeypatch.setattr("services.game_session_service.PreLaunchSyncPipeline", _FakePipeline)
-    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p: [])
+    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p, **_kw: [])
 
     GameManager.add_game("/games/a.exe", "GameA", "p1", "v1")
     GameManager.update_game("GameA", {"gdrive": game_gdrive})
@@ -89,7 +89,7 @@ def test_duplicate_launch_ignored_when_pipeline_active_or_running(qapp, monkeypa
     _FakePipeline.created.clear()
     _reset_service_singletons(monkeypatch)
     monkeypatch.setattr("services.game_session_service.PreLaunchSyncPipeline", _FakePipeline)
-    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p: [])
+    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p, **_kw: [])
 
     GameManager.add_game("/games/a.exe", "GameA", "p1", "v1")
     GameManager.update_game("GameA", {"gdrive": True})
@@ -114,7 +114,7 @@ def test_async_failure_and_conflict_answers_and_background_sync_filtering(qapp, 
     _FakePipeline.created.clear()
     _reset_service_singletons(monkeypatch)
     monkeypatch.setattr("services.game_session_service.PreLaunchSyncPipeline", _FakePipeline)
-    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p: [])
+    monkeypatch.setattr("services.game_session_service.LaunchPreflight.check", lambda _g, _p, **_kw: [])
 
     GameManager.add_game("/games/a.exe", "GameA", "p1", "v1")
     GameManager.update_game("GameA", {"gdrive": True})

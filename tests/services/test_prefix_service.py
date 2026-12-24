@@ -47,7 +47,7 @@ def test_prefix_service_plan_create_order_descriptions_and_rejects(qapp, tmp_pat
         "Initializing prefix vn-wine (wineboot)",
         "Installing codecs: lavfilters",
         "Installing winetricks: quartz",
-        "Linking system fonts to prefix...",
+        "Configuring Chinese and Japanese fonts...",
         "Setting prefix DPI to 168",
         "Enabling Wayland driver",
         "Downloading and Installing DXVK",
@@ -129,7 +129,7 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
             TaskQueue(),
         )
 
-    # 仅改名、其余未变：无任务且允许完成
+    # 仅改名、其余未变（且未传 fonts）：无任务且允许完成
     q_none = TaskQueue()
     has_tasks = PrefixService.plan_edit(
         mgr,
@@ -137,7 +137,6 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
             "name": "p-renamed",
             "codecs": "",
             "winetricks": "",
-            "fonts": "/usr/share/fonts/jp",
             "dpi": True,
             "wayland": False,
         },
@@ -150,7 +149,7 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
     assert saved is not None
     assert saved["update_date"] != "2020-01-01 00:00:00"
 
-    # 变更 dpi(T->F)、wayland(F->T)、新增 codecs：入队且改写字段
+    # 变更 dpi(T->F)、wayland(F->T)、新增 codecs、显式重新应用 fonts（含空串）：入队且改写字段
     q_diff = TaskQueue()
     has_tasks2 = PrefixService.plan_edit(
         mgr,
@@ -158,7 +157,7 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
             "name": "p-renamed",
             "codecs": "lavfilters",
             "winetricks": "",
-            "fonts": "/usr/share/fonts/jp",
+            "fonts": "",
             "dpi": False,
             "wayland": True,
         },
@@ -169,6 +168,7 @@ def test_prefix_service_plan_edit_diff_only_rename_errors_and_finalize(qapp, tmp
     assert mgr.wayland_driver is True
     assert [item["desc"] for item in q_diff._queue] == [
         "Installing codecs: lavfilters",
+        "Configuring Chinese and Japanese fonts...",
         "Setting prefix DPI to 96",
         "Enabling Wayland driver",
     ]

@@ -1,11 +1,8 @@
 import logging
-import subprocess
 import threading
-import time
-from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Optional
 
 from PySide6.QtCore import QCoreApplication
 
@@ -25,59 +22,13 @@ from core.prefix_runtime import (
     is_prefix_running,
     kill_prefix_processes,
     prefix_busy,
+    run_cancellable_command,
     wait_prefix_idle,
 )
 from core.runner_manager import RunnerManagerInterface
 from services.desktop_service import DesktopService
 
 logger = logging.getLogger(__name__)
-
-
-def _run_cancellable_command(
-    cmd: list[str],
-    env: dict[str, str],
-    cancel_event: Optional[threading.Event] = None,
-    log: Optional[Callable[[str], None]] = None,
-) -> None:
-    proc = subprocess.Popen(
-        cmd,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        errors="replace",
-        start_new_session=True,
-    )
-    tail: deque[str] = deque(maxlen=10)
-
-    def _drain() -> None:
-        with proc.stdout:
-            for line in proc.stdout:
-                text = line.strip()
-                if text:
-                    tail.append(text)
-                    if log is not None:
-                        log(text)
-
-    # wineserver 会继承管道并晚于主进程退出，只能独立读取，不能等到 EOF
-    reader = threading.Thread(target=_drain, daemon=True)
-    reader.start()
-
-    while proc.poll() is None:
-        if cancel_event is not None and cancel_event.is_set():
-            proc.terminate()
-            try:
-                proc.wait(timeout=3)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-            raise RuntimeError("Operation cancelled.")
-        time.sleep(0.05)
-
-    if proc.returncode != 0:
-        reader.join(timeout=1)
-        detail = "\n".join(tail) or f"exit code {proc.returncode}"
-        raise RuntimeError(f"wineboot failed: {detail}")
 
 
 def _snapshot_prefix_metadata(manager: PrefixManager) -> dict[str, Any]:
@@ -146,7 +97,6 @@ class PrefixService:
         executor: Any,
         runner_type: str | None = None,
     ) -> bool:
-        fonts_path = data.get("fonts", None)
         dpi = bool(data.get("dpi", False))
         wayland = bool(data.get("wayland", False))
         threetwop = bool(data.get("32bit", False))
@@ -166,8 +116,8 @@ class PrefixService:
         if not success:
             return False
 
-        if fonts_path:
-            prefix.add_fonts(fonts_path, executor=executor)
+        if "fonts" in data and data["fonts"] is not None:
+            prefix.add_fonts(str(data["fonts"]), executor=executor)
         if dpi:
             prefix.set_prefix_dpi(executor=executor)
         if wayland:
@@ -279,7 +229,7 @@ class PrefixService:
             cmd = updated.runner_command + ["wineboot", "-u"]
             log(f"Updating prefix with runner '{target_runner.name}' (wineboot -u)...")
             try:
-                _run_cancellable_command(cmd, updated.env, cancel_event=cancel_event, log=log)
+                run_cancellable_command(cmd, updated.env, cancel_event=cancel_event, log=log)
                 if not wait_prefix_idle(manager.prefix_path, cancel_event=cancel_event):
                     raise RuntimeError("Prefix processes did not exit after the runner update.")
                 manager.runner_path = target_runner
@@ -318,9 +268,8 @@ class PrefixService:
             manager.install_winetricks(data["winetricks"], executor=executor)
             has_tasks = True
 
-        fonts_path = data.get("fonts", None)
-        if fonts_path and manager.fonts is False:
-            manager.add_fonts(fonts_path, executor=executor)
+        if "fonts" in data and data["fonts"] is not None:
+            manager.add_fonts(str(data["fonts"]), executor=executor)
             has_tasks = True
 
         target_dpi = bool(data.get("dpi", False))
@@ -392,7 +341,7 @@ class PrefixService:
             has_follow_up = bool(
                 data.get("codecs")
                 or data.get("winetricks")
-                or (data.get("fonts") and manager.fonts is False)
+                or ("fonts" in data and data["fonts"] is not None)
                 or (bool(data.get("dpi", False)) != bool(manager.dpi))
                 or (bool(data.get("wayland", False)) != bool(manager.wayland_driver))
             )

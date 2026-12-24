@@ -13,8 +13,8 @@ from core import config
 from core.model.prefix import Prefix
 from core.prefix_backup import BACKUP_TYPE_AUTO, list_backups
 from core.prefix_manager import DXVK_DLLS, PrefixManager
-from core.prefix_runtime import is_prefix_busy, prefix_busy
-from services.prefix_service import PrefixService, _run_cancellable_command
+from core.prefix_runtime import is_prefix_busy, prefix_busy, run_cancellable_command
+from services.prefix_service import PrefixService
 
 
 def _make_wine_runner(base: Path, name: str, *, lib_dir: str = "lib") -> Path:
@@ -166,7 +166,7 @@ def test_change_runner_success_failure_rollback_and_busy_duration(tmp_path, monk
         (pfx / "drive_c" / "state.txt").write_text("broken", encoding="utf-8")
         raise RuntimeError("wineboot crashed")
 
-    monkeypatch.setattr("services.prefix_service._run_cancellable_command", _fail_cmd)
+    monkeypatch.setattr("services.prefix_service.run_cancellable_command", _fail_cmd)
     with pytest.raises(RuntimeError, match="wineboot crashed"):
         PrefixService.change_runner_task(pm, new_runner)
     assert busy_during_restore == [True]
@@ -175,7 +175,7 @@ def test_change_runner_success_failure_rollback_and_busy_duration(tmp_path, monk
     assert PrefixManager.get_prefix_info("sw-p")["runner"] == str(old_runner)
 
     # 2) 成功更换运行器，保留最近一个 auto 备份
-    monkeypatch.setattr("services.prefix_service._run_cancellable_command", lambda *a, **kw: None)
+    monkeypatch.setattr("services.prefix_service.run_cancellable_command", lambda *a, **kw: None)
     PrefixService.change_runner_task(pm, new_runner)
     assert PrefixManager.get_prefix_info("sw-p")["runner"] == str(new_runner)
     backups = list_backups(pfx)
@@ -264,19 +264,19 @@ def test_unsafe_prefix_names_are_rejected(name):
 
 def test_cancellable_command_drains_large_output_and_stops_on_cancel():
     lines = []
-    _run_cancellable_command(
+    run_cancellable_command(
         [sys.executable, "-c", "for _ in range(3000): print('y' * 99)"],
         {},
         log=lines.append,
     )
     assert lines and set(lines) == {"y" * 99}
     with pytest.raises(RuntimeError, match="boom"):
-        _run_cancellable_command([sys.executable, "-c", "print('boom'); raise SystemExit(3)"], {})
+        run_cancellable_command([sys.executable, "-c", "print('boom'); raise SystemExit(3)"], {})
 
     event = threading.Event()
     event.set()
     with pytest.raises(RuntimeError, match="cancelled"):
-        _run_cancellable_command([sys.executable, "-c", "import time; time.sleep(30)"], {}, cancel_event=event)
+        run_cancellable_command([sys.executable, "-c", "import time; time.sleep(30)"], {}, cancel_event=event)
 
 
 def test_change_runner_clears_leftover_processes_before_restore(monkeypatch):
@@ -292,7 +292,7 @@ def test_change_runner_clears_leftover_processes_before_restore(monkeypatch):
         )
         raise RuntimeError("wineboot crashed")
 
-    monkeypatch.setattr("services.prefix_service._run_cancellable_command", _fail_with_leftover)
+    monkeypatch.setattr("services.prefix_service.run_cancellable_command", _fail_with_leftover)
     try:
         with pytest.raises(RuntimeError, match="wineboot crashed"):
             PrefixService.change_runner_task(PrefixManager("left-p"), new_runner)

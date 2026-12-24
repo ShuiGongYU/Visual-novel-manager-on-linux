@@ -1616,12 +1616,7 @@ They will also be automatically applied from the &apos;Run in Prefix&apos; dialo
         <translation>正在解压运行器：{runner_name}</translation>
     </message>
     <message>
-        <location filename="../services/importing/environment_executor.py" line="294"/>
-        <source>Fonts</source>
-        <translation>字体</translation>
-    </message>
-    <message>
-        <location filename="../services/importing/environment_executor.py" line="306"/>
+        <location filename="../services/importing/environment_executor.py" line="299"/>
         <source>Preparing prefix: {prefix_name}</source>
         <translation>正在准备容器：{prefix_name}</translation>
     </message>
@@ -3088,10 +3083,10 @@ Alternatively, remove the savedata sources so the next GDrive sync can restore t
         <translation>环境变量 %2=%1 对应的 locale 在系统中未安装，且游戏路径包含非 ASCII 字符，Wine 可能退回 ASCII 导致无法打开文件。</translation>
     </message>
     <message>
-        <location filename="../services/game_session_service.py" line="299"/>
-        <location filename="../services/game_session_service.py" line="316"/>
-        <source>Generate &apos;%1&apos; on the system (uncomment it in /etc/locale.gen and run &apos;sudo locale-gen&apos;), or remove/change %2 in game settings.</source>
-        <translation>请在系统中生成 %1（例如在 /etc/locale.gen 取消注释后执行 sudo locale-gen），或在游戏设置中移除/更换 %2。</translation>
+        <location filename="../services/game_session_service.py" line="301"/>
+        <location filename="../services/game_session_service.py" line="318"/>
+        <source>Generate &apos;%1&apos; using your distribution&apos;s tools (for example, locale-gen), or remove/change %2 in settings.</source>
+        <translation>请使用发行版提供的工具生成“%1”（例如 locale-gen），或在设置中移除/修改 %2。</translation>
     </message>
     <message>
         <location filename="../services/game_session_service.py" line="310"/>
@@ -5585,9 +5580,9 @@ You can sync the data manually from settings.</source>
         <translation>将自动下载</translation>
     </message>
     <message>
-        <location filename="../viewmodels/prefix_editor_vm.py" line="377"/>
-        <source>This preset recommends symlinking fonts, but no font folder is configured in Settings. Font linking will be skipped.</source>
-        <translation>此预设推荐链接字体，但设置中未配置字体目录，将跳过字体链接。</translation>
+        <location filename="../viewmodels/prefix_editor_vm.py" line="290"/>
+        <source>Locale &apos;%1&apos; is not installed. Generate it using your distribution&apos;s tools.</source>
+        <translation>系统未安装 locale“%1”，请使用发行版提供的工具生成。</translation>
     </message>
     <message>
         <location filename="../viewmodels/prefix_editor_vm.py" line="661"/>
@@ -5683,14 +5678,19 @@ You can sync the data manually from settings.</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location filename="../qml/dialogs/PrefixEditorSheet.qml" line="205"/>
-        <source>Symlink fonts into prefix</source>
-        <translation>将字体软链接到容器</translation>
+        <location filename="../qml/dialogs/PrefixEditorSheet.qml" line="206"/>
+        <source>Reapply font configuration</source>
+        <translation>重新应用字体</translation>
     </message>
     <message>
         <location filename="../qml/dialogs/PrefixEditorSheet.qml" line="207"/>
-        <source>Need to configure the font folder in settings first</source>
-        <translation>请先在设置中配置字体目录</translation>
+        <source>Configure Chinese and Japanese fonts</source>
+        <translation>配置中日文字体</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/PrefixEditorSheet.qml" line="209"/>
+        <source>No font folder configured in Settings; system CJK fonts will be mapped only.</source>
+        <translation>设置中未配置字体目录，将仅映射系统中的中日文字体。</translation>
     </message>
     <message>
         <location filename="../qml/dialogs/PrefixEditorSheet.qml" line="219"/>

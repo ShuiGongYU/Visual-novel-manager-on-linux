@@ -107,3 +107,44 @@ def test_extract_launch_error_summary_detects_quick_nonzero_exit():
 def test_extract_launch_error_summary_ignores_normal_or_long_run_exit():
     assert extract_launch_error_summary("ok", returncode=0, elapsed_seconds=1.0) is None
     assert extract_launch_error_summary("wine: failed to open x", returncode=1, elapsed_seconds=12.0) is None
+
+
+def test_preflight_lang_priority_global_prefix_game_and_steam_lc_all(tmp_path):
+    exe = tmp_path / "game.exe"
+    exe.write_bytes(b"MZ")
+    runner = tmp_path / "wine-runner"
+    (runner / "bin").mkdir(parents=True)
+    (runner / "bin" / "wine").touch()
+
+    available = ["C", "C.utf8", "en_US.utf8"]
+
+    # 全局有缺失 LANG，容器未覆盖 -> 报警
+    game_empty = SimpleNamespace(path=str(exe), prefix="wine", envvar={})
+    issues_global = LaunchPreflight.check(
+        game_empty,
+        {"type": "wine", "runner": str(runner), "envvar": {}},
+        available_locales=available,
+        global_env={"LANG": "ja_JP.UTF-8"},
+    )
+    assert len(issues_global) == 1
+    assert issues_global[0].params == {"key": "LANG", "value": "ja_JP.UTF-8"}
+
+    # 容器覆盖全局为已安装 -> 不报警
+    issues_prefix_override = LaunchPreflight.check(
+        game_empty,
+        {"type": "wine", "runner": str(runner), "envvar": {"LANG": "en_US.UTF-8"}},
+        available_locales=available,
+        global_env={"LANG": "ja_JP.UTF-8"},
+    )
+    assert issues_prefix_override == []
+
+    # 游戏覆盖容器为缺失 -> 报警
+    game_override = SimpleNamespace(path=str(exe), prefix="wine", envvar={"LANG": "zh_CN.UTF-8"})
+    issues_game_override = LaunchPreflight.check(
+        game_override,
+        {"type": "wine", "runner": str(runner), "envvar": {"LANG": "en_US.UTF-8"}},
+        available_locales=available,
+        global_env={"LANG": "ja_JP.UTF-8"},
+    )
+    assert len(issues_game_override) == 1
+    assert issues_game_override[0].params == {"key": "LANG", "value": "zh_CN.UTF-8"}

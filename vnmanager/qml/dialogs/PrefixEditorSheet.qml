@@ -202,15 +202,16 @@ LSheet {
                 title: qsTr("Options")
 
                 LFormRow {
-                    label: qsTr("Symlink fonts into prefix")
-                    description: !PrefixEditor.fontsAvailable
-                        ? qsTr("Need to configure the font folder in settings first")
+                    label: PrefixEditor.mode === "edit" && PrefixEditor.fontsConfigured
+                        ? qsTr("Reapply font configuration")
+                        : qsTr("Configure Chinese and Japanese fonts")
+                    description: !PrefixEditor.hasFontFolder
+                        ? qsTr("No font folder configured in Settings; system CJK fonts will be mapped only.")
                         : ""
 
                     LCheckBox {
                         objectName: "prefixFontsCheckBox"
                         checked: PrefixEditor.fontsChecked
-                        enabled: !PrefixEditor.fontsLocked
                         onToggled: PrefixEditor.fontsChecked = checked
                     }
                 }
@@ -251,18 +252,18 @@ LSheet {
             }
 
             Rectangle {
-                objectName: "prefixFontWarning"
+                objectName: "prefixLocaleWarning"
                 Layout.fillWidth: true
-                visible: PrefixEditor.fontWarning !== ""
-                implicitHeight: fontWarnLabel.implicitHeight + Theme.spaceSm * 2
+                visible: PrefixEditor.localeWarning !== ""
+                implicitHeight: localeWarnLabel.implicitHeight + Theme.spaceSm * 2
                 radius: Theme.radiusControl
                 color: Theme.warningSubtle
 
                 Text {
-                    id: fontWarnLabel
+                    id: localeWarnLabel
                     anchors.fill: parent
                     anchors.margins: Theme.spaceSm
-                    text: PrefixEditor.fontWarning
+                    text: PrefixEditor.localeWarning
                     font: Theme.callout
                     color: Theme.warning
                     wrapMode: Text.WordWrap

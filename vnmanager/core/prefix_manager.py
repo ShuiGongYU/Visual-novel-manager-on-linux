@@ -13,6 +13,7 @@ from pathlib import Path
 from core.model.prefix import Prefix
 from core.execution_manager import ExecutionManager
 from core.prefix_backup import delete_prefix_backups, rename_prefix_backups
+from core.prefix_fonts import apply_font_configuration
 from core.prefix_runtime import PrefixBusyError, is_prefix_running, prefix_busy, wait_prefix_idle
 from core.system_utils import SystemUtils
 from core.settings_manager import SettingsManager
@@ -249,27 +250,37 @@ class PrefixManager:
             logger.warning(f"winetrick_exists check failed for '{verb}': {e}")
             return False
 
-    def add_fonts(self, fonts_source_path: str, executor=None):
-        """Links fonts from a source folder into the Wine prefix."""
-        base_path = Path(self.prefix_path)
-        target_dir = base_path / "drive_c" / "windows" / "Fonts"
-                
-        # -sf: 's' for symbolic, 'f' to force/overwrite if a link already exists
-        shell_script = f'for f in "{fonts_source_path}"/*; do ln -sf "$f" "{target_dir}/"; done'
-        
-        cmd = ["sh", "-c", shell_script]
-
-        def finalize():
-            self.fonts = True
-            logger.info("Fonts symlinked sucessfully")
-            self._save_metadata()
+    def add_fonts(self, fonts_source_path: str = "", executor=None):
+        """递归链接字体并写入中日文字体注册表映射。"""
+        def run_fonts_task(logger=None, cancel_event=None):
+            result = apply_font_configuration(
+                prefix_path=self.prefix_path,
+                runner_command=list(getattr(self, "runner_command", []) or []),
+                env=dict(self.env),
+                fonts_source_path=str(fonts_source_path or ""),
+                is_proton=(self.type == "proton"),
+                runner_path=self.runner_path,
+                cancel_event=cancel_event,
+                log=logger,
+            )
+            if result.configured:
+                self.fonts = True
+                self._save_metadata()
+                if logger is not None:
+                    logger("Chinese and Japanese fonts configured.")
+            elif logger is not None:
+                logger("[WARNING] Font configuration skipped because no CJK fonts were found.")
+            return result
 
         if executor:
-            executor.add_task(cmd, self.env, "Linking system fonts to prefix...", on_finished_callback=finalize)
+            executor.add_task(
+                run_fonts_task,
+                self.env,
+                "Configuring Chinese and Japanese fonts...",
+            )
         else:
-            ExecutionManager.run(cmd, self.env, wait=True)
-            finalize()
-        
+            run_fonts_task()
+
         return True
 
     @staticmethod

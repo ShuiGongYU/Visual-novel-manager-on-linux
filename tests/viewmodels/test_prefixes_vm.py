@@ -196,12 +196,13 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
     assert editor.visible is False
     assert _wait_until(lambda: created_names == ["new-vn"])
 
-    # 编辑模式：已装项锁定、未知已装 trick 追加末尾、get_data() 对齐旧 EditPrefixDialog
+    # 编辑模式：已装项锁定、未知已装 trick 追加末尾、已配置字体默认不勾选但允许重新应用
     editor.openEdit("alpha")
     assert editor.mode == "edit"
     assert editor.threetwopVisible is True
     assert editor.threetwopLocked is True
-    assert editor.fontsLocked is True
+    assert editor.fontsConfigured is True
+    assert editor.fontsChecked is False
     assert any(c["id"] == "lavfilters" and c["checked"] and c["locked"] for c in editor.codecs)
     assert editor.winetricks[-1] == {"id": "custom_verb", "checked": True, "locked": True}
 
@@ -220,9 +221,10 @@ def test_prefix_editor_model_create_edit_parity_and_flows(qapp, tmp_path, monkey
         "winetricks": "xact d3dcompiler_47",
         "dpi": False,
         "wayland": False,
-        "fonts": "/tmp/my-fonts",
         "envvar": {},
     }
+    editor.set_fonts_checked(True)
+    assert editor.get_data()["fonts"] == "/tmp/my-fonts"
 
     # 无任务改名编辑：不打开控制台，直接 before_mutation -> finalize -> games_changed
     editor.openEdit("zeta")
@@ -327,3 +329,34 @@ def test_prefix_rename_keeps_selection_and_reports_finalize_error(qapp, tmp_path
     editor.submit()
     assert errors == ["Prefix saving failed: disk full"]
     assert editor.visible is False
+
+
+def test_prefix_editor_locale_warning_cached_and_non_blocking(qapp, tmp_path, monkeypatch):
+    _setup_runners_and_prefixes(tmp_path)
+    calls = []
+
+    def _fake_locales():
+        calls.append(1)
+        return {"c", "c.utf8", "en_us.utf8"}
+
+    monkeypatch.setattr("viewmodels.prefix_editor_vm.get_system_locales", _fake_locales)
+
+    editor = PrefixEditorModel(console=ConsoleSession())
+    editor.openCreate()
+    assert editor.localeWarning == ""
+    assert len(calls) == 1
+
+    # 切换存在缺失 locale 的环境变量项，不应重复调用 get_system_locales
+    ja_item = next(
+        (item for item in editor.envVars if item["key"] == "LANG" and "ja_JP" in item["value"]),
+        None,
+    )
+    assert ja_item is not None
+    editor.toggleEnvVar(ja_item["id"])
+    assert "ja_JP" in editor.localeWarning
+    _ = editor.localeWarning
+    _ = editor.localeWarning
+    assert len(calls) == 1
+    assert editor.canSubmit is False
+    editor.set_name("valid-with-warn")
+    assert editor.canSubmit is True
