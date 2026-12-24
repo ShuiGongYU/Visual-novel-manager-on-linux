@@ -71,7 +71,8 @@ def pick_confident_match(
 ) -> MatchResult:
     """从轻量标题查询结果中选出唯一高置信度匹配。
 
-    规则：最高相似度需达到 threshold（默认 0.92），且存在第二名时需领先至少 margin（默认 0.05）。
+    规则：最高相似度需达到 threshold（默认 0.92），且存在第二名时需领先至少 margin（默认 0.05）；
+    唯一的完全同名条目不受 margin 限制，避免被续作或合集拖累。
     """
     query = str(clean_name or "").strip()
     if not normalize_title(query):
@@ -102,7 +103,8 @@ def pick_confident_match(
 
     if len(ranked) >= 2:
         second_score = ranked[1][1]
-        if (best_score - second_score) + _FLOAT_EPS < margin:
+        unique_exact = best_score >= 1.0 and second_score < 1.0
+        if not unique_exact and (best_score - second_score) + _FLOAT_EPS < margin:
             return MatchResult(vndb_id=None, score=best_score, reason="ambiguous_margin")
 
     return MatchResult(vndb_id=best_id, score=best_score, reason="matched")

@@ -185,3 +185,23 @@ def test_bangumi_search_subject_titles_and_errors(monkeypatch):
 
     monkeypatch.setattr("core.metadata.providers.bangumi.requests.get", _timeout_get)
     assert provider.search_subject_titles("CLANNAD").error == TitleSearchError.NETWORK
+
+
+def test_title_similarity_unifies_separators_and_width():
+    assert title_similarity("NUKITASHI_2", "NUKITASHI 2") == 1.0
+    assert title_similarity("常轨脱离Creative Re：Re：call", "常轨脱离Creative Re:Re:call") == 1.0
+    assert title_similarity("秋之回忆~从今以后~again", "秋之回忆：从今以后～AGAIN") == 1.0
+    # 区分作品的符号不得抹平
+    assert title_similarity("eden*", "eden") < 1.0
+    assert title_similarity("水夏 A.S.+", "水夏 A.S.") < 1.0
+
+
+def test_pick_confident_match_unique_exact_ignores_margin():
+    base = {"id": "1", "name": "ハミダシクリエイティブ"}
+    sequel = {"id": "2", "name": "ハミダシクリエイティブ凸"}
+    assert pick_confident_match("ハミダシクリエイティブ", [sequel, base]).matched_id == "1"
+
+    # 多个条目完全同名时仍留空
+    duplicated = pick_confident_match("ハミダシクリエイティブ", [base, sequel, {**base, "id": "3"}])
+    assert duplicated.matched_id is None
+    assert duplicated.reason == "ambiguous_margin"

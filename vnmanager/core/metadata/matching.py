@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from difflib import SequenceMatcher
 from typing import Iterable
 
@@ -6,9 +8,13 @@ from core.metadata.models import MetadataRecord
 # 与 PotatoVN 对齐：标题相似度低于 0.7（编辑距离超过 30%）视为不同游戏
 SAME_GAME_SIMILARITY_THRESHOLD = 0.7
 
+# 仅统一分隔符，保留 ! * + 等可区分作品的符号
+_SEPARATOR_RE = re.compile(r"[\s_~〜:\-‐‑–—−]+")
+
 
 def normalize_title(text: str) -> str:
-    return " ".join(str(text or "").strip().casefold().split())
+    folded = unicodedata.normalize("NFKC", str(text or "")).casefold()
+    return _SEPARATOR_RE.sub(" ", folded).strip()
 
 
 def title_similarity(a: str, b: str) -> float:

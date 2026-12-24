@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from collections import deque
@@ -12,6 +13,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from core import config
 from core.game_manager import GameManager
+from core.importing.name_extractor import NameExtractor
 from core.metadata.auto_match import (
     MatchResult,
     TitleSearchError,
@@ -19,6 +21,7 @@ from core.metadata.auto_match import (
     pick_confident_match,
 )
 from core.metadata.detail_store import DetailStore
+from core.metadata.matching import normalize_title
 from core.metadata.providers.bangumi import BangumiProvider
 from core.metadata.rate_limiter import SlidingWindowRateLimiter, get_vndb_rate_limiter
 from core.model.game_card import GameCard
@@ -35,6 +38,34 @@ logger = logging.getLogger(__name__)
 _DEFAULT_MIN_INTERVAL = 1.0
 _DEFAULT_MAX_RETRIES = 2
 _DEFAULT_BACKOFF_BASE = 1.0
+
+# 标题末尾的汉化、版本与画质标注；两段式数字可能属于标题（如 2.0），不处理
+_RELEASE_SUFFIX_RE = re.compile(
+    r"""(?:
+        [(（\[【][^()（）\[\]【】]*[汉漢]化[^()（）\[\]【】]*[)）\]】]
+        | \s(?:AI)?(?:[简簡繁][体體])?(?:中文)?(?:[汉漢]化)(?:版|[补補]丁)?
+        | \s(?:CHS|CHT)
+        | \s(?:FULL\s?HD|FHD)
+        | \sDL版(?:[&＆]特典)?
+        | ver\.?\s?\d+(?:\.\d+)+
+        | \sv?\d+(?:\.\d+){2,}
+    )\s*$""",
+    re.IGNORECASE | re.VERBOSE,
+)
+
+
+def build_search_queries(name: str) -> list[str]:
+    """返回依次尝试的搜索词：原名，以及去除发布标注后的名称（若不同）。"""
+    raw = str(name or "").strip()
+    cleaned = raw
+    while (stripped := _RELEASE_SUFFIX_RE.sub("", cleaned).strip()) and stripped != cleaned:
+        cleaned = stripped
+    cleaned = NameExtractor.extract(cleaned)
+    if cleaned.startswith("《") and cleaned.endswith("》"):
+        cleaned = cleaned[1:-1].strip()
+    if not normalize_title(cleaned) or normalize_title(cleaned) == normalize_title(raw):
+        return [raw]
+    return [raw, cleaned]
 
 
 @dataclass(frozen=True)
@@ -185,6 +216,26 @@ class _AutoMatchWorker(ManagedThread):
         search_call: Callable[[str], TitleSearchResult],
         name: str,
         source_label: str,
+        rate_limiter: Optional[SlidingWindowRateLimiter] = None,
+    ) -> tuple[str, str]:
+        reason = str(TitleSearchError.EMPTY)
+        for query in build_search_queries(name):
+            if rate_limiter is not None and not rate_limiter.acquire(self._cancel_event):
+                return "", "cancelled"
+            matched_id, reason = self._match_query(search_call, query, source_label)
+            if matched_id or reason in (
+                "cancelled",
+                TitleSearchError.NETWORK,
+                TitleSearchError.RATE_LIMITED,
+            ):
+                return matched_id, reason
+        return "", reason
+
+    def _match_query(
+        self,
+        search_call: Callable[[str], TitleSearchResult],
+        name: str,
+        source_label: str,
     ) -> tuple[str, str]:
         search_res = self._search_with_retry(search_call, name, source_label)
         if self.is_cancelled():
@@ -273,12 +324,11 @@ class _AutoMatchWorker(ManagedThread):
                 last_reason = "no_enabled_source"
 
                 if need_vndb:
-                    if self._rate_limiter is not None and not self._rate_limiter.acquire(self._cancel_event):
-                        break
                     matched_vndb, last_reason = self._match_single_source(
                         self._vndb_search_fn,
                         target.name,
                         "VNDB",
+                        self._rate_limiter,
                     )
                 if self.is_cancelled():
                     break

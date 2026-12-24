@@ -1,6 +1,7 @@
 import time
 from pathlib import Path
 
+import pytest
 from PySide6.QtCore import QCoreApplication, QObject, Signal
 
 from core import config
@@ -15,7 +16,7 @@ from services.game_metadata_service import GameMetadataService
 from services.importing.batch_import_service import BatchImportService
 from services.importing.import_pipeline import GameImportPipeline, ImportOptions
 from services.importing.source_scan_service import SourceScanService
-from services.metadata.auto_match_service import AutoMatchService, AutoMatchTarget
+from services.metadata.auto_match_service import AutoMatchService, AutoMatchTarget, build_search_queries
 from services.task_queue import TaskQueue
 from viewmodels.library_vm import LibraryViewModel
 
@@ -520,3 +521,74 @@ def test_record_pull_requested_only_for_new_ids_or_explicit_names(qapp, tmp_path
     # 空闲时立即触发
     svc.request_record_pull(["Imported"])
     assert requested[-1] == ["Imported"]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("秋之回忆：从今以后 FULL HD", ["秋之回忆：从今以后"]),
+        ("LOVEPICAL POPPY CHT", ["LOVEPICAL POPPY"]),
+        ("HENPRIVer1.0.2", ["HENPRI"]),
+        ("任性highspec (土豆培根&弥生月汉化双版本）", ["任性highspec"]),
+        ("《オーガストファンBOX》 简体中文汉化补丁 1.0.0.1001", ["オーガストファンBOX"]),
+        ("CLANNAD", []),
+        ("Steins;Gate 0", []),
+        ("Game 2.0", []),
+        ("FULL HD", []),
+        ("[汉化]", []),
+    ],
+)
+def test_build_search_queries(name, expected):
+    assert build_search_queries(name) == [name, *expected]
+
+
+def _run_single(name: str, search):
+    GameManager.add_game("/tmp/none.exe", name, config.NATIVE_PREFIX_NAME, "")
+    acquired: list[bool] = []
+
+    class _Limiter:
+        def acquire(self, _cancel_event=None) -> bool:
+            acquired.append(True)
+            return True
+
+    svc = AutoMatchService(
+        search_fn=search,
+        read_options_fn=lambda: (True, False, ""),
+        metadata_service=_FakeMetadataService(),
+        sleep_fn=lambda _s: None,
+        min_interval=0.0,
+        max_retries=0,
+        rate_limiter=_Limiter(),
+    )
+    finished: list[bool] = []
+    svc.finished.connect(lambda: finished.append(True))
+    svc.enqueue([AutoMatchTarget(name=name)])
+    assert _wait_until(lambda: bool(finished))
+    return GameManager.get_game(name), len(acquired)
+
+
+def test_auto_match_retries_with_cleaned_title(qapp):
+    queries: list[str] = []
+
+    def _search(query: str) -> VndbTitleSearchResult:
+        queries.append(query)
+        if query == "Foo":
+            return VndbTitleSearchResult(results=[{"id": "v9", "title": "Foo"}])
+        return VndbTitleSearchResult(results=[], error=VndbSearchError.EMPTY)
+
+    card, acquired = _run_single("Foo FULL HD", _search)
+    assert queries == ["Foo FULL HD", "Foo"]
+    assert card.vndb == "v9"
+    assert acquired == 2
+
+
+def test_auto_match_network_error_skips_cleaned_title(qapp):
+    queries: list[str] = []
+
+    def _search(query: str) -> VndbTitleSearchResult:
+        queries.append(query)
+        return VndbTitleSearchResult(results=[], error=VndbSearchError.NETWORK, message="timeout")
+
+    card, _ = _run_single("Foo FULL HD", _search)
+    assert queries == ["Foo FULL HD"]
+    assert card.vndb == ""
