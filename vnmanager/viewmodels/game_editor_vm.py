@@ -1,6 +1,7 @@
 import copy
 import json
 import logging
+import os
 import urllib.parse
 from typing import Any, Optional
 
@@ -1026,6 +1027,16 @@ class GameEditorViewModel(QObject):
         self.envVarStatesChanged.emit()
         if not self._loading:
             self._schedule_autosave()
+
+    @Slot(str, result=QUrl)
+    def folderUrlFor(self, path: str) -> QUrl:
+        """文件所在目录；目录失效时取最近的有效上级，非绝对路径返回空。"""
+        if not os.path.isabs(path):
+            return QUrl()
+        folder = os.path.dirname(path)
+        while not os.path.isdir(folder):
+            folder = os.path.dirname(folder)
+        return QUrl.fromLocalFile(folder)
 
     @Slot(str)
     def setPathFromUrl(self, file_url: str) -> None:

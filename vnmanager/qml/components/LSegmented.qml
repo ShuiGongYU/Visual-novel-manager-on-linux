@@ -49,8 +49,7 @@ Control {
     function _select(idx) {
         if (!root.enabled || idx < 0 || idx >= itemRepeater.count)
             return
-        if (root.currentIndex !== idx)
-            root.currentIndex = idx
+        // 不在此写 currentIndex，否则会冲掉使用方的绑定
         root.activated(idx)
     }
 

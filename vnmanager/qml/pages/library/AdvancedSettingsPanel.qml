@@ -237,7 +237,10 @@ ColumnLayout {
                     LIconButton {
                         iconName: "folder"
                         tooltipText: qsTr("Select Script File")
-                        onClicked: preScriptDialog.open()
+                        onClicked: {
+                            preScriptDialog.currentFolder = GameEditor.folderUrlFor(root.adv.preLaunchScript || GameEditor.path)
+                            preScriptDialog.open()
+                        }
                     }
                 }
 
@@ -265,7 +268,10 @@ ColumnLayout {
                     LIconButton {
                         iconName: "folder"
                         tooltipText: qsTr("Select Script File")
-                        onClicked: exitScriptDialog.open()
+                        onClicked: {
+                            exitScriptDialog.currentFolder = GameEditor.folderUrlFor(root.adv.exitScript || GameEditor.path)
+                            exitScriptDialog.open()
+                        }
                     }
                 }
             }

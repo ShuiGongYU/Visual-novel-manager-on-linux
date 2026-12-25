@@ -40,6 +40,32 @@ LSegmented {
     assert x2 > x0
 
 
+def test_lsegmented_select_keeps_external_binding(qapp, qml_create):
+    host = qml_create(
+        """
+import QtQuick
+import components 1.0
+
+Item {
+    property int tab: 0
+    LSegmented {
+        objectName: "seg"
+        model: ["Alpha", "Beta", "Gamma"]
+        currentIndex: parent.tab
+        onActivated: function(idx) { parent.tab = idx }
+    }
+}
+"""
+    )
+    seg = host.findChild(QObject, "seg")
+    QMetaObject.invokeMethod(seg, "_select", Q_ARG("QVariant", 2))
+    assert host.property("tab") == 2
+    assert seg.property("currentIndex") == 2
+
+    host.setProperty("tab", 0)
+    assert seg.property("currentIndex") == 0
+
+
 def test_lswitch_thumb_target(qapp, qml_create):
     sw = qml_create(
         """

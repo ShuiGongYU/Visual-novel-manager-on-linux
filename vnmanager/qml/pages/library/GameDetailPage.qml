@@ -2808,7 +2808,10 @@ Item {
                                         objectName: "inspectorBrowsePathButton"
                                         iconName: "folder"
                                         tooltipText: qsTr("Select Game Executable")
-                                        onClicked: browseExeDialog.open()
+                                        onClicked: {
+                                            browseExeDialog.currentFolder = GameEditor.folderUrlFor(GameEditor.path)
+                                            browseExeDialog.open()
+                                        }
                                     }
                                 }
 

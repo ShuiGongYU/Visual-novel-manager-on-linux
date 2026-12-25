@@ -494,7 +494,10 @@ ApplicationWindow {
                                 width: parent.width
                                 spacing: Theme.spaceMd
                                 Text { text: "LSEGMENTED (CAPSULE)"; font: Theme.footnote; color: Theme.secondaryLabel }
-                                LSegmented { model: ["在玩", "已完成", "计划中"]; currentIndex: 0 }
+                                LSegmented {
+                                    model: ["在玩", "已完成", "计划中"]
+                                    onActivated: function(idx) { currentIndex = idx }
+                                }
                                 LSegmented {
                                     model: [
                                         { text: "网格", icon: "layers" },
@@ -502,6 +505,7 @@ ApplicationWindow {
                                         { text: "统计", icon: "chart-column" }
                                     ]
                                     currentIndex: 1
+                                    onActivated: function(idx) { currentIndex = idx }
                                 }
                             }
                         }

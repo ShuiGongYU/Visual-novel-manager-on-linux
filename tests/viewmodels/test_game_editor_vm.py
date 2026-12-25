@@ -449,3 +449,18 @@ def test_reload_card_snapshot_syncs_gdrive_flag_after_external_change(qapp, monk
     GameManager.update_game("CLANNAD", {"gdrive": True})
     vm._reload_card_snapshot()
     assert vm.gdrive is True
+
+
+def test_folder_url_for_path(qapp, monkeypatch, tmp_path):
+    vm, _ = _make_vm(monkeypatch)
+    folder = tmp_path / "D.C.II ～100% #1～"
+    folder.mkdir()
+
+    assert vm.folderUrlFor(str(folder / "game.exe")).toLocalFile() == str(folder)
+    # 目录失效时退回最近的有效上级
+    assert vm.folderUrlFor(str(folder / "missing" / "sub" / "game.exe")).toLocalFile() == str(folder)
+    # 脚本字段可带参数
+    assert vm.folderUrlFor(f"{folder}/run.sh --log /x/y").toLocalFile() == str(folder)
+
+    for invalid in ("", "game.exe"):
+        assert vm.folderUrlFor(invalid).isEmpty()

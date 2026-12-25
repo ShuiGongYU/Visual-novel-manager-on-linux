@@ -481,3 +481,29 @@ def test_overview_gallery_wheel_and_synopsis_animation(qapp, qml_engine, qml_cre
         assert [w.toString() for w in warnings] == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_reopen_detail_keeps_tab_bar_and_content_in_sync(qapp, qml_create, shell_fakes, tmp_path):
+    exe = tmp_path / "game.exe"
+    exe.touch()
+    GameManager.add_game(str(exe), "ATRI", config.NATIVE_PREFIX_NAME, "")
+    shell_fakes["library_vm"].refresh()
+    editor = shell_fakes["game_editor"]
+
+    win = qml_create(QML_DIR / "Main.qml")
+    assert QTest.qWaitForWindowExposed(win)
+    editor.load("ATRI")
+    page = win.findChild(QObject, "gameDetailPage")
+    assert _wait_until(lambda: page.property("opened") is True)
+    tabs = win.findChild(QObject, "detailTabSegmented")
+
+    QMetaObject.invokeMethod(tabs, "_select", Q_ARG("QVariant", 4))
+    assert page.property("currentTab") == 4
+    assert tabs.property("currentIndex") == 4
+
+    QMetaObject.invokeMethod(page, "close")
+    assert _wait_until(lambda: editor.mode == "")
+    editor.load("ATRI")
+    assert _wait_until(lambda: page.property("opened") is True)
+    assert page.property("currentTab") == 0
+    assert tabs.property("currentIndex") == 0

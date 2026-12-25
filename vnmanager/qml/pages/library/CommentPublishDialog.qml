@@ -51,6 +51,7 @@ LDialog {
                 objectName: "commentPublishStatusSegmented"
                 Layout.fillWidth: true
                 model: [qsTr("Playing"), qsTr("Completed"), qsTr("On Hold")]
+                onActivated: function(idx) { currentIndex = idx }
             }
         }
 
