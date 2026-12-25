@@ -32,6 +32,14 @@ Sign in to VNDB or Bangumi to sync your status, ratings and short comments.
 
 Group games into collections with their own cover and description, and drag them into order. A game can be in more than one.
 
+## Playtime and your profile
+
+<img src=".github/images/statistics.jpg" alt="Statistics page showing 7-day playtime chart and ranked games">
+
+<img src=".github/images/profile.jpg" alt="Profile view with theme preferences, ratings comparison, top developers and voice actors">
+
+Only focused game time is counted. Switch between playtime charts, per-game history, and a profile built from your library—covering themes (with sensitive tags blurred by default), rating habits, play calendar, and backlog estimates. Every entry opens the matching games.
+
 ## And everything around playing
 
 | | |
