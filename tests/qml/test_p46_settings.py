@@ -75,8 +75,9 @@ def test_six_settings_pages_load_without_warnings(qapp, qml_engine, qml_create, 
 
 
 def test_general_page_writes_settings_theme_and_restart_prompts(
-    qapp, qml_engine, qml_create, shell_fakes, qml_theme_controller
+    qapp, qml_engine, qml_create, shell_fakes, qml_theme_controller, monkeypatch
 ):
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
     nav = shell_fakes["settings_nav"]
     app_settings = shell_fakes["app_settings"]
     warnings = []
@@ -91,8 +92,13 @@ def test_general_page_writes_settings_theme_and_restart_prompts(
         assert _wait_until(lambda: _saved(config.USER_CONF_AUTO_DPI_UTILITIES) is True)
         assert dpi.property("checked") is True
 
-        # 文本框失焦提交写盘
-        params = page.findChild(QObject, "gamescopeParamsField")
+        # 画面增强：开启 Gamescope 并展开高级后，文本框失焦提交写盘
+        tool_seg = page.findChild(QObject, "DisplayToolSegmented")
+        tool_seg.activated.emit(1)
+        assert _wait_until(lambda: _saved(config.USER_CONF_GAMESCOPE_ENABLED) is True)
+        adv_toggle = page.findChild(QObject, "DisplayAdvancedToggle")
+        _toggle(adv_toggle)
+        params = page.findChild(QObject, "DisplayParamsField")
         params.setProperty("text", "-W 1280")
         params.editingFinished.emit()
         assert _wait_until(lambda: _saved(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1280")
@@ -133,6 +139,80 @@ def test_general_page_writes_settings_theme_and_restart_prompts(
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
+
+
+def test_general_page_display_params_follow_switches(qapp, qml_create, shell_fakes, monkeypatch):
+    opened = []
+    monkeypatch.setattr(
+        "viewmodels.app_settings_vm.DesktopService.open_url", staticmethod(lambda url: opened.append(url))
+    )
+    monkeypatch.setattr("core.system_utils.SystemUtils.get_mainscreen_resolution", staticmethod(lambda: (1920, 1080)))
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", False)
+    win = _open_settings(qml_create, shell_fakes["nav"])
+    page = _goto(win, shell_fakes["settings_nav"], "settings.general", "generalSettingsPage")
+
+    tool_seg = page.findChild(QObject, "DisplayToolSegmented")
+    preset_seg = page.findChild(QObject, "DisplayPresetSegmented")
+    download = page.findChild(QObject, "DisplayDownloadButton")
+    adv_toggle = page.findChild(QObject, "DisplayAdvancedToggle")
+
+    # 初始关闭：隐藏效果与高级、下载按钮
+    assert preset_seg.property("visible") is False
+    assert adv_toggle.property("visible") is False
+    assert download.property("visible") is False
+
+    # 选中已安装的 Gamescope：显示效果与高级，首次空参数套用全屏清晰
+    tool_seg.activated.emit(1)
+    assert _wait_until(lambda: preset_seg.property("visible") is True)
+    assert _wait_until(lambda: _saved(config.USER_CONF_GAMESCOPE_ENABLED) is True)
+    assert _saved(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1920 -H 1080 -f -F fsr"
+
+    # 选中未安装的 linux-rt-upscaler：仅显示说明和下载按钮，不写入启用状态，不显示效果与高级
+    tool_seg.activated.emit(2)
+    assert _wait_until(lambda: download.property("visible") is True)
+    assert preset_seg.property("visible") is False
+    assert adv_toggle.property("visible") is False
+    assert _saved(config.USER_CONF_RT_UPSCALER_ENABLED) is not True
+
+    _toggle(download)
+    assert opened == [config.RT_UPSCALER_DOWNLOAD_URL]
+
+    # 切回关闭
+    tool_seg.activated.emit(0)
+    assert _wait_until(lambda: _saved(config.USER_CONF_GAMESCOPE_ENABLED) is False)
+    assert preset_seg.property("visible") is False
+    assert download.property("visible") is False
+
+
+def test_display_segments_keep_following_state_after_click(qapp, qml_create, shell_fakes, monkeypatch):
+    monkeypatch.setattr("core.system_utils.SystemUtils.get_mainscreen_resolution", staticmethod(lambda: (1920, 1080)))
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", True)
+    app_settings = shell_fakes["app_settings"]
+    win = _open_settings(qml_create, shell_fakes["nav"])
+    page = _goto(win, shell_fakes["settings_nav"], "settings.general", "generalSettingsPage")
+    tool_seg = page.findChild(QObject, "DisplayToolSegmented")
+    preset_seg = page.findChild(QObject, "DisplayPresetSegmented")
+
+    # 走控件自身的点击处理，覆盖点击后绑定仍有效
+    def click(segmented, index):
+        QMetaObject.invokeMethod(segmented, "_select", Q_ARG("QVariant", index))
+
+    click(tool_seg, 1)
+    assert _saved(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1920 -H 1080 -f -F fsr"
+    click(preset_seg, 1)
+    assert _saved(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1920 -H 1080 -f -F pixel"
+    assert preset_seg.property("currentIndex") == 1
+    app_settings.setValue(config.USER_CONF_GAMESCOPE_PARAMS, "-W 1280 --hdr-enabled")
+    assert preset_seg.property("currentIndex") == 2
+
+    click(tool_seg, 2)
+    assert _saved(config.USER_CONF_GAMESCOPE_ENABLED) is False
+    assert _saved(config.USER_CONF_RT_UPSCALER_PARAMS) == "-m fast -U lanczos"
+    app_settings.setDisplayTool("gamescope")
+    assert tool_seg.property("currentIndex") == 1
+    assert _saved(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1280 --hdr-enabled"
 
 
 def test_general_page_directory_change_asks_move_confirmation(

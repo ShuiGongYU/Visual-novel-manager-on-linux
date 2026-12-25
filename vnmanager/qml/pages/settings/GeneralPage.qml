@@ -149,61 +149,34 @@ SettingsPageBase {
             }
         }
 
-        LFormRow {
-            visible: root._features.gamescope
-            label: qsTr("Gamescope")
-            LSwitch {
-                objectName: "gamescopeSwitch"
-                enabled: AppSettings.gamescopeInstalled
-                checked: AppSettings.gamescopeInstalled && root.v("gamescope_enabled")
-                onToggled: AppSettings.setValue("gamescope_enabled", checked)
+        LDisplayEnhancements {
+            continuesSection: true
+            displayParams: AppSettings.displayParams
+            gamescopeSupported: Boolean(root._features.gamescope)
+            upscalerSupported: Boolean(root._features.upscaler)
+            gamescopeAvailable: AppSettings.gamescopeInstalled
+            upscalerAvailable: AppSettings.upscalerInstalled
+            gamescopeEnabled: Boolean(root.v("gamescope_enabled"))
+            upscalerEnabled: Boolean(root.v("rt_upscaler_enabled"))
+            gamescopeParams: String(root.v("gamescope_params"))
+            upscalerParams: String(root.v("rt_upscaler_params"))
+            gamescopeDownloadUrl: AppSettings.gamescopeDownloadUrl
+            upscalerDownloadUrl: AppSettings.upscalerDownloadUrl
+            showOpenUpscalerGui: true
+            backdropSource: root.backdropSource
+            onToolSelected: function(tool) { AppSettings.setDisplayTool(tool) }
+            onParamsChangedByControl: function(tool, params) {
+                var key = tool === "gamescope" ? "gamescope_params" : "rt_upscaler_params"
+                if (params !== String(root.v(key)))
+                    AppSettings.setValue(key, params)
             }
-            LTextField {
-                objectName: "gamescopeParamsField"
-                Layout.preferredWidth: Theme.space3xl * 10
-                enabled: AppSettings.gamescopeInstalled
-                text: String(root.v("gamescope_params"))
-                placeholderText: qsTr("Parameters (e.g., -W 1920 -H 1080)")
-                onEditingFinished: {
-                    if (text !== String(root.v("gamescope_params")))
-                        AppSettings.setValue("gamescope_params", text)
-                }
+            onParamsEditingFinished: function(tool, params) {
+                var key = tool === "gamescope" ? "gamescope_params" : "rt_upscaler_params"
+                if (params !== String(root.v(key)))
+                    AppSettings.setValue(key, params)
             }
-        }
-
-        LFormRow {
-            visible: root._features.upscaler
-            label: qsTr("linux-rt-upscaler")
-            LSwitch {
-                objectName: "upscalerSwitch"
-                enabled: AppSettings.upscalerInstalled
-                checked: AppSettings.upscalerInstalled && root.v("rt_upscaler_enabled")
-                onToggled: AppSettings.setValue("rt_upscaler_enabled", checked)
-            }
-            LTextField {
-                objectName: "upscalerParamsField"
-                Layout.preferredWidth: Theme.space3xl * 8
-                enabled: AppSettings.upscalerInstalled
-                text: String(root.v("rt_upscaler_params"))
-                placeholderText: qsTr("Parameters (e.g., --profile 1080p --crop-top 19)")
-                onEditingFinished: {
-                    if (text !== String(root.v("rt_upscaler_params")))
-                        AppSettings.setValue("rt_upscaler_params", text)
-                }
-            }
-            LButton {
-                objectName: "openUpscalerGuiButton"
-                variant: "bordered"
-                enabled: AppSettings.upscalerInstalled
-                text: qsTr("Open GUI")
-                onClicked: AppSettings.openUpscalerGui()
-
-                LToolTip {
-                    visible: parent.hovered
-                    sourceItem: root.backdropSource
-                    text: qsTr("Open the linux-rt-upscaler configuration interface")
-                }
-            }
+            onDownloadRequested: function(url) { AppSettings.openUrl(url) }
+            onOpenUpscalerGuiRequested: AppSettings.openUpscalerGui()
         }
 
         LFormRow {

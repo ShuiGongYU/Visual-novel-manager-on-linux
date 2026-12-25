@@ -16,6 +16,13 @@ from PySide6.QtCore import (
 )
 
 from core import config
+from core.display_params import (
+    PRESET_SHARP_FULLSCREEN,
+    TOOL_GAMESCOPE,
+    TOOL_OFF,
+    TOOL_UPSCALER,
+    resolve_active_tool,
+)
 from core.game_manager import GameManager
 from core.metadata.user_overrides import is_auto_named_by_path
 from core.model.game_card import GameCard, SavedataConfig
@@ -31,6 +38,7 @@ from services.game_session_service import GameSessionService
 from services.savedata_management_service import SavedataManagementService
 from viewmodels.advanced_settings_vm import AdvancedSettingsModel
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.display_params_bridge import DisplayParamsBridge
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_events import GameEvents
 from viewmodels.image_manager_vm import ImageManagerModel
@@ -173,6 +181,7 @@ class GameEditorViewModel(QObject):
         )
         self._images.errorOccurred.connect(self.errorOccurred)
         self._images.saved.connect(self._on_images_saved)
+        self._display_params = DisplayParamsBridge(parent=self)
 
         self._metadata_service.metadata_updated.connect(self._on_metadata_updated)
         self._process_mgr.game_started.connect(self._on_game_started)
@@ -260,6 +269,11 @@ class GameEditorViewModel(QObject):
         return self._images
 
     images = Property(QObject, get_images, constant=True)
+
+    def get_display_params(self) -> DisplayParamsBridge:
+        return self._display_params
+
+    displayParams = Property(QObject, get_display_params, constant=True)
 
     def get_subpage(self) -> str:
         return self._subpage
@@ -384,11 +398,16 @@ class GameEditorViewModel(QObject):
 
     def set_gamescope_enabled(self, value: bool) -> None:
         val = bool(value)
-        if val == self._gamescope_enabled:
-            return
-        self._gamescope_enabled = val
-        self.gamescopeEnabledChanged.emit()
-        if not self._loading:
+        changed = False
+        if val != self._gamescope_enabled:
+            self._gamescope_enabled = val
+            self.gamescopeEnabledChanged.emit()
+            changed = True
+        if val and self._upscaler_enabled:
+            self._upscaler_enabled = False
+            self.upscalerEnabledChanged.emit()
+            changed = True
+        if changed and not self._loading:
             self._schedule_autosave()
 
     gamescopeEnabled = Property(
@@ -414,11 +433,16 @@ class GameEditorViewModel(QObject):
 
     def set_upscaler_enabled(self, value: bool) -> None:
         val = bool(value)
-        if val == self._upscaler_enabled:
-            return
-        self._upscaler_enabled = val
-        self.upscalerEnabledChanged.emit()
-        if not self._loading:
+        changed = False
+        if val != self._upscaler_enabled:
+            self._upscaler_enabled = val
+            self.upscalerEnabledChanged.emit()
+            changed = True
+        if val and self._gamescope_enabled:
+            self._gamescope_enabled = False
+            self.gamescopeEnabledChanged.emit()
+            changed = True
+        if changed and not self._loading:
             self._schedule_autosave()
 
     upscalerEnabled = Property(
@@ -438,6 +462,35 @@ class GameEditorViewModel(QObject):
     upscalerParams = Property(
         str, get_upscaler_params, set_upscaler_params, notify=upscalerParamsChanged
     )
+
+    @Slot(str)
+    def setDisplayTool(self, tool: str) -> None:
+        """二选一切换放大工具；未安装不写入，首次启用且参数为空时套用全屏清晰。"""
+        if tool == TOOL_OFF:
+            self.set_gamescope_enabled(False)
+            self.set_upscaler_enabled(False)
+        elif tool == TOOL_GAMESCOPE and config.GAMESCOPE_INSTALLED:
+            if not self._gamescope_params.strip():
+                self.setDisplayParams(tool, self._display_params.presetParams(tool, PRESET_SHARP_FULLSCREEN))
+            self.set_gamescope_enabled(True)
+        elif tool == TOOL_UPSCALER and config.RT_UPSCALING_INSTALLED:
+            if not self._upscaler_params.strip():
+                self.setDisplayParams(tool, self._display_params.presetParams(tool, PRESET_SHARP_FULLSCREEN))
+            self.set_upscaler_enabled(True)
+
+    @Slot(str, str)
+    def setDisplayParams(self, tool: str, params: str) -> None:
+        """图形控件修改参数后立即更新并触发自动保存。"""
+        val = params or ""
+        changed = False
+        if tool == TOOL_GAMESCOPE and val != self._gamescope_params:
+            self.set_gamescope_params(val)
+            changed = True
+        elif tool == TOOL_UPSCALER and val != self._upscaler_params:
+            self.set_upscaler_params(val)
+            changed = True
+        if changed and not self._loading:
+            self._schedule_autosave()
 
     def get_prefixes(self) -> list[dict[str, str]]:
         return list(self._prefixes)
@@ -500,6 +553,7 @@ class GameEditorViewModel(QObject):
             "prefixes": self._platform.supports(Feature.PREFIXES),
             "emulation": self._platform.supports(Feature.EMULATION),
             "gamescope": self._platform.supports(Feature.GAMESCOPE),
+            "upscaler": self._platform.supports(Feature.RT_UPSCALER),
             "wineConfiguration": self._platform.supports(Feature.WINE_CONFIGURATION),
             "advancedSettings": self._platform.supports(Feature.ADVANCED_SETTINGS),
         }
@@ -640,15 +694,17 @@ class GameEditorViewModel(QObject):
             self._gdrive = bool(getattr(card, "gdrive", False))
             self.gdriveChanged.emit()
 
-            self._gamescope_enabled = bool(
-                config.GAMESCOPE_INSTALLED and card.gamescope.enabled == "true"
+            active_tool = resolve_active_tool(
+                card.gamescope.enabled == "true",
+                card.rtUpscaler.enabled == "true",
+                gamescope_available=bool(config.GAMESCOPE_INSTALLED),
+                upscaler_available=bool(config.RT_UPSCALING_INSTALLED),
             )
+            self._gamescope_enabled = active_tool == TOOL_GAMESCOPE
             self.gamescopeEnabledChanged.emit()
             self.set_gamescope_params(card.gamescope.parameters)
 
-            self._upscaler_enabled = bool(
-                config.RT_UPSCALING_INSTALLED and card.rtUpscaler.enabled == "true"
-            )
+            self._upscaler_enabled = active_tool == TOOL_UPSCALER
             self.upscalerEnabledChanged.emit()
             self.set_upscaler_params(card.rtUpscaler.parameters)
 
@@ -699,19 +755,19 @@ class GameEditorViewModel(QObject):
             )
             self.gdriveChanged.emit()
 
-            self._gamescope_enabled = bool(
-                config.GAMESCOPE_INSTALLED
-                and user_settings.get(config.USER_CONF_GAMESCOPE_ENABLED, False)
+            active_tool = resolve_active_tool(
+                bool(user_settings.get(config.USER_CONF_GAMESCOPE_ENABLED, False)),
+                bool(user_settings.get(config.USER_CONF_RT_UPSCALER_ENABLED, False)),
+                gamescope_available=bool(config.GAMESCOPE_INSTALLED),
+                upscaler_available=bool(config.RT_UPSCALING_INSTALLED),
             )
+            self._gamescope_enabled = active_tool == TOOL_GAMESCOPE
             self.gamescopeEnabledChanged.emit()
             self.set_gamescope_params(
                 user_settings.get(config.USER_CONF_GAMESCOPE_PARAMS, "")
             )
 
-            self._upscaler_enabled = bool(
-                config.RT_UPSCALING_INSTALLED
-                and user_settings.get(config.USER_CONF_RT_UPSCALER_ENABLED, False)
-            )
+            self._upscaler_enabled = active_tool == TOOL_UPSCALER
             self.upscalerEnabledChanged.emit()
             self.set_upscaler_params(
                 user_settings.get(config.USER_CONF_RT_UPSCALER_PARAMS, "")

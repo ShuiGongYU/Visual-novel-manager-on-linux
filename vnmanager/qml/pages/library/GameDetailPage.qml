@@ -461,10 +461,6 @@ Item {
             pathField.text = GameEditor.path
         if (metadataIdField.text !== GameEditor.metadataId)
             metadataIdField.text = GameEditor.metadataId
-        if (gamescopeParamsField.text !== GameEditor.gamescopeParams)
-            gamescopeParamsField.text = GameEditor.gamescopeParams
-        if (upscalerParamsField.text !== GameEditor.upscalerParams)
-            upscalerParamsField.text = GameEditor.upscalerParams
         _syncPrefixCombo()
     }
 
@@ -632,16 +628,6 @@ Item {
         function onMetadataIdChanged() {
             if (metadataIdField.text !== GameEditor.metadataId)
                 metadataIdField.text = GameEditor.metadataId
-        }
-
-        function onGamescopeParamsChanged() {
-            if (gamescopeParamsField.text !== GameEditor.gamescopeParams)
-                gamescopeParamsField.text = GameEditor.gamescopeParams
-        }
-
-        function onUpscalerParamsChanged() {
-            if (upscalerParamsField.text !== GameEditor.upscalerParams)
-                upscalerParamsField.text = GameEditor.upscalerParams
         }
 
         function onPrefixesChanged() { root._syncPrefixCombo() }
@@ -2925,61 +2911,40 @@ Item {
                                 wrapMode: Text.WordWrap
                             }
 
-                            // Gamescope 分组
+                            // 画面增强分组
                             LFormSection {
                                 Layout.fillWidth: true
-                                visible: GameEditor.features.gamescope
-                                title: qsTr("Gamescope")
+                                visible: GameEditor.features.gamescope || GameEditor.features.upscaler
+                                title: qsTr("Display Enhancements")
 
-                                LFormRow {
-                                    label: qsTr("Enable Gamescope")
-                                    LSwitch {
-                                        objectName: "inspectorGamescopeSwitch"
-                                        checked: GameEditor.gamescopeEnabled
-                                        enabled: GameEditor.gamescopeAvailable
-                                        onToggled: GameEditor.gamescopeEnabled = checked
+                                LDisplayEnhancements {
+                                    objectNamePrefix: "inspector"
+                                    contextKey: GameEditor.originalName
+                                    displayParams: GameEditor.displayParams
+                                    gamescopeSupported: Boolean(GameEditor.features.gamescope)
+                                    upscalerSupported: Boolean(GameEditor.features.upscaler)
+                                    gamescopeAvailable: GameEditor.gamescopeAvailable
+                                    upscalerAvailable: GameEditor.upscalerAvailable
+                                    gamescopeEnabled: GameEditor.gamescopeEnabled
+                                    upscalerEnabled: GameEditor.upscalerEnabled
+                                    gamescopeParams: GameEditor.gamescopeParams
+                                    upscalerParams: GameEditor.upscalerParams
+                                    gamescopeDownloadUrl: AppSettings.gamescopeDownloadUrl
+                                    upscalerDownloadUrl: AppSettings.upscalerDownloadUrl
+                                    backdropSource: root.sourceItem
+                                    onToolSelected: function(tool) { GameEditor.setDisplayTool(tool) }
+                                    onParamsChangedByControl: function(tool, params) { GameEditor.setDisplayParams(tool, params) }
+                                    onParamsEdited: function(tool, params) {
+                                        if (tool === "gamescope")
+                                            GameEditor.gamescopeParams = params
+                                        else if (tool === "upscaler")
+                                            GameEditor.upscalerParams = params
+                                        GameEditor.textEdited()
                                     }
-                                }
-
-                                LFormRow {
-                                    label: qsTr("Params:")
-                                    LTextField {
-                                        id: gamescopeParamsField
-                                        objectName: "inspectorGamescopeParamsField"
-                                        Layout.preferredWidth: Math.min(Theme.space3xl * 9, contentHost.width - 180)
-                                        enabled: GameEditor.gamescopeAvailable
-                                        onTextEdited: {
-                                            GameEditor.gamescopeParams = text
-                                            GameEditor.textEdited()
-                                        }
-                                        onEditingFinished: GameEditor.editingFinished()
+                                    onParamsEditingFinished: function(tool, params) {
+                                        GameEditor.editingFinished()
                                     }
-                                }
-
-                                LFormRow {
-                                    label: qsTr("Enable linux-rt-upscaler")
-                                    LSwitch {
-                                        objectName: "inspectorUpscalerSwitch"
-                                        checked: GameEditor.upscalerEnabled
-                                        enabled: GameEditor.upscalerAvailable
-                                        onToggled: GameEditor.upscalerEnabled = checked
-                                    }
-                                }
-
-                                LFormRow {
-                                    label: qsTr("Params:")
-                                    LTextField {
-                                        id: upscalerParamsField
-                                        objectName: "inspectorUpscalerParamsField"
-                                        Layout.preferredWidth: Math.min(Theme.space3xl * 9, contentHost.width - 180)
-                                        enabled: GameEditor.upscalerAvailable
-                                        placeholderText: "--profile 1080p --crop-top 19"
-                                        onTextEdited: {
-                                            GameEditor.upscalerParams = text
-                                            GameEditor.textEdited()
-                                        }
-                                        onEditingFinished: GameEditor.editingFinished()
-                                    }
+                                    onDownloadRequested: function(url) { AppSettings.openUrl(url) }
                                 }
                             }
 

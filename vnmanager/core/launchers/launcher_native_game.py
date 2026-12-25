@@ -6,6 +6,7 @@ from pathlib import Path
 from core import config
 from core.execution_manager import ExecutionManager
 from core.launchers.launcher_base_game import LauncherBaseGame
+from core.display_params import TOOL_UPSCALER
 from core.log_redaction import format_command
 from core.system_utils import SystemUtils
 
@@ -79,7 +80,7 @@ class LauncherNativeGame(LauncherBaseGame):
             detached=self._detached_process,
         )
 
-        if self.game.rtUpscaler.enabled == "true":
+        if self.resolve_display_tool() == TOOL_UPSCALER:
             self._launch_linux_rt_upscaler(
                 executable_name,
                 cmdline_hint=self.game.path,

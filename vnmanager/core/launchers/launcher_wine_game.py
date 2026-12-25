@@ -11,6 +11,7 @@ import tempfile
 import uuid
 from pathlib import Path
 from core.events import Event
+from core.display_params import TOOL_UPSCALER
 from core.log_redaction import describe_env, format_command
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
@@ -198,7 +199,7 @@ class LauncherWineGame(LauncherBaseGame):
             if dpi_state:
                 threading.Thread(target=self._restore_dpi_after_exit, args=(self.process, restore_dpi), daemon=True, name="vnmanager-utility-dpi").start()
 
-            if self.game.rtUpscaler.enabled == "true":
+            if self.resolve_display_tool() == TOOL_UPSCALER:
                 self._launch_linux_rt_upscaler(os.path.basename(exe_path))
             return True
             
@@ -436,7 +437,7 @@ class LauncherWineGame(LauncherBaseGame):
         logger.debug(f"Launched PID {self.process.pid} for game {self.game.path}")
 
         # Apply linux-rt-upscaler
-        if self.game.rtUpscaler.enabled == "true":
+        if self.resolve_display_tool() == TOOL_UPSCALER:
             self._launch_linux_rt_upscaler(os.path.basename(self.game.path))
 
         return True

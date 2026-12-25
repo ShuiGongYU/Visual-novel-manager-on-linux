@@ -13,6 +13,7 @@ from pathlib import Path
 from datetime import datetime
 from collections import deque
 from core.model.game_card import GameCard
+from core.display_params import TOOL_GAMESCOPE, resolve_active_tool, split_params_safe
 from core.execution_manager import ExecutionManager
 from core.game_log import GameLogRecorder
 from core.log_redaction import format_command
@@ -75,10 +76,19 @@ class LauncherBaseGame(ABC):
     def _get_prefix_info(self, prefix_name: str):
         return PrefixManager.resolve_prefix_info(prefix_name)
 
+    def resolve_display_tool(self) -> str:
+        """判定本次启动实际生效的画面增强工具，确保两者互斥。"""
+        return resolve_active_tool(
+            self.game.gamescope.enabled.lower() == "true",
+            self.game.rtUpscaler.enabled.lower() == "true",
+            gamescope_available=bool(shutil.which("gamescope")),
+            upscaler_available=bool(SystemUtils.get_upscaler_path()),
+        )
+
     def apply_gamescope(self, cmd: list) -> list:
         """Wraps a command with gamescope if enabled"""
-        if self.game.gamescope.enabled.lower() == "true" and shutil.which("gamescope"):
-            gs_params = self.game.gamescope.parameters.split()
+        if self.resolve_display_tool() == TOOL_GAMESCOPE:
+            gs_params, _valid = split_params_safe(self.game.gamescope.parameters)
             return ["gamescope"] + gs_params + ["--"] + self.wrap_gamescope_child(cmd)
         return cmd
 
@@ -151,7 +161,8 @@ class LauncherBaseGame(ABC):
             return
 
         def on_found(wid, title):
-            cmd = [upscale_path, "--target-title-regex", f"^{re.escape(title)}$"] + shlex.split(upscale_params)
+            parsed_params, _valid = split_params_safe(upscale_params)
+            cmd = [upscale_path, "--target-title-regex", f"^{re.escape(title)}$"] + parsed_params
             logger.info(f"_launch_linux_rt_upscaler: Launching linux-rt-upscaler: {format_command(cmd)}.")
 
             proc = ExecutionManager.run(cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=True)

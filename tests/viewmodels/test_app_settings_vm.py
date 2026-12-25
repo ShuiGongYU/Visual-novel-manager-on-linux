@@ -301,6 +301,32 @@ def test_missing_gamescope_or_upscaler_resets_stored_enabled_flag(qapp, monkeypa
     assert SettingsManager().get(config.USER_CONF_GAMESCOPE_ENABLED) is True
 
 
+def test_app_settings_display_tool_mutual_exclusion(qapp, monkeypatch):
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", True)
+    monkeypatch.setattr("core.system_utils.SystemUtils.get_mainscreen_resolution", staticmethod(lambda: (2560, 1440)))
+    SettingsManager().set(config.USER_CONF_GAMESCOPE_ENABLED, True)
+    SettingsManager().set(config.USER_CONF_GAMESCOPE_PARAMS, "-W 1280 -H 720")
+    SettingsManager().set(config.USER_CONF_RT_UPSCALER_ENABLED, True)
+    SettingsManager().set(config.USER_CONF_RT_UPSCALER_PARAMS, "")
+
+    model = _make()
+    assert SettingsManager().get(config.USER_CONF_GAMESCOPE_ENABLED) is True
+    assert SettingsManager().get(config.USER_CONF_RT_UPSCALER_ENABLED) is False
+
+    # 切换工具时保留原工具参数，首次空参数套用全屏清晰
+    model.setDisplayTool("upscaler")
+    assert SettingsManager().get(config.USER_CONF_GAMESCOPE_ENABLED) is False
+    assert SettingsManager().get(config.USER_CONF_RT_UPSCALER_ENABLED) is True
+    assert SettingsManager().get(config.USER_CONF_GAMESCOPE_PARAMS) == "-W 1280 -H 720"
+    assert SettingsManager().get(config.USER_CONF_RT_UPSCALER_PARAMS) == "-m fast -U lanczos"
+
+    # 直接 setValue 开启另一个同样互斥
+    model.setValue(config.USER_CONF_GAMESCOPE_ENABLED, True)
+    assert SettingsManager().get(config.USER_CONF_GAMESCOPE_ENABLED) is True
+    assert SettingsManager().get(config.USER_CONF_RT_UPSCALER_ENABLED) is False
+
+
 def test_open_url_only_allows_http_schemes(qapp, monkeypatch):
     from services.desktop_service import DesktopService
 

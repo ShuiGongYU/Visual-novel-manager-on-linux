@@ -1,6 +1,6 @@
 import time
 
-from PySide6.QtCore import QMetaObject, QObject, Qt
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
 from PySide6.QtTest import QTest
 
 from app import QML_DIR
@@ -313,6 +313,54 @@ def test_inspector_many_tags_collapse_and_expand(qapp, qml_engine, qml_create, s
 
         QMetaObject.invokeMethod(toggle, "click")
         assert _wait_until(lambda: clip.property("height") <= collapsed_height + 1)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
+
+
+def test_inspector_display_enhancements_follow_game_switch(
+    qapp, qml_engine, qml_create, shell_fakes, monkeypatch
+):
+    monkeypatch.setattr("core.system_utils.SystemUtils.get_mainscreen_resolution", staticmethod(lambda: (1920, 1080)))
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", False)
+    for name in ("CLANNAD", "Kanon"):
+        GameManager.add_game(f"/games/{name}.exe", name, config.NATIVE_PREFIX_NAME, "v4")
+    shell_fakes["library_vm"].refresh()
+    editor: GameEditorViewModel = shell_fakes["game_editor"]
+
+    def click(segmented, index):
+        QMetaObject.invokeMethod(segmented, "_select", Q_ARG("QVariant", index))
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        win = qml_create(QML_DIR / "Main.qml")
+        assert QTest.qWaitForWindowExposed(win)
+        editor.load("CLANNAD")
+        tool_seg = win.findChild(QObject, "inspectorDisplayToolSegmented")
+        preset_seg = win.findChild(QObject, "inspectorDisplayPresetSegmented")
+        params = win.findChild(QObject, "inspectorDisplayParamsField")
+
+        click(tool_seg, 1)
+        click(preset_seg, 1)
+        expected = "-W 1920 -H 1080 -f -F pixel"
+        assert params.property("text") == expected
+        assert _wait_until(lambda: GameManager.get_game("CLANNAD").gamescope.parameters == expected)
+        assert GameManager.get_game("CLANNAD").gamescope.enabled == "true"
+
+        editor.load("Kanon")
+        assert tool_seg.property("currentIndex") == 0
+        assert params.property("text") == ""
+
+        # 未安装提示态不带到下一个游戏
+        click(tool_seg, 2)
+        assert tool_seg.property("currentIndex") == 2
+        assert editor.upscalerEnabled is False
+        editor.load("CLANNAD")
+        assert tool_seg.property("currentIndex") == 1
+        assert preset_seg.property("currentIndex") == 1
+        assert GameManager.get_game("Kanon").gamescope.enabled == "false"
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)
