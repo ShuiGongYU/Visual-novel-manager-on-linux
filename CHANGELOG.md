@@ -3,6 +3,11 @@
 Notable changes for each release are listed below, newest first.
 
 ## [Unreleased]
+
+## [v1.0.1]
+- **Statistics and profile**: redesigned Statistics into a Playtime overview (Last 7 Days / Last 30 Days / This Year / All Time, period comparison, ranked games with covers, per-game drill-down, log management, and folded sessions under 1 minute) plus a new **Profile** view covering theme and character preferences (sensitive and spoiler tags blurred by default), rating comparison against public scores, top developers and voice actors, a 1-year play calendar, active hours and weekdays, and backlog estimates. Clicking any entry opens the matching games in the library with a Back button and `Esc` shortcut that restores your previous filter.
+- **Metadata and titles**: display matched game titles with a configurable title language, added a match accuracy threshold setting (default 85%), simplified field merge order by language, and cached library title lookups.
+- **Prefixes**: automatically configure CJK fonts in Wine/Proton prefixes and improved locale checks.
 - **Game logs**: every run now has its own log file with the prefix, runner, command, exit code and duration, and the last 5 runs per game are kept. The log page can switch between runs, filter warnings and errors, search with highlighting, copy and export. New output is appended, so a text selection is no longer lost.
 - **Diagnostics export**: export a zip with system information, recent logs and crash traces, plus one game's logs and settings, from the log page or **Settings → General**. Tokens, passwords, the home folder and the user name are removed.
 - **Application logs**: writing to file is now on by default (unless you turned it off) and takes effect immediately, with one file per session under `logs/` in the data folder. Interface errors and native crashes are recorded too. The old `timetracker_test.log` is deleted.
