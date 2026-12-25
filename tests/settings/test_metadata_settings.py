@@ -47,3 +47,17 @@ def test_metadata_settings_read_write_and_vm(qapp, tmp_path):
     assert SettingsService.read(settings, "metadata.title_language") == "ja"
     vm.titleLanguage = "bogus"
     assert vm.titleLanguage == "ja"
+
+    # 匹配精度默认值 85，范围 70-100，越界与非法值被拒绝
+    assert vm.matchPrecision == 85
+    assert SettingsService.read(settings, "metadata.match_precision") == 85
+    vm.matchPrecision = 70
+    assert SettingsService.read(settings, "metadata.match_precision") == 70
+    vm.matchPrecision = 100
+    assert SettingsService.read(settings, "metadata.match_precision") == 100
+    vm.matchPrecision = 69
+    assert vm.matchPrecision == 100
+    vm.matchPrecision = 101
+    assert vm.matchPrecision == 100
+    vm.matchPrecision = "bad"
+    assert vm.matchPrecision == 100

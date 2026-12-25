@@ -5,6 +5,7 @@ import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Callable, Iterable, Optional
 
@@ -350,7 +351,7 @@ class AutoMatchService(QObject):
         super().__init__(parent)
         self._vndb_search_fn = vndb_search_fn or search_fn or VndbManager.search_vn_titles
         self._bangumi_search_fn = bangumi_search_fn or self._default_bangumi_search
-        self._match_fn = match_fn or pick_confident_match
+        self._match_fn = match_fn
         self._read_options_fn = read_options_fn or self._read_source_options
         self._metadata_service = metadata_service
         self._sleep_fn = sleep_fn or time.sleep
@@ -566,10 +567,16 @@ class AutoMatchService(QObject):
             self._batch_total += added
             return added
 
+        # 批次启动时读取一次精度阈值，避免工作线程逐条读设置文件
+        batch_match_fn = self._match_fn or partial(
+            pick_confident_match,
+            threshold=GameMetadataService.read_match_threshold(SettingsManager()),
+        )
+
         worker = _AutoMatchWorker(
             vndb_search_fn=self._vndb_search_fn,
             bangumi_search_fn=self._bangumi_search_fn,
-            match_fn=self._match_fn,
+            match_fn=batch_match_fn,
             read_options_fn=self._read_options_fn,
             sleep_fn=self._sleep_fn,
             monotonic_fn=self._monotonic_fn,

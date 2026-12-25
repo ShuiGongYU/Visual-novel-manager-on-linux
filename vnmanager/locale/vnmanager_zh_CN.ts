@@ -5419,29 +5419,14 @@ You can sync the data manually from settings.</source>
         <translation>输入 Bangumi 访问令牌...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/MetadataPage.qml" line="500"/>
-        <source>Field Priorities</source>
-        <translation>字段优先级</translation>
+        <location filename="../qml/pages/settings/MetadataPage.qml" line="470"/>
+        <source>Match precision</source>
+        <translation>匹配精度</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/MetadataPage.qml" line="510"/>
-        <source>Order of preference when merging from multiple sources</source>
-        <translation>从多个数据源合并时的优先顺序</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/settings/MetadataPage.qml" line="528"/>
-        <source>Move left (higher priority)</source>
-        <translation>左移（提高优先级）</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/settings/MetadataPage.qml" line="546"/>
-        <source>Reset field priorities</source>
-        <translation>重置字段优先级</translation>
-    </message>
-    <message>
-        <location filename="../qml/pages/settings/MetadataPage.qml" line="550"/>
-        <source>Reset</source>
-        <translation>重置</translation>
+        <location filename="../qml/pages/settings/MetadataPage.qml" line="471"/>
+        <source>Lower values match more games, but may also cause wrong matches.</source>
+        <translation>越低匹配越多，也越容易匹配错。</translation>
     </message>
 </context>
 <context>
@@ -5465,46 +5450,6 @@ You can sync the data manually from settings.</source>
         <location filename="../viewmodels/metadata_settings_vm.py" line="158"/>
         <source>English</source>
         <translation>英文</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="56"/>
-        <source>Name</source>
-        <translation>名称</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="57"/>
-        <source>Description</source>
-        <translation>简介</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="58"/>
-        <source>Cover</source>
-        <translation>封面</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="59"/>
-        <source>Rating</source>
-        <translation>评分</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="60"/>
-        <source>Release Date</source>
-        <translation>发行日期</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="61"/>
-        <source>Developers</source>
-        <translation>开发商</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="62"/>
-        <source>Tags</source>
-        <translation>标签</translation>
-    </message>
-    <message>
-        <location filename="../viewmodels/metadata_settings_vm.py" line="155"/>
-        <source>Ymgal</source>
-        <translation>月幕 Galgame</translation>
     </message>
 </context>
 <context>

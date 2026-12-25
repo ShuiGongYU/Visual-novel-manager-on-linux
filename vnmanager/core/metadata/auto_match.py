@@ -6,7 +6,7 @@ from typing import Any, Iterable, Optional
 
 from core.metadata.matching import max_title_similarity, normalize_title
 
-AUTO_MATCH_THRESHOLD = 0.92
+AUTO_MATCH_THRESHOLD = 0.85
 AUTO_MATCH_MARGIN = 0.05
 _FLOAT_EPS = 1e-9
 
@@ -71,7 +71,7 @@ def pick_confident_match(
 ) -> MatchResult:
     """从轻量标题查询结果中选出唯一高置信度匹配。
 
-    规则：最高相似度需达到 threshold（默认 0.92），且存在第二名时需领先至少 margin（默认 0.05）。
+    规则：最高相似度需达到 threshold（默认 0.85），且存在第二名时需领先至少 margin（默认 0.05）。
     """
     query = str(clean_name or "").strip()
     if not normalize_title(query):

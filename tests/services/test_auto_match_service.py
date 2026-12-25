@@ -520,3 +520,46 @@ def test_record_pull_requested_only_for_new_ids_or_explicit_names(qapp, tmp_path
     # 空闲时立即触发
     svc.request_record_pull(["Imported"])
     assert requested[-1] == ["Imported"]
+
+
+def test_auto_match_service_uses_match_precision_setting(qapp, tmp_path):
+    from core.metadata.auto_match import TitleSearchResult
+    from core.settings_manager import SettingsManager
+    from services.settings_service import SettingsService
+
+    base = "abcdefghijklmnopqrst"
+    cand_085 = "abcdefghijklmnopqzzz"  # similarity = 0.85
+    exe = tmp_path / "game.exe"
+    exe.write_bytes(b"exe")
+    GameManager.add_game(str(exe), base, config.NATIVE_PREFIX_NAME, "")
+
+    def _search(_term: str) -> TitleSearchResult:
+        return TitleSearchResult(results=[{"id": "v85", "title": cand_085}])
+
+    settings = SettingsManager()
+    svc = AutoMatchService(
+        search_fn=_search,
+        read_options_fn=lambda: (True, False, ""),
+        metadata_service=_FakeMetadataService(),
+        min_interval=0.0,
+    )
+
+    done: list[str] = []
+    skipped: list[str] = []
+    matched: list[str] = []
+    svc.matched.connect(lambda n, _vid: matched.append(n))
+    svc.skipped.connect(lambda n: skipped.append(n))
+    svc.finished.connect(lambda: done.append("ok"))
+
+    # 高于相似度（90% > 85%）时跳过
+    SettingsService.write(settings, "metadata.match_precision", 90)
+    assert svc.enqueue_names([base], save_local_meta=False) == 1
+    assert _wait_until(lambda: len(done) == 1)
+    assert skipped == [base]
+    assert matched == []
+
+    # 下一批降低到 85% 后应命中
+    SettingsService.write(settings, "metadata.match_precision", 85)
+    assert svc.enqueue_names([base], save_local_meta=False) == 1
+    assert _wait_until(lambda: len(done) == 2)
+    assert matched == [base]

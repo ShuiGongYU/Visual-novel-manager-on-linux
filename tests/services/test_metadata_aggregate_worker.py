@@ -75,3 +75,25 @@ def test_aggregate_worker_preserves_slow_provider_without_wall_clock_kill(qapp, 
     assert record.description == "BGM desc"
     assert record.detail.descriptions["ymgal"] == "YMGAL desc"
     assert set(record.source_ids) == {"vndb", "bangumi", "ymgal"}
+
+
+def test_aggregate_worker_auto_match_uses_configured_threshold():
+    base = "abcdefghijklmnopqrst"
+    cand_085 = "abcdefghijklmnopqzzz"  # 0.85
+
+    class _MatchProvider:
+        source = "vndb"
+
+        def search(self, _name: str):
+            return [MetadataHit(source="vndb", id="v1", title=cand_085)]
+
+        def fetch(self, item_id: str, cancel_event=None):
+            return MetadataRecord(source="vndb", id=item_id, title=cand_085)
+
+    worker_ok = MetadataAggregateWorker(base, match_threshold=0.85, providers={"vndb": _MatchProvider()})
+    rec_ok, reason_ok = worker_ok._auto_match_and_fetch("vndb", _MatchProvider(), [base])
+    assert rec_ok is not None and reason_ok == ""
+
+    worker_fail = MetadataAggregateWorker(base, match_threshold=0.90, providers={"vndb": _MatchProvider()})
+    rec_fail, reason_fail = worker_fail._auto_match_and_fetch("vndb", _MatchProvider(), [base])
+    assert rec_fail is None and reason_fail == "no_match"

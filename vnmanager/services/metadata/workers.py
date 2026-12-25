@@ -11,7 +11,11 @@ import requests
 from PySide6.QtCore import Signal
 
 from core import config
-from core.metadata.auto_match import TitleSearchError, pick_confident_match
+from core.metadata.auto_match import (
+    AUTO_MATCH_THRESHOLD,
+    TitleSearchError,
+    pick_confident_match,
+)
 from core.metadata.base import MetadataProvider
 from core.metadata.detail import DetailImage, GameDetail
 from core.metadata.matching import max_title_similarity, normalize_title
@@ -211,6 +215,7 @@ class MetadataAggregateWorker(ManagedThread):
         preferred_cover_source: str = "",
         preferred_cover_only: bool = False,
         replace_cover: bool = False,
+        match_threshold: float = AUTO_MATCH_THRESHOLD,
     ) -> None:
         super().__init__()
         self.game_name = str(game_name or "")
@@ -237,6 +242,7 @@ class MetadataAggregateWorker(ManagedThread):
         self.preferred_cover_source = str(preferred_cover_source or "").strip().lower()
         self.preferred_cover_only = bool(preferred_cover_only)
         self.replace_cover = bool(replace_cover)
+        self.match_threshold = float(match_threshold)
         self._cancel_event = threading.Event()
 
     def cancel(self) -> None:
@@ -339,7 +345,7 @@ class MetadataAggregateWorker(ManagedThread):
                 entries = [e for e in entries if str(e.get("id") or "").strip() != excluded]
             if not entries:
                 continue
-            match = pick_confident_match(term, entries)
+            match = pick_confident_match(term, entries, threshold=self.match_threshold)
             if match.matched_id:
                 rec = self._fetch_by_id(provider, match.matched_id)
                 if rec is not None:

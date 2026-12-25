@@ -1,6 +1,6 @@
 import time
 
-from PySide6.QtCore import QMetaObject, QObject
+from PySide6.QtCore import QMetaObject, QObject, QPointF, Qt
 from PySide6.QtTest import QTest
 
 from app import QML_DIR
@@ -206,3 +206,69 @@ def test_library_complete_metadata_menu_and_confirm(qapp, qml_engine, qml_create
     finally:
         qml_engine.warnings.disconnect(conn)
         auto_match._on_running_changed(False)
+
+
+def test_metadata_match_precision_slider_commits_on_release_and_keyboard(
+    qapp, qml_engine, qml_create, shell_fakes
+):
+    from services.settings_service import SettingsService
+
+    settings = SettingsManager()
+    SettingsService.write(settings, "metadata.match_precision", 85)
+    meta_vm = qml_engine.singletonInstance("vnmanager.app", "MetadataSettings")
+    assert meta_vm is not None
+
+    warnings: list[str] = []
+    conn = qml_engine.warnings.connect(lambda ws: warnings.extend(str(w) for w in ws))
+    try:
+        win, page = _open_metadata_settings(qml_create, shell_fakes)
+        slider = page.findChild(QObject, "metadataMatchPrecisionSlider")
+        value_label = page.findChild(QObject, "metadataMatchPrecisionValue")
+        assert slider is not None
+        assert value_label is not None
+        assert int(round(slider.property("value"))) == 85
+        assert value_label.property("text") == "85%"
+
+        # 字段优先级分组已移除
+        assert page.findChild(QObject, "resetMetadataPrioritiesButton") is None
+
+        # 拖动中只更新显示，不写入设置
+        slider.forceActiveFocus()
+        page_flick = slider.parentItem()
+        while page_flick is not None and page_flick.property("contentY") is None:
+            page_flick = page_flick.parentItem()
+        assert page_flick is not None
+        offset = slider.mapToItem(page_flick, QPointF(0, 0)).y() - page_flick.height() / 2
+        page_flick.setProperty("contentY", page_flick.property("contentY") + offset)
+        QTest.qWait(50)
+
+        def at(ratio):
+            return slider.mapToScene(QPointF(slider.width() * ratio, slider.height() / 2)).toPoint()
+
+        QTest.mousePress(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(0.5))
+        QTest.mouseMove(win, at(0.35))
+        QTest.mouseMove(win, at(0.2))
+        assert slider.property("pressed") is True
+        dragged = round(slider.property("value"))
+        assert 70 < dragged < 85
+        assert value_label.property("text") == f"{dragged}%"
+        assert SettingsService.read(settings, "metadata.match_precision") == 85
+
+        # 松手后写入设置
+        QTest.mouseRelease(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(0.2))
+        saved = SettingsService.read(settings, "metadata.match_precision")
+        assert saved == round(slider.property("value")) and 70 < saved < 85
+
+        # 外部值变化后滑块仍同步（绑定未失效）
+        meta_vm.matchPrecision = 92
+        assert _wait_until(lambda: int(round(slider.property("value"))) == 92)
+        assert value_label.property("text") == "92%"
+
+        # 键盘调节也能保存
+        slider.forceActiveFocus()
+        QTest.keyClick(win, Qt.Key.Key_Left)
+        assert SettingsService.read(settings, "metadata.match_precision") == 91
+        assert value_label.property("text") == "91%"
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)

@@ -486,6 +486,57 @@ SettingsPageBase {
                 onToggled: MetadataSettings.ymgalEnabled = checked
             }
         }
+
+        LFormRow {
+            label: qsTr("Match precision")
+            description: qsTr("Lower values match more games, but may also cause wrong matches.")
+
+            RowLayout {
+                spacing: Theme.spaceSm
+
+                LSlider {
+                    id: matchPrecisionSlider
+                    objectName: "metadataMatchPrecisionSlider"
+                    from: 70
+                    to: 100
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+
+                    Binding {
+                        target: matchPrecisionSlider
+                        property: "value"
+                        value: MetadataSettings.matchPrecision
+                        when: !matchPrecisionSlider.pressed
+                        restoreMode: Binding.RestoreNone
+                    }
+
+                    function commitValue() {
+                        var next = Math.round(value)
+                        if (next !== MetadataSettings.matchPrecision)
+                            MetadataSettings.matchPrecision = next
+                    }
+
+                    onPressedChanged: {
+                        if (!pressed)
+                            commitValue()
+                    }
+                    onMoved: {
+                        // 键盘调节不经过 pressed 状态切换
+                        if (!pressed)
+                            commitValue()
+                    }
+                }
+
+                Text {
+                    objectName: "metadataMatchPrecisionValue"
+                    Layout.preferredWidth: Theme.space3xl
+                    horizontalAlignment: Text.AlignRight
+                    text: Math.round(matchPrecisionSlider.value) + "%"
+                    font: Theme.numeric
+                    color: Theme.secondaryLabel
+                }
+            }
+        }
     }
 
     LFormSection {

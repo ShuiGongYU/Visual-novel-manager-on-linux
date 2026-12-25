@@ -8,6 +8,7 @@ from PySide6.QtCore import QLocale, QObject, Signal
 
 from core import config
 from core.game_manager import GameManager
+from core.metadata.auto_match import AUTO_MATCH_THRESHOLD
 from core.metadata.detail import GameDetail
 from core.metadata.detail_store import DetailStore
 from core.metadata.id_parser import parse_source_id
@@ -58,6 +59,7 @@ class _FetchRequest:
     auto_match_missing: bool = False
     preferred_cover_source: str = ""
     preferred_cover_only: bool = False
+    match_threshold: float = AUTO_MATCH_THRESHOLD
 
 
 class GameMetadataService(QObject):
@@ -178,7 +180,7 @@ class GameMetadataService(QObject):
         )
 
     @staticmethod
-    def _read_metadata_options() -> tuple[list[str], int, str]:
+    def _read_metadata_options() -> tuple[list[str], int, str, float]:
         settings = SettingsManager()
         enabled: list[str] = []
         source_keys = {
@@ -197,7 +199,13 @@ class GameMetadataService(QObject):
             )
         )
         language = GameMetadataService._resolve_language(settings)
-        return enabled, timeout_sec, language
+        return enabled, timeout_sec, language, GameMetadataService.read_match_threshold(settings)
+
+    @staticmethod
+    def read_match_threshold(settings: SettingsManager) -> float:
+        """将匹配精度百分比设置换算为相似度阈值。"""
+        path = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_MATCH_PRECISION}"
+        return SettingsService.read(settings, path) / 100.0
 
     def _spawn_worker(self, req: _FetchRequest) -> None:
         already_active = req.name in self._meta_workers
@@ -224,6 +232,7 @@ class GameMetadataService(QObject):
             preferred_cover_source=req.preferred_cover_source,
             preferred_cover_only=req.preferred_cover_only,
             replace_cover=req.replace_cover,
+            match_threshold=req.match_threshold,
         )
         self._meta_workers[req.name] = worker
         if not req.high_priority:
@@ -285,7 +294,7 @@ class GameMetadataService(QObject):
             self.metadata_failed.emit(name, "no_enabled_source")
             return
 
-        enabled, timeout_sec, language = self._read_metadata_options()
+        enabled, timeout_sec, language, match_threshold = self._read_metadata_options()
         merged_ids = dict(source_ids or {})
         card = GameManager.get_game(name) if name else None
         existing_detail: Optional[GameDetail] = None
@@ -346,6 +355,7 @@ class GameMetadataService(QObject):
             cover_locked=cover_locked,
             banner_locked=banner_locked,
             preferred_cover_source=preferred_cover_source,
+            match_threshold=match_threshold,
         )
         self._enqueue_or_start(req)
 
@@ -470,7 +480,7 @@ class GameMetadataService(QObject):
             if banner_locked and old_banner.local_path:
                 preview_detail.banner = old_banner
 
-        enabled_cfg, timeout_sec, language = self._read_metadata_options()
+        enabled_cfg, timeout_sec, language, match_threshold = self._read_metadata_options()
         orders = effective_field_priorities(language)
         eff_og = resolve_effective_original_title(preview_card, preview_detail, orders["name"])
         eff_devs = resolve_effective_developers(preview_card, preview_detail, orders["developers"])
@@ -536,6 +546,7 @@ class GameMetadataService(QObject):
             auto_match_missing=True,
             preferred_cover_source=preferred_cover_source,
             preferred_cover_only=preferred_cover_only,
+            match_threshold=match_threshold,
         )
         self._enqueue_or_start(req)
         # 本地改动已生效，不等联网结果
@@ -655,7 +666,7 @@ class GameMetadataService(QObject):
                     self._pump_batch()
                     return
 
-            _, _, language = self._read_metadata_options()
+            _, _, language, _ = self._read_metadata_options()
             orders = effective_field_priorities(language)
             if "original_title" not in game_card.meta_locks:
                 eff_og = (

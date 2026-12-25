@@ -1,7 +1,7 @@
 import logging
 from typing import Any, Optional
 
-from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
+from PySide6.QtCore import Property, QCoreApplication, QObject, Signal
 
 from core import config
 from core.settings_manager import SettingsManager
@@ -18,6 +18,7 @@ _KEY_TOKEN = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TO
 _KEY_BGM_AUTO_SYNC = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE}"
 _KEY_BLUR = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BLUR_SENSITIVE}"
 _KEY_TITLE_LANGUAGE = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TITLE_LANGUAGE}"
+_KEY_MATCH_PRECISION = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_MATCH_PRECISION}"
 
 
 class MetadataSettingsViewModel(QObject):
@@ -140,3 +141,18 @@ class MetadataSettingsViewModel(QObject):
         ]
 
     titleLanguageOptions = Property("QVariantList", get_title_language_options, notify=changed)
+
+    def get_match_precision(self) -> int:
+        return int(self._read(_KEY_MATCH_PRECISION))
+
+    def set_match_precision(self, value: int) -> None:
+        try:
+            normalized = int(value)
+            if normalized == self.get_match_precision():
+                return
+            self._write(_KEY_MATCH_PRECISION, normalized)
+        except (TypeError, ValueError) as exc:
+            logger.warning("忽略非法匹配精度设置 %r: %s", value, exc)
+            self.changed.emit()
+
+    matchPrecision = Property(int, get_match_precision, set_match_precision, notify=changed)

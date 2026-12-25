@@ -47,25 +47,30 @@ def test_pick_confident_match_exact_and_aliases():
 
 
 def test_pick_confident_match_threshold_boundary():
-    # 构造长度 25 的字符串，修改 2 个字符：ratio = 46 / 50 = 0.92
-    base = "abcdefghijklmnopqrstuvwxy"
-    near = "abcdefghijklmnopqrstuvwxz"  # 48/50 = 0.96
-    exact_092 = "abcdefghijklmnopqrstuvwzz"  # 46/50 = 0.92
-    below_092 = "abcdefghijklmnopqrstuvzzz"  # 44/50 = 0.88
+    # 构造长度 20 的字符串：3 处不同 ratio = 34/40 = 0.85，4 处不同 ratio = 32/40 = 0.80
+    base = "abcdefghijklmnopqrst"
+    near = "abcdefghijklmnopqrsz"  # 38/40 = 0.95
+    exact_085 = "abcdefghijklmnopqzzz"  # 34/40 = 0.85
+    below_085 = "abcdefghijklmnopzzzz"  # 32/40 = 0.80
 
-    assert AUTO_MATCH_THRESHOLD == 0.92
-    assert title_similarity(base, exact_092) == 0.92
-    assert title_similarity(base, below_092) < 0.92
+    assert AUTO_MATCH_THRESHOLD == 0.85
+    assert title_similarity(base, exact_085) == 0.85
+    assert title_similarity(base, below_085) == 0.80
 
-    pass_res = pick_confident_match(base, [{"id": "v1", "title": exact_092}])
+    pass_res = pick_confident_match(base, [{"id": "v1", "title": exact_085}])
     assert pass_res.vndb_id == "v1"
-    assert pass_res.score == 0.92
+    assert pass_res.score == 0.85
 
-    fail_res = pick_confident_match(base, [{"id": "v1", "title": below_092}])
+    fail_res = pick_confident_match(base, [{"id": "v1", "title": below_085}])
     assert fail_res.vndb_id is None
     assert fail_res.reason == "below_threshold"
 
-    # 0.96 只有一个候选时也通过
+    # 显式传入更高阈值时 0.85 被拒绝
+    strict_fail = pick_confident_match(base, [{"id": "v1", "title": exact_085}], threshold=0.90)
+    assert strict_fail.vndb_id is None
+    assert strict_fail.reason == "below_threshold"
+
+    # 0.95 只有一个候选时也通过
     single_ok = pick_confident_match(base, [{"id": "v1", "title": near}])
     assert single_ok.vndb_id == "v1"
 
