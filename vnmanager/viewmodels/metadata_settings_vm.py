@@ -24,6 +24,7 @@ _KEY_TOKEN = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TO
 _KEY_BGM_AUTO_SYNC = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE}"
 _KEY_PRIORITIES = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}"
 _KEY_BLUR = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BLUR_SENSITIVE}"
+_KEY_TITLE_LANGUAGE = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TITLE_LANGUAGE}"
 
 
 class MetadataSettingsViewModel(QObject):
@@ -133,6 +134,31 @@ class MetadataSettingsViewModel(QObject):
     blurSensitiveImages = Property(
         bool, get_blur_sensitive_images, set_blur_sensitive_images, notify=changed
     )
+
+    def get_title_language(self) -> str:
+        return str(self._read(_KEY_TITLE_LANGUAGE) or config.DEFAULT_TITLE_LANGUAGE)
+
+    def set_title_language(self, value: str) -> None:
+        raw = str(value or "").strip()
+        if raw not in config.TITLE_LANGUAGES:
+            logger.warning("忽略非法标题语言设置 %r", value)
+            self.changed.emit()
+            return
+        if raw == self.get_title_language():
+            return
+        self._write(_KEY_TITLE_LANGUAGE, raw)
+
+    titleLanguage = Property(str, get_title_language, set_title_language, notify=changed)
+
+    def get_title_language_options(self) -> list[dict[str, str]]:
+        return [
+            {"value": "follow_app", "label": self._tr("Follow App Language")},
+            {"value": "zh", "label": self._tr("Chinese")},
+            {"value": "ja", "label": self._tr("Japanese Original")},
+            {"value": "en", "label": self._tr("English")},
+        ]
+
+    titleLanguageOptions = Property("QVariantList", get_title_language_options, notify=changed)
 
     def get_field_priorities(self) -> list[dict[str, Any]]:
         priorities = normalize_field_priorities(self._read(_KEY_PRIORITIES))

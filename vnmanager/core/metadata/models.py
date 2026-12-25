@@ -30,6 +30,8 @@ class MetadataRecord:
     title: str = ""
     original_title: str = ""
     cn_title: str = ""
+    en_title: str = ""
+    latin_title: str = ""
     description: str = ""
     release_date: str = ""
     rating: float = 0.0
@@ -44,6 +46,8 @@ class MetadataRecord:
         self.title = str(self.title or "").strip()
         self.original_title = str(self.original_title or "").strip()
         self.cn_title = str(self.cn_title or "").strip()
+        self.en_title = str(self.en_title or "").strip()
+        self.latin_title = str(self.latin_title or "").strip()
         self.description = str(self.description or "").strip()
         self.release_date = str(self.release_date or "").strip()
         self.cover_url = str(self.cover_url or "").strip()

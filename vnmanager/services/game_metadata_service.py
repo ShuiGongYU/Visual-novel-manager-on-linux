@@ -19,9 +19,11 @@ from core.metadata.merger import (
 from core.metadata.models import MetadataRecord
 from core.metadata.rate_limiter import SlidingWindowRateLimiter, get_vndb_rate_limiter
 from core.metadata.user_overrides import (
+    is_manual_name,
     normalize_lock_value,
     normalize_meta_field_sources,
     normalize_meta_locked_sources,
+    resolve_display_title,
     resolve_effective_developers,
     resolve_effective_original_title,
 )
@@ -136,6 +138,54 @@ class GameMetadataService(QObject):
             return raw_lang
         # 界面语言为空表示跟随系统，与 LanguageManager.apply 使用相同的 QLocale()
         return QLocale().name()
+
+    @staticmethod
+    def read_title_display_context(
+        settings: Optional[SettingsManager] = None,
+    ) -> tuple[str, str, list[str]]:
+        """一次性读取 (title_language, app_language, name_order)，避免逐游戏重复读设置。"""
+        cfg = settings if settings is not None else SettingsManager()
+        title_lang = str(
+            SettingsService.read(
+                cfg,
+                f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TITLE_LANGUAGE}",
+            )
+            or config.DEFAULT_TITLE_LANGUAGE
+        )
+        app_lang = GameMetadataService._resolve_language(cfg)
+        priorities = SettingsService.read(
+            cfg,
+            f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}",
+        )
+        name_order = effective_field_priorities(app_lang, priorities)["name"]
+        return title_lang, app_lang, name_order
+
+    @staticmethod
+    def resolve_card_display_title(
+        card: Any,
+        *,
+        context: tuple[str, str, list[str]],
+        detail_store: Optional[DetailStore] = None,
+        detail: Optional[GameDetail] = None,
+    ) -> str:
+        """按已读取的标题显示上下文解析卡片标题；手动命名跳过详情读取。"""
+        if is_manual_name(card):
+            return str(card.name or "")
+        title_lang, app_lang, name_order = context
+        loaded_detail = detail
+        if loaded_detail is None:
+            if card.detail_id:
+                store = detail_store or DetailStore()
+                loaded_detail = store.load(card.detail_id)
+            else:
+                loaded_detail = GameDetail()
+        return resolve_display_title(
+            card,
+            loaded_detail,
+            title_language=title_lang,
+            app_language=app_lang,
+            name_order=name_order,
+        )
 
     @staticmethod
     def _read_metadata_options() -> tuple[list[str], dict[str, list[str]], int, str]:

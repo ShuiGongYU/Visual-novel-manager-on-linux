@@ -80,10 +80,11 @@ def _is_sensitive_image(img: Any) -> bool:
     return sexual >= SENSITIVE_IMAGE_THRESHOLD or violence >= SENSITIVE_IMAGE_THRESHOLD
 
 
-def _extract_titles(vn: dict[str, Any]) -> tuple[str, str, str]:
+def _extract_titles(vn: dict[str, Any]) -> tuple[str, str, str, str]:
     main_title = str(vn.get("title") or "").strip()
     original_title = ""
     cn_title = ""
+    en_title = ""
     titles = vn.get("titles") or []
     if isinstance(titles, list):
         for entry in titles:
@@ -97,9 +98,11 @@ def _extract_titles(vn: dict[str, Any]) -> tuple[str, str, str]:
                 original_title = text
             elif lang in _ZH_LANGS and not cn_title:
                 cn_title = text
+            elif lang == "en" and not en_title:
+                en_title = text
     if not original_title:
         original_title = main_title
-    return main_title, original_title, cn_title
+    return main_title, original_title, cn_title, en_title
 
 
 def _extract_developers(vn: dict[str, Any]) -> list[str]:
@@ -367,7 +370,7 @@ class VndbProvider:
             vid = str(vn.get("id") or "").strip()
             if not vid:
                 continue
-            main_title, original_title, cn_title = _extract_titles(vn)
+            main_title, original_title, cn_title, _ = _extract_titles(vn)
             raw_image = vn.get("image")
             cover_url = str(raw_image.get("url") or "").strip() if isinstance(raw_image, dict) else ""
             hits.append(
@@ -520,7 +523,7 @@ class VndbProvider:
 
         vn = results[0]
         resolved_id = str(vn.get("id") or vid).strip()
-        main_title, original_title, cn_title = _extract_titles(vn)
+        main_title, original_title, cn_title, en_title = _extract_titles(vn)
         raw_rating = _to_float(vn.get("rating"), 0.0)
         rating = round(raw_rating / 10.0, 2) if raw_rating > 10 else raw_rating
 
@@ -575,6 +578,9 @@ class VndbProvider:
             title=main_title or original_title,
             original_title=original_title,
             cn_title=cn_title,
+            en_title=en_title,
+            # VNDB 主标题即罗马字标题
+            latin_title=main_title,
             description=description,
             release_date=release_date,
             rating=rating,

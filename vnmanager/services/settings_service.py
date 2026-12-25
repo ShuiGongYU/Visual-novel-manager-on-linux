@@ -134,6 +134,9 @@ _SCHEMA: dict[str, SettingRule] = {
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_ENABLED): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_YMGAL_ENABLED): _bool(True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BLUR_SENSITIVE): _bool(True),
+    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_TITLE_LANGUAGE): SettingRule(
+        "enum", config.DEFAULT_TITLE_LANGUAGE, choices=config.TITLE_LANGUAGES
+    ),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_TIMEOUT): _int(10, 1, 120),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_TOKEN): _str(strip=True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE): _bool(True),

@@ -344,3 +344,97 @@ def test_auto_values_keep_merged_choice_instead_of_name_priority():
     card.meta_field_sources = {"release_date": "bangumi", "tags": "bangumi"}
     assert resolve_effective_release_date(card, detail) == "2020-06-20"
     assert [t.name for t in resolve_effective_tags(card, detail)] == ["机器人"]
+
+
+def test_resolve_display_title_languages_and_fallbacks():
+    from core.metadata.user_overrides import effective_title_language, resolve_display_title
+
+    assert effective_title_language("follow_app", "zh_CN") == "zh"
+    assert effective_title_language("follow_app", "en_US") == "en"
+    assert effective_title_language("ja", "zh_CN") == "ja"
+    assert effective_title_language("invalid", "zh_CN") == "zh"
+
+    detail = GameDetail(
+        source_values={
+            "original_title": {"vndb": "サマポケ", "bangumi": "Summer Pockets JP"},
+            "cn_title": {"vndb": "夏日口袋(V)", "bangumi": "夏日口袋(B)"},
+            "en_title": {"vndb": "Summer Pockets EN"},
+            "latin_title": {"vndb": "Summer Pockets Latin"},
+        }
+    )
+    card = GameCard(
+        name="SummerPockets",
+        path="/games/SummerPockets/SummerPockets.exe",
+        prefix="p",
+        vndb="v20424",
+    )
+
+    assert resolve_display_title(card, detail, title_language="zh", app_language="zh_CN", name_order=("bangumi", "vndb")) == "夏日口袋(B)"
+    assert resolve_display_title(card, detail, title_language="zh", app_language="zh_CN", name_order=("vndb", "bangumi")) == "夏日口袋(V)"
+    assert resolve_display_title(card, detail, title_language="ja", app_language="en", name_order=("vndb", "bangumi")) == "サマポケ"
+    assert resolve_display_title(card, detail, title_language="en", app_language="zh_CN", name_order=("vndb", "bangumi")) == "Summer Pockets EN"
+    assert resolve_display_title(card, detail, title_language="follow_app", app_language="zh_CN", name_order=("bangumi", "vndb")) == "夏日口袋(B)"
+    assert resolve_display_title(card, detail, title_language="follow_app", app_language="en_US", name_order=("vndb", "bangumi")) == "Summer Pockets EN"
+
+    # 锁定原名时日文原名模式使用锁定值
+    card.meta_locks = {"original_title": "Custom JP"}
+    assert resolve_display_title(card, detail, title_language="ja", name_order=("vndb",)) == "Custom JP"
+
+    # 英文缺失时回退罗马字 -> 原名 -> 条目名
+    no_en = GameDetail(
+        source_values={
+            "original_title": {"vndb": "原名"},
+            "latin_title": {"vndb": "Romaji"},
+        }
+    )
+    assert resolve_display_title(card, no_en, title_language="en", name_order=("vndb",)) == "Romaji"
+
+    no_latin = GameDetail(source_values={"original_title": {"vndb": "原名"}})
+    card_unlocked = GameCard(
+        name="SummerPockets",
+        path="/games/SummerPockets/game.exe",
+        prefix="p",
+        vndb="v20424",
+    )
+    assert resolve_display_title(card_unlocked, no_latin, title_language="en", name_order=("vndb",)) == "原名"
+    assert resolve_display_title(card_unlocked, GameDetail(), title_language="zh", name_order=("vndb",)) == "SummerPockets"
+
+
+def test_manual_name_flag_and_path_inference():
+    from core.metadata.user_overrides import (
+        format_display_subtitle,
+        is_auto_named_by_path,
+        is_manual_name,
+        resolve_display_title,
+    )
+
+    assert is_auto_named_by_path("clannad", "/games/[Key] CLANNAD ver 1.2/game.exe") is True
+    assert is_auto_named_by_path("game", "/games/folder/GAME.exe") is True
+    assert is_auto_named_by_path("My Custom Name", "/games/folder/game.exe") is False
+
+    # 旧数据无 manual_name 时反序列化为 None，按路径推断
+    legacy_auto = GameCard.from_dict(
+        "CLANNAD", {"path": "/games/[Key] CLANNAD/game.exe", "prefix": "p", "vndb": "v4"}
+    )
+    assert legacy_auto.manual_name is None
+    assert is_manual_name(legacy_auto) is False
+
+    legacy_manual = GameCard.from_dict(
+        "我的最爱", {"path": "/games/some_dir/run.exe", "prefix": "p", "vndb": "v4"}
+    )
+    assert legacy_manual.manual_name is None
+    assert is_manual_name(legacy_manual) is True
+
+    detail = GameDetail(source_values={"cn_title": {"vndb": "团子大家族"}})
+    assert resolve_display_title(legacy_manual, detail, title_language="zh") == "我的最爱"
+    assert resolve_display_title(legacy_auto, detail, title_language="zh") == "团子大家族"
+
+    # 显式标记优先级高于路径推断
+    explicit_manual = GameCard(
+        name="game", path="/games/game/game.exe", prefix="p", vndb="v1", manual_name=True
+    )
+    assert is_manual_name(explicit_manual) is True
+    assert resolve_display_title(explicit_manual, detail, title_language="zh") == "game"
+
+    assert format_display_subtitle(["Key", "VisualArts"], "wine-p") == "Key, VisualArts"
+    assert format_display_subtitle([], "wine-p") == "wine-p"

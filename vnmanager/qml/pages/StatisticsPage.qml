@@ -287,7 +287,7 @@ Item {
                         objectName: "statsAppCombo"
                         Layout.fillWidth: true
                         sourceItem: root.backdropSource
-                        model: Stats.apps
+                        model: Stats.appLabels
                         currentIndex: Stats.appIndex
                         onActivated: function(idx) {
                             Stats.selectApp(idx)

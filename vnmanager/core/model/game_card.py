@@ -113,6 +113,7 @@ class GameCard:
     layout_source_url: str = ""
     last_played: str = ""
     ogtitle: str = ""
+    manual_name: Optional[bool] = None
     envvar: Dict[str, str] = field(default_factory=dict)
     dlloverride: Dict[str, str] = field(default_factory=dict)
     gamescope: GameScope = field(default_factory=GameScope)
@@ -154,6 +155,8 @@ class GameCard:
         self.detail_id = str(self.detail_id or "").strip()
         self.comment = str(self.comment or "")
         self.private_comment = self.private_comment is True
+        if not isinstance(self.manual_name, bool):
+            self.manual_name = None
         try:
             self.my_rating = min(10, max(0, int(self.my_rating or 0)))
         except (TypeError, ValueError, OverflowError):

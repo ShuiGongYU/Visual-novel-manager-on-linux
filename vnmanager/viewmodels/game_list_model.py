@@ -14,10 +14,13 @@ from PySide6.QtCore import (
 )
 
 from core.game_manager import GameManager
+from core.metadata.detail_store import DetailStore
+from core.metadata.user_overrides import format_display_subtitle
 from core.model.game_card import GameCard
 from core.prefix_manager import PrefixManager
 from core.system_utils import SystemUtils
 from core.timetracker.log_manager import LogManager
+from services.game_metadata_service import GameMetadataService
 from services.game_process_manager import GameProcessManager
 
 logger = logging.getLogger(__name__)
@@ -51,6 +54,8 @@ class GameEntry:
     is_running: bool
     is_wine: bool
     vndb: str
+    display_name: str = ""
+    subtitle: str = ""
 
 
 class GameListModel(QAbstractListModel):
@@ -68,6 +73,8 @@ class GameListModel(QAbstractListModel):
     PlaytimeTextRole = Qt.ItemDataRole.UserRole + 10
     IsRunningRole = Qt.ItemDataRole.UserRole + 11
     IsWineRole = Qt.ItemDataRole.UserRole + 12
+    DisplayNameRole = Qt.ItemDataRole.UserRole + 13
+    SubtitleRole = Qt.ItemDataRole.UserRole + 14
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -96,6 +103,8 @@ class GameListModel(QAbstractListModel):
             self.PlaytimeTextRole: b"playtimeText",
             self.IsRunningRole: b"isRunning",
             self.IsWineRole: b"isWine",
+            self.DisplayNameRole: b"displayName",
+            self.SubtitleRole: b"subtitle",
         }
 
     def data(
@@ -133,6 +142,10 @@ class GameListModel(QAbstractListModel):
             return entry.is_running
         if role == self.IsWineRole:
             return entry.is_wine
+        if role == self.DisplayNameRole:
+            return entry.display_name or entry.name
+        if role == self.SubtitleRole:
+            return entry.subtitle
         return None
 
     def item_at(self, row: int) -> Optional[GameEntry]:
@@ -166,15 +179,21 @@ class GameListModel(QAbstractListModel):
         log_mgr: LogManager,
         playtime_cache: dict[str, int],
         process_mgr: GameProcessManager,
+        title_context: tuple[str, str, list[str]],
+        detail_store: DetailStore,
     ) -> GameEntry:
         log_name = log_mgr.get_log_name_from_path(card)
         if log_name not in playtime_cache:
             playtime_cache[log_name] = log_mgr.get_total_app_playtime(log_name)
         total_seconds = playtime_cache[log_name]
+        display_name = GameMetadataService.resolve_card_display_title(
+            card, context=title_context, detail_store=detail_store
+        )
+        prefix = card.prefix or ""
         return GameEntry(
             name=card.name,
             cover_url=self._build_cover_url(card),
-            prefix=card.prefix or "",
+            prefix=prefix,
             path=card.path or "",
             status=card.status,
             tags=list(card.tags),
@@ -185,6 +204,8 @@ class GameListModel(QAbstractListModel):
             is_running=process_mgr.is_game_running(card.name),
             is_wine=PrefixManager.is_wine_game(card),
             vndb=card.vndb or "",
+            display_name=display_name,
+            subtitle=format_display_subtitle(card.developers, prefix),
         )
 
     def _rebuild_index(self) -> None:
@@ -195,9 +216,13 @@ class GameListModel(QAbstractListModel):
         log_mgr = LogManager()
         playtime_cache: dict[str, int] = {}
         process_mgr = GameProcessManager.get_instance()
+        title_context = GameMetadataService.read_title_display_context()
+        detail_store = DetailStore()
 
         new_items = [
-            self._build_entry(card, log_mgr, playtime_cache, process_mgr)
+            self._build_entry(
+                card, log_mgr, playtime_cache, process_mgr, title_context, detail_store
+            )
             for card in games.values()
         ]
 
@@ -214,7 +239,9 @@ class GameListModel(QAbstractListModel):
 
         log_mgr = LogManager()
         process_mgr = GameProcessManager.get_instance()
-        entry = self._build_entry(card, log_mgr, {}, process_mgr)
+        title_context = GameMetadataService.read_title_display_context()
+        detail_store = DetailStore()
+        entry = self._build_entry(card, log_mgr, {}, process_mgr, title_context, detail_store)
 
         row = self._index_by_name.get(name)
         if row is not None:
@@ -319,6 +346,10 @@ class ContinueGamesModel(QAbstractListModel):
             return entry.is_running
         if role == GameListModel.IsWineRole:
             return entry.is_wine
+        if role == GameListModel.DisplayNameRole:
+            return entry.display_name or entry.name
+        if role == GameListModel.SubtitleRole:
+            return entry.subtitle
         return None
 
     def rebuild(self, *_args: Any) -> None:

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 import re
 from typing import Any, Iterable, Optional, Sequence
 
 from core.metadata.detail import DetailTag, GameDetail
+from core.metadata.tag_translation import is_chinese_language
 from core.model.game_card import GameCard, normalize_str_list
 
 SUPPORTED_META_SOURCES: tuple[str, ...] = ("vndb", "bangumi", "ymgal")
@@ -333,3 +335,91 @@ def has_effective_detail(card: Optional[GameCard], detail: GameDetail) -> bool:
         elif isinstance(val, list) and val:
             return True
     return False
+
+
+def is_auto_named_by_path(name: str, path: str) -> bool:
+    """判断游戏名是否与可执行文件 stem 或任一上级目录名（原样或提取后）一致。"""
+    from core.importing.name_extractor import NameExtractor
+
+    clean_name = str(name or "").strip()
+    clean_path = str(path or "").strip()
+    if not clean_name or not clean_path:
+        return False
+
+    name_forms = {clean_name.casefold()}
+    extracted_name = NameExtractor.extract(clean_name)
+    if extracted_name:
+        name_forms.add(extracted_name.casefold())
+
+    p = Path(clean_path)
+    candidates: list[str] = []
+    if p.stem:
+        candidates.append(p.stem)
+    for parent in p.parents:
+        if parent.name:
+            candidates.append(parent.name)
+
+    for raw in candidates:
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        if stripped.casefold() in name_forms:
+            return True
+        extracted = NameExtractor.extract(stripped)
+        if extracted and extracted.casefold() in name_forms:
+            return True
+    return False
+
+
+def is_manual_name(card: Optional[GameCard]) -> bool:
+    """三态标记优先；旧数据（None）按路径推断是否手动命名。"""
+    if card is None:
+        return False
+    if isinstance(card.manual_name, bool):
+        return card.manual_name
+    return not is_auto_named_by_path(card.name, card.path)
+
+
+def effective_title_language(title_language: str, app_language: str) -> str:
+    """将标题语言设置解析为实际使用的 zh / ja / en。"""
+    raw = str(title_language or "").strip()
+    if raw in ("zh", "ja", "en"):
+        return raw
+    return "zh" if is_chinese_language(app_language) else "en"
+
+
+def resolve_display_title(
+    card: Optional[GameCard],
+    detail: GameDetail,
+    *,
+    title_language: str = "follow_app",
+    app_language: str = "",
+    name_order: Optional[Sequence[str]] = None,
+) -> str:
+    """解析用于展示的游戏标题；手动命名始终保留条目名。"""
+    if card is None:
+        return ""
+    fallback = str(card.name or "")
+    if is_manual_name(card):
+        return fallback
+
+    order = tuple(name_order) if name_order else SUPPORTED_META_SOURCES
+    lang = effective_title_language(title_language, app_language)
+    orig = resolve_effective_original_title(card, detail, order)
+
+    if lang == "ja":
+        return orig or fallback
+    fields = ("cn_title",) if lang == "zh" else ("en_title", "latin_title")
+    for field_name in fields:
+        picked = _pick_source_value(card, detail, field_name, order)
+        if picked:
+            return str(picked)
+    return orig or fallback
+
+
+def format_display_subtitle(developers: Sequence[str], prefix: str) -> str:
+    """副标题优先显示逗号连接的开发商，无开发商时回退前缀。"""
+    cleaned = [str(d or "").strip() for d in (developers or ()) if str(d or "").strip()]
+    if cleaned:
+        return ", ".join(cleaned)
+    return str(prefix or "")

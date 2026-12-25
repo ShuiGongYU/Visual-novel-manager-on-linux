@@ -221,6 +221,7 @@ def create_main_window(
     collections_vm.foldersChanged.connect(library_vm.syncFolders)
     metadata_settings.changed.connect(accounts_vm.refresh)
     metadata_settings.changed.connect(game_detail.refresh)
+    metadata_settings.changed.connect(library_vm.refresh)
     game_editor.savedataManagementRequested.connect(savedata_management.requestWindow)
     gdrive_auth.loggedIn.connect(app_settings.refreshGdrive)
     game_editor.saved.connect(library_vm.onGameSaved)

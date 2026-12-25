@@ -205,6 +205,10 @@ class CollectionGamesModel(_SyncedListModel):
             return entry.is_running
         if role == GameListModel.IsWineRole:
             return entry.is_wine
+        if role == GameListModel.DisplayNameRole:
+            return entry.display_name or entry.name
+        if role == GameListModel.SubtitleRole:
+            return entry.subtitle
         return None
 
     def set_entries(self, collection_id: str, entries: list[GameEntry]) -> None:
@@ -223,10 +227,11 @@ class CollectionGamePickerModel(QAbstractListModel):
     NameRole = Qt.ItemDataRole.UserRole + 1
     PrefixRole = Qt.ItemDataRole.UserRole + 2
     CheckedRole = Qt.ItemDataRole.UserRole + 3
+    DisplayNameRole = Qt.ItemDataRole.UserRole + 4
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self._all_entries: list[tuple[str, str]] = []
+        self._all_entries: list[tuple[str, str, str]] = []
         self._checked_names: set[str] = set()
         self._search_query = ""
         self._visible_indices: list[int] = []
@@ -244,6 +249,7 @@ class CollectionGamePickerModel(QAbstractListModel):
             self.NameRole: b"name",
             self.PrefixRole: b"prefix",
             self.CheckedRole: b"checked",
+            self.DisplayNameRole: b"displayName",
         }
 
     def data(
@@ -256,9 +262,11 @@ class CollectionGamePickerModel(QAbstractListModel):
         row = index.row()
         if row < 0 or row >= len(self._visible_indices):
             return None
-        name, prefix = self._all_entries[self._visible_indices[row]]
-        if role in (self.NameRole, Qt.ItemDataRole.DisplayRole):
+        name, prefix, display_name = self._all_entries[self._visible_indices[row]]
+        if role == self.NameRole:
             return name
+        if role in (self.DisplayNameRole, Qt.ItemDataRole.DisplayRole):
+            return display_name or name
         if role == self.PrefixRole:
             return prefix
         if role == self.CheckedRole:
@@ -272,12 +280,17 @@ class CollectionGamePickerModel(QAbstractListModel):
         else:
             q = self._search_query
             self._visible_indices = [
-                i for i, (name, _) in enumerate(self._all_entries) if q in name.lower()
+                i
+                for i, (name, _, display_name) in enumerate(self._all_entries)
+                if q in name.lower() or q in (display_name or name).lower()
             ]
         self.endResetModel()
 
-    def load(self, entries: list[tuple[str, str]], checked_names: set[str]) -> None:
-        self._all_entries = sorted(entries, key=lambda item: item[0].lower())
+    def load(self, entries: list[tuple[str, str] | tuple[str, str, str]], checked_names: set[str]) -> None:
+        normalized: list[tuple[str, str, str]] = [
+            (e[0], e[1], e[2] if len(e) > 2 else e[0]) for e in entries
+        ]
+        self._all_entries = sorted(normalized, key=lambda item: (item[2] or item[0]).lower())
         self._checked_names = set(checked_names)
         self._search_query = ""
         self._rebuild_visible()
@@ -292,7 +305,7 @@ class CollectionGamePickerModel(QAbstractListModel):
     def toggle_row(self, row: int) -> None:
         if row < 0 or row >= len(self._visible_indices):
             return
-        name, _ = self._all_entries[self._visible_indices[row]]
+        name, _, _ = self._all_entries[self._visible_indices[row]]
         if name in self._checked_names:
             self._checked_names.remove(name)
         else:
@@ -301,7 +314,7 @@ class CollectionGamePickerModel(QAbstractListModel):
         self.dataChanged.emit(idx, idx, [self.CheckedRole])
 
     def selected_names(self) -> list[str]:
-        return [name for name, _ in self._all_entries if name in self._checked_names]
+        return [name for name, _, _ in self._all_entries if name in self._checked_names]
 
 
 class CollectionsViewModel(QObject):
@@ -481,7 +494,11 @@ class CollectionsViewModel(QObject):
                 if (entry := self._game_list.entry_by_name(gname)) is not None
             ]
             if query:
-                entries = [e for e in entries if query in e.name.lower()]
+                entries = [
+                    e
+                    for e in entries
+                    if query in e.name.lower() or query in (e.display_name or e.name).lower()
+                ]
             self._current_games_model.set_entries(self._current_id, entries)
         else:
             self._current_games_model.set_entries("", [])
@@ -718,7 +735,7 @@ class CollectionsViewModel(QObject):
     def openPicker(self, collection_id: str) -> None:
         self._picker_collection_id = collection_id or ""
         entries = [
-            (entry.name, entry.prefix)
+            (entry.name, entry.prefix, entry.display_name or entry.name)
             for row in range(self._game_list.rowCount())
             if (entry := self._game_list.item_at(row)) is not None
         ]

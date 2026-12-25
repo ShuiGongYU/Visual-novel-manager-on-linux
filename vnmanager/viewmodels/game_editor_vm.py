@@ -16,6 +16,7 @@ from PySide6.QtCore import (
 
 from core import config
 from core.game_manager import GameManager
+from core.metadata.user_overrides import is_auto_named_by_path
 from core.model.game_card import GameCard, SavedataConfig
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.prefix_manager import PrefixManager
@@ -872,6 +873,9 @@ class GameEditorViewModel(QObject):
 
         try:
             if is_new_game:
+                self._current_card.manual_name = not is_auto_named_by_path(
+                    self._current_card.name, self._current_card.path
+                )
                 logger.debug("Creating game: %s", self._current_card.name)
                 GameManager.add_game(
                     exe=self._current_card.path,
@@ -887,6 +891,10 @@ class GameEditorViewModel(QObject):
                 self._set_mode("edit")
             else:
                 logger.debug("Updating game: %s", original_name)
+                if new_name != original_name:
+                    self._current_card.manual_name = True
+                elif latest_json_card is not None:
+                    self._current_card.manual_name = latest_json_card.manual_name
                 if latest_json_card is not None:
                     self._current_card.status = latest_json_card.status
                     self._current_card.tags = list(latest_json_card.tags)

@@ -418,6 +418,31 @@ SettingsPageBase {
         title: qsTr("Display")
 
         LFormRow {
+            label: qsTr("Game title language")
+            description: qsTr("Choose which matched title to display on cards and pages. Manually edited names are always preserved.")
+            LComboBox {
+                id: titleLanguageCombo
+                objectName: "metadataTitleLanguageCombo"
+                sourceItem: root.backdropSource
+                model: MetadataSettings.titleLanguageOptions
+                textRole: "label"
+                valueRole: "value"
+                currentIndex: {
+                    var opts = MetadataSettings.titleLanguageOptions
+                    for (var i = 0; i < opts.length; ++i) {
+                        if (opts[i].value === MetadataSettings.titleLanguage)
+                            return i
+                    }
+                    return 0
+                }
+                onActivated: {
+                    if (currentValue !== undefined)
+                        MetadataSettings.titleLanguage = String(currentValue)
+                }
+            }
+        }
+
+        LFormRow {
             label: qsTr("Blur sensitive images")
             description: qsTr("Blur images flagged as sensitive by default; click an image to reveal it for the current session.")
             LSwitch {

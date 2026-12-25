@@ -241,6 +241,12 @@ def merge_details(
         orig = rec.original_title or rec.title
         if orig:
             _set_sv("original_title", src, orig.strip())
+        if rec.cn_title:
+            _set_sv("cn_title", src, rec.cn_title.strip())
+        if rec.en_title:
+            _set_sv("en_title", src, rec.en_title.strip())
+        if rec.latin_title:
+            _set_sv("latin_title", src, rec.latin_title.strip())
         if rec.developers:
             _set_sv("developers", src, list(rec.developers))
         rel_date = (rec.detail.release_date if rec.detail else "") or rec.release_date

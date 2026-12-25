@@ -11,7 +11,10 @@ from PySide6.QtCore import (
 )
 
 from core.config import QT_TRANSLATE_NOOP
+from core.game_manager import GameManager
+from core.metadata.detail_store import DetailStore
 from core.timetracker.log_manager import LogManager
+from services.game_metadata_service import GameMetadataService
 from viewmodels.language_manager import LanguageManager
 
 logger = logging.getLogger(__name__)
@@ -47,6 +50,8 @@ class StatsViewModel(QObject):
         self._on_refresh_entries = on_refresh_entries
 
         self._apps: list[str] = []
+        self._app_labels: list[str] = []
+        self._display_by_log_key: dict[str, str] = {}
         self._app_index = -1
         self._total_text = self._format_total_text(0)
         self._daily_dates: list[datetime] = []
@@ -86,6 +91,11 @@ class StatsViewModel(QObject):
         return list(self._apps)
 
     apps = Property("QStringList", get_apps, notify=appsChanged)
+
+    def get_app_labels(self) -> list[str]:
+        return list(self._app_labels)
+
+    appLabels = Property("QStringList", get_app_labels, notify=appsChanged)
 
     def get_app_index(self) -> int:
         return self._app_index
@@ -180,6 +190,30 @@ class StatsViewModel(QObject):
             return ""
         return self._global_tooltips[idx]
 
+    def _build_display_name_map(self) -> dict[str, str]:
+        games = GameManager.list_games()
+        if not games:
+            return {}
+        context = GameMetadataService.read_title_display_context()
+        store = DetailStore()
+        mapping: dict[str, str] = {}
+        for card in games.values():
+            display = GameMetadataService.resolve_card_display_title(
+                card, context=context, detail_store=store
+            )
+            if not display:
+                continue
+            log_name = self._log_manager.get_log_name_from_path(card)
+            if log_name:
+                key = self._log_manager._extract_process(log_name).lower()
+                if key:
+                    mapping[key] = display
+        return mapping
+
+    def _format_app_label(self, raw_app: str) -> str:
+        proc = self._log_manager._extract_process(raw_app)
+        return self._display_by_log_key.get(proc.lower(), "") or raw_app
+
     @Slot()
     def refresh(self) -> None:
         """刷新应用列表并维持原选中项，同时重算单游戏、全局统计与记录列表。"""
@@ -187,6 +221,7 @@ class StatsViewModel(QObject):
         if 0 <= self._app_index < len(self._apps):
             selected_app = self._log_manager._extract_process(self._apps[self._app_index])
 
+        self._display_by_log_key = self._build_display_name_map()
         apps = list(self._log_manager.get_apps_sorted_by_latest())
         next_index = -1
         if apps:
@@ -200,6 +235,7 @@ class StatsViewModel(QObject):
             )
 
         self._apps = apps
+        self._app_labels = [self._format_app_label(app) for app in apps]
         self.appsChanged.emit()
         self._app_index = next_index
         self.appIndexChanged.emit()
@@ -273,12 +309,19 @@ class StatsViewModel(QObject):
         hours: list[float] = []
 
         for app, seconds, title in top_data:
+            proc_key = self._log_manager._extract_process(app).lower()
+            mapped = self._display_by_log_key.get(proc_key, "")
             clean_title = title.split(" — ")[0] if " — " in title else title
-            full_titles.append(f"{app.upper()}\n{clean_title}")
-            display_title = (
-                clean_title[:22] + "..." if len(clean_title) > 25 else clean_title
-            )
-            display_labels.append(f"{app.upper()} ({display_title})")
+            if mapped:
+                full_titles.append(f"{mapped}\n{clean_title}" if clean_title and clean_title != mapped else mapped)
+                display_title = mapped[:22] + "..." if len(mapped) > 25 else mapped
+                display_labels.append(display_title)
+            else:
+                full_titles.append(f"{app.upper()}\n{clean_title}")
+                display_title = (
+                    clean_title[:22] + "..." if len(clean_title) > 25 else clean_title
+                )
+                display_labels.append(f"{app.upper()} ({display_title})")
             hours.append(seconds / 3600.0)
 
         max_h = max(hours) if hours else 0.0

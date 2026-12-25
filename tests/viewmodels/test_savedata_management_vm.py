@@ -4,10 +4,13 @@ from PySide6.QtCore import QObject, Signal
 
 from core import config
 from core.game_manager import GameManager
+from core.metadata.detail import GameDetail
+from core.metadata.detail_store import DetailStore
 from core.platform_profile import Feature, PlatformProfile
 from core.savedata_manager import SavedataManager
 from core.settings_manager import SettingsManager
 from services.savedata_sync_service import SavedataSyncService
+from services.settings_service import SettingsService
 from services.tracking_sync_service import TrackingSyncService
 from viewmodels.savedata_management_vm import SavedataManagementModel
 
@@ -385,3 +388,19 @@ def test_window_geometry_roundtrip_and_request_signal(qapp, tmp_path):
     model.windowRequested.connect(lambda: hits.append(True))
     model.requestWindow()
     assert hits == [True]
+
+
+def test_savedata_table_shows_matched_title_but_keeps_name_key(qapp, tmp_path):
+    _setup_games(tmp_path)
+    detail_id = DetailStore().save("", GameDetail(source_values={"en_title": {"vndb": "Zeta Title"}}))
+    GameManager.update_game("Alpha", {"detail_id": detail_id})
+    SettingsService.write(SettingsManager(), "metadata.title_language", "en")
+
+    model = _make()
+    model.refresh()
+    model.sortByColumn(0, True)
+    table = model.tableModel
+    titles = [table.data(table.index(r, 0)) for r in range(table.rowCount())]
+    names = [table.data(table.index(r, 0), table.NameRole) for r in range(table.rowCount())]
+    assert titles == ["Beta", "Gamma", "Zeta Title"]
+    assert names == ["Beta", "Gamma", "Alpha"]

@@ -42,6 +42,7 @@ class SavedataTableModel(QAbstractTableModel):
     GdriveRole = Qt.ItemDataRole.UserRole + 4
     CanCopyRole = Qt.ItemDataRole.UserRole + 5
     SyncingRole = Qt.ItemDataRole.UserRole + 6
+    DisplayNameRole = Qt.ItemDataRole.UserRole + 7
 
     def __init__(self, has_prefix: bool, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -95,6 +96,7 @@ class SavedataTableModel(QAbstractTableModel):
                 self.GdriveRole: b"gdrive",
                 self.CanCopyRole: b"canCopy",
                 self.SyncingRole: b"syncing",
+                self.DisplayNameRole: b"displayName",
             }
         )
         return roles
@@ -123,6 +125,8 @@ class SavedataTableModel(QAbstractTableModel):
         row = self._rows[index.row()]
         if role == self.NameRole:
             return row["name"]
+        if role == self.DisplayNameRole:
+            return row.get("displayName") or row["name"]
         if role == self.SummaryRole:
             return row["summary"]
         if role == self.PrefixRole:
@@ -136,7 +140,7 @@ class SavedataTableModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             column = index.column()
             if column == 0:
-                return row["name"]
+                return row.get("displayName") or row["name"]
             if column == 1:
                 return row["summary"]
             if self._has_prefix and column == 2:
@@ -268,10 +272,17 @@ class SavedataManagementModel(QObject):
 
     def _apply_view(self) -> None:
         query = self._filter_text.strip().casefold()
-        rows = [row for row in self._all_rows if not query or query in row["name"].casefold()]
+        rows = [
+            row
+            for row in self._all_rows
+            if not query
+            or query in row["name"].casefold()
+            or query in str(row.get("displayName") or row["name"]).casefold()
+        ]
         if self._sort_key in _SORT_KEYS:
+            row_key = "displayName" if self._sort_key == "name" else self._sort_key
             rows.sort(
-                key=lambda row: str(row[self._sort_key]).lower(),
+                key=lambda row: str(row.get(row_key, row["name"])).lower(),
                 reverse=not self._sort_ascending,
             )
         self._rows = rows

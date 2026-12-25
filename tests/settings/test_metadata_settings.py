@@ -37,3 +37,11 @@ def test_metadata_settings_read_write_and_vm(qapp, tmp_path):
     vm.resetPriorities()
     desc_entry_reset = next(item for item in vm.fieldPriorities if item["field"] == "description")
     assert desc_entry_reset["order"] == ["vndb", "bangumi", "ymgal"]
+
+    # 标题语言默认 follow_app，支持枚举校验与非法值忽略
+    assert vm.titleLanguage == "follow_app"
+    assert [opt["value"] for opt in vm.titleLanguageOptions] == ["follow_app", "zh", "ja", "en"]
+    vm.titleLanguage = "ja"
+    assert SettingsService.read(settings, "metadata.title_language") == "ja"
+    vm.titleLanguage = "bogus"
+    assert vm.titleLanguage == "ja"

@@ -8,16 +8,17 @@ Item {
 
     required property string name
     required property url coverUrl
-    required property string prefix
     required property string playtimeText
     required property bool isRunning
+    required property string displayName
+    required property string subtitle
 
     property bool selected: false
     property bool draggable: false
     property Item dragLayer: null
     property alias preventStealing: cardMouse.preventStealing
 
-    readonly property string initialChar: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
+    readonly property string initialChar: displayName.length > 0 ? displayName.charAt(0).toUpperCase() : "?"
     readonly property Item cardVisual: cardFrame
     readonly property Item coverVisual: coverBox
 
@@ -119,7 +120,7 @@ Item {
 
                 Text {
                     Layout.fillWidth: true
-                    text: cellRoot.name
+                    text: cellRoot.displayName
                     font: Theme.headline
                     color: Theme.label
                     elide: Text.ElideRight
@@ -131,7 +132,7 @@ Item {
 
                     Text {
                         Layout.fillWidth: true
-                        text: cellRoot.prefix
+                        text: cellRoot.subtitle
                         font: Theme.subheadline
                         color: Theme.secondaryLabel
                         elide: Text.ElideRight

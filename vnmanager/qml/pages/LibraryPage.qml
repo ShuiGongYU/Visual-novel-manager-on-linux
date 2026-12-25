@@ -108,13 +108,14 @@ Item {
 
         required property string name
         required property url coverUrl
-        required property string prefix
         required property string lastPlayed
         required property string playtimeText
         required property bool isRunning
+        required property string displayName
+        required property string subtitle
 
         readonly property bool selected: LibraryViewModel.selectedName === name
-        readonly property string initialChar: name.length > 0 ? name.charAt(0).toUpperCase() : "?"
+        readonly property string initialChar: displayName.length > 0 ? displayName.charAt(0).toUpperCase() : "?"
         readonly property Item cardVisual: featFrame
         readonly property Item coverVisual: featFrame
 
@@ -195,7 +196,7 @@ Item {
 
                 Text {
                     Layout.fillWidth: true
-                    text: featRoot.name
+                    text: featRoot.displayName
                     font: Theme.title3
                     color: Theme.textOnMedia
                     elide: Text.ElideRight
@@ -204,7 +205,7 @@ Item {
                 Text {
                     Layout.fillWidth: true
                     text: {
-                        var left = featRoot.lastPlayed !== "" ? featRoot.lastPlayed : featRoot.prefix
+                        var left = featRoot.lastPlayed !== "" ? featRoot.lastPlayed : featRoot.subtitle
                         if (featRoot.playtimeText !== "")
                             return qsTr("%1  ·  %2").arg(left).arg(featRoot.playtimeText)
                         return left

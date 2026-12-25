@@ -144,6 +144,10 @@ Item {
         0,
         root._statusKeys.indexOf(String((root.selectedGame && root.selectedGame.status) || "not_started"))
     )
+    // 新建或切换游戏时 GameDetail 可能仍是上一个游戏
+    readonly property string _titleText: String(
+        (GameEditor.mode === "edit" && GameDetail.gameName === GameEditor.originalName && GameDetail.displayName)
+        || GameEditor.name || "")
     readonly property bool _isLaunching: GameEditor.mode === "edit"
         && !GameEditor.isRunning
         && GameEditor.originalName !== ""
@@ -824,7 +828,7 @@ Item {
                                     Text {
                                         anchors.centerIn: parent
                                         visible: coverImg.status !== Image.Ready
-                                        text: GameEditor.name ? String(GameEditor.name).charAt(0).toUpperCase() : "?"
+                                        text: root._titleText ? root._titleText.charAt(0).toUpperCase() : "?"
                                         font: Theme.largeTitle
                                         color: Theme.secondaryLabel
                                     }
@@ -847,7 +851,7 @@ Item {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        text: GameEditor.name || ""
+                                        text: root._titleText
                                         textFormat: Text.PlainText
                                         font: root._isWide ? Theme.largeTitle : Theme.title1
                                         color: Theme.textOnMedia
@@ -858,7 +862,7 @@ Item {
 
                                     Text {
                                         Layout.fillWidth: true
-                                        visible: GameDetail.originalTitle !== "" && GameDetail.originalTitle !== GameEditor.name
+                                        visible: GameDetail.originalTitle !== "" && GameDetail.originalTitle !== root._titleText
                                         text: GameDetail.originalTitle
                                         textFormat: Text.PlainText
                                         font: Theme.callout

@@ -1107,11 +1107,12 @@ Item {
                 id: pickGameRow
                 required property int index
                 required property string name
+                required property string displayName
                 required property string prefix
                 required property bool checked
 
                 width: pickerList.width
-                title: pickGameRow.name
+                title: pickGameRow.displayName
                 subtitle: pickGameRow.prefix
                 selected: pickGameRow.checked
                 onClicked: Collections.togglePickerRow(pickGameRow.index)

@@ -390,6 +390,76 @@ def test_library_vm_folder_reorder_picker_and_pending_new_game(qapp, monkeypatch
     assert lib.foldersOfGame("Epsilon") == []
 
 
+def test_library_vm_display_title_search_sort_and_subtitle(qapp, monkeypatch):
+    from core.metadata.detail import GameDetail
+    from core.metadata.detail_store import DetailStore
+    from services.settings_service import SettingsService
+    from viewmodels.game_list_model import GameListModel
+
+    _reset_singletons(monkeypatch)
+    store = DetailStore()
+    d1 = store.save(
+        "",
+        GameDetail(
+            source_values={
+                "original_title": {"vndb": "サマポケ"},
+                "cn_title": {"bangumi": "夏日口袋"},
+                "en_title": {"vndb": "Summer Pockets"},
+            }
+        ),
+    )
+    d2 = store.save(
+        "",
+        GameDetail(
+            source_values={
+                "original_title": {"vndb": "クラナド"},
+                "cn_title": {"bangumi": "团子大家族"},
+                "en_title": {"vndb": "CLANNAD"},
+            }
+        ),
+    )
+    GameManager.add_game("/games/AlphaGame/run.exe", "AlphaGame", "wine-p", "v1")
+    GameManager.update_game("AlphaGame", {"detail_id": d1, "developers": ["Key", "VisualArts"]})
+    GameManager.add_game("/games/ZetaGame/run.exe", "ZetaGame", "wine-p", "v2")
+    GameManager.update_game("ZetaGame", {"detail_id": d2, "developers": []})
+
+    settings = SettingsManager()
+    SettingsService.write(settings, "metadata.title_language", "zh")
+
+    vm = LibraryViewModel()
+    vm.refresh()
+    model = vm.model
+    alpha = vm._list_model.entry_by_name("AlphaGame")
+    zeta = vm._list_model.entry_by_name("ZetaGame")
+    assert alpha.display_name == "夏日口袋"
+    assert alpha.subtitle == "Key, VisualArts"
+    assert zeta.display_name == "团子大家族"
+    assert zeta.subtitle == "wine-p"
+
+    # 按名称排序使用显示标题（团子大家族 < 夏日口袋）
+    vm.set_sort_key("name")
+    assert _proxy_names(vm) == ["ZetaGame", "AlphaGame"]
+
+    # 搜索同时匹配显示标题与内部 name
+    vm.set_search_text("夏日")
+    assert _wait_until(lambda: vm.filteredCount == 1)
+    assert _proxy_names(vm) == ["AlphaGame"]
+    vm.set_search_text("zetagame")
+    assert _wait_until(lambda: vm.filteredCount == 1 and _proxy_names(vm) == ["ZetaGame"])
+    vm.set_search_text("")
+    assert _wait_until(lambda: vm.filteredCount == 2)
+
+    # 切换标题语言为英文后立即刷新
+    SettingsService.write(settings, "metadata.title_language", "en")
+    vm.refresh()
+    assert vm._list_model.entry_by_name("AlphaGame").display_name == "Summer Pockets"
+    assert vm._list_model.entry_by_name("ZetaGame").display_name == "CLANNAD"
+    assert _proxy_names(vm) == ["ZetaGame", "AlphaGame"]
+    assert model.data(model.index(0, 0), GameListModel.DisplayNameRole) == "CLANNAD"
+    vm.set_selected_name("AlphaGame")
+    assert vm.selectedGame["displayName"] == "Summer Pockets"
+
+
 @pytest.mark.parametrize(
     ("settings", "override", "expected"),
     [

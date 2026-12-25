@@ -2,7 +2,12 @@ from datetime import datetime, timedelta
 import json
 
 from core import config
+from core.game_manager import GameManager
+from core.metadata.detail import GameDetail
+from core.metadata.detail_store import DetailStore
+from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
+from services.settings_service import SettingsService
 from viewmodels.stats_vm import StatsViewModel
 
 
@@ -107,3 +112,31 @@ def test_stats_vm_individual_global_timeframes_top15_and_preserve_selection(qapp
     vm.refresh()
     assert vm.apps[vm.appIndex].endswith("app05.exe_5")
     assert len(refreshed_entries) >= 1
+
+
+def test_stats_vm_uses_matched_title_for_known_games(qapp, tmp_path):
+    exe = tmp_path / "backup" / "run.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"exe")
+    detail_id = DetailStore().save("", GameDetail(source_values={"en_title": {"vndb": "Summer Pockets"}}))
+    GameManager.add_game(str(exe), "backup", config.NATIVE_PREFIX_NAME, "v1")
+    GameManager.update_game("backup", {"detail_id": detail_id})
+    SettingsService.write(SettingsManager(), "metadata.title_language", "en")
+
+    lm = LogManager()
+    now = datetime.now().replace(microsecond=0)
+    _write_csv(lm, "run.exe_3", [(now - timedelta(hours=2), 3600, "Window")])
+    _write_csv(lm, "other.exe_9", [(now - timedelta(hours=2), 1800, "Other")])
+    config.LAST_PLAYED_METADATA.write_text(
+        json.dumps(
+            {
+                "run.exe_3": {"time": "2026-12-17T11:00:00", "last_title": "Window"},
+                "other.exe_9": {"time": "2026-12-16T11:00:00", "last_title": "Other"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    vm = StatsViewModel(log_manager=lm)
+    assert vm.apps == ["Window - run.exe_3", "Other - other.exe_9"]
+    assert vm.appLabels == ["Summer Pockets", "Other - other.exe_9"]
+    assert vm.globalLabels == ["Summer Pockets", "OTHER.EXE_9 (Other)"]

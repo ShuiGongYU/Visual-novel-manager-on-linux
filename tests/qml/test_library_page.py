@@ -6,7 +6,10 @@ from PySide6.QtTest import QTest
 from app import QML_DIR
 from core import config
 from core.game_manager import GameManager
+from core.metadata.detail import GameDetail
+from core.metadata.detail_store import DetailStore
 from core.settings_manager import SettingsManager
+from services.settings_service import SettingsService
 
 
 def _wait_until(predicate, timeout_ms: int = 1500) -> bool:
@@ -567,6 +570,46 @@ def test_main_toolbar_switches_to_game_title_in_detail(qapp, qml_engine, qml_cre
         editor.close()
         assert _wait_until(lambda: title_text.property("text") == "All Games")
         assert _wait_until(lambda: filter_btn.property("enabled") is True)
+        assert warnings == []
+    finally:
+        qml_engine.warnings.disconnect(conn)
+
+
+def test_matched_title_shown_on_cards_and_toolbar(qapp, qml_engine, qml_create, shell_fakes):
+    lib = shell_fakes["library_vm"]
+    detail_id = DetailStore().save(
+        "", GameDetail(source_values={"original_title": {"vndb": "サマポケ"}, "en_title": {"vndb": "Summer Pockets"}})
+    )
+    GameManager.add_game("/games/backup/run.exe", "backup", config.NATIVE_PREFIX_NAME, "v1")
+    GameManager.update_game(
+        "backup", {"detail_id": detail_id, "developers": ["Key"], "last_played": "2026-12-01 10:00:00"}
+    )
+    SettingsService.write(SettingsManager(), "metadata.title_language", "en")
+    lib.refresh()
+
+    warnings = []
+    conn = qml_engine.warnings.connect(lambda w: warnings.extend(w))
+    try:
+        main_win = qml_create(QML_DIR / "Main.qml")
+        assert QTest.qWaitForWindowExposed(main_win)
+
+        def cards():
+            found, stack = [], [main_win.contentItem()]
+            while stack:
+                item = stack.pop()
+                stack.extend(item.childItems())
+                if item.property("coverVisual") is not None and item.property("name") == "backup":
+                    found.append(item)
+            return found
+
+        # 继续游玩与网格各一张
+        assert _wait_until(lambda: len(cards()) == 2)
+        assert {c.property("displayName") for c in cards()} == {"Summer Pockets"}
+        assert {c.property("subtitle") for c in cards()} == {"Key"}
+
+        shell_fakes["game_editor"].load("backup")
+        title_text = main_win.findChild(QObject, "pageTitleText")
+        assert _wait_until(lambda: title_text.property("text") == "Summer Pockets")
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)

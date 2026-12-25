@@ -5,8 +5,11 @@ from typing import Any, Optional
 from PySide6.QtCore import QCoreApplication, QUrl
 
 from core.game_manager import GameManager
+from core.metadata.detail_store import DetailStore
+from core.model.game_card import GameCard
 from core.prefix_manager import PrefixManager
 from core.savedata_manager import SavedataManager
+from services.game_metadata_service import GameMetadataService
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +36,16 @@ class SavedataManagementService:
         return SavedataManagementService._tr("{0} folders ({1} excluded)").format(len(folders), excluded)
 
     @staticmethod
-    def build_row(name: str, game_data: dict[str, Any]) -> dict[str, Any]:
+    def build_row(
+        name: str,
+        game_data: dict[str, Any],
+        *,
+        display_name: str = "",
+    ) -> dict[str, Any]:
+        row_name = game_data.get("name", name)
         return {
-            "name": game_data.get("name", name),
+            "name": row_name,
+            "displayName": display_name or row_name,
             "summary": SavedataManagementService.summary(game_data),
             "prefix": str(game_data.get("prefix", "") or ""),
             "gdrive": bool(game_data.get("gdrive", False)),
@@ -43,11 +53,39 @@ class SavedataManagementService:
         }
 
     @staticmethod
+    def _display_name_for(
+        name: str,
+        game_data: dict[str, Any],
+        context: tuple[str, str, list[str]],
+        store: DetailStore,
+    ) -> str:
+        card = GameCard.from_dict(name, game_data)
+        return GameMetadataService.resolve_card_display_title(
+            card, context=context, detail_store=store
+        )
+
+    @staticmethod
     def load_rows() -> list[dict[str, Any]]:
         """按最近游玩倒序返回全部游戏的行数据。"""
         games = GameManager._load_data()
         ordered = sorted(games.items(), key=lambda item: item[1].get("last_played", ""), reverse=True)
-        return [SavedataManagementService.build_row(name, data) for name, data in ordered]
+        context = GameMetadataService.read_title_display_context()
+        store = DetailStore()
+        return [
+            SavedataManagementService.build_row(
+                name,
+                data,
+                display_name=SavedataManagementService._display_name_for(name, data, context, store),
+            )
+            for name, data in ordered
+        ]
+
+    @staticmethod
+    def _build_latest_row(name: str) -> dict[str, Any]:
+        data = SavedataManagementService.game_data(name)
+        context = GameMetadataService.read_title_display_context()
+        display_name = SavedataManagementService._display_name_for(name, data, context, DetailStore())
+        return SavedataManagementService.build_row(name, data, display_name=display_name)
 
     @staticmethod
     def game_data(name: str) -> dict[str, Any]:
@@ -65,7 +103,7 @@ class SavedataManagementService:
         """写入存档配置，GameManager 会据此回算 savedata_path，返回最新行数据。"""
         SavedataManagementService.game_data(name)
         GameManager.update_game(name, {"savedata": dict(savedata_config or {})})
-        return SavedataManagementService.build_row(name, SavedataManagementService.game_data(name))
+        return SavedataManagementService._build_latest_row(name)
 
     @staticmethod
     def auto_detect(name: str) -> Optional[dict[str, Any]]:

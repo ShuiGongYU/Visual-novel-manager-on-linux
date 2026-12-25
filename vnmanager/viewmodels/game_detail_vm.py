@@ -661,7 +661,16 @@ class GameDetailViewModel(QObject):
         tier = 0 if locked else self._detail.length
         return format_length_text(eff_minutes, tier, self._tr)
 
+    def _get_display_name(self) -> str:
+        if self._card is None:
+            return self._game_name
+        context = GameMetadataService.read_title_display_context(self._settings)
+        return GameMetadataService.resolve_card_display_title(
+            self._card, context=context, detail=self._detail
+        )
+
     ratings = Property("QVariantList", _get_ratings, notify=detailChanged)
+    displayName = Property(str, _get_display_name, notify=detailChanged)
     originalTitle = Property(
         str,
         lambda self: resolve_effective_original_title(self._card, self._detail, self._field_order("name")),

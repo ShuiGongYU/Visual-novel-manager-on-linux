@@ -5207,6 +5207,16 @@ You can sync the data manually from settings.</source>
 <context>
     <name>MetadataPage</name>
     <message>
+        <location filename="../qml/pages/settings/MetadataPage.qml" line="420"/>
+        <source>Game title language</source>
+        <translation>游戏标题语言</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/settings/MetadataPage.qml" line="421"/>
+        <source>Choose which matched title to display on cards and pages. Manually edited names are always preserved.</source>
+        <translation>选择卡片与页面上显示的匹配标题。手动修改过的名称始终保留。</translation>
+    </message>
+    <message>
         <location filename="../qml/pages/settings/MetadataPage.qml" line="28"/>
         <location filename="../qml/pages/settings/MetadataPage.qml" line="145"/>
         <location filename="../qml/pages/settings/MetadataPage.qml" line="329"/>
@@ -5436,6 +5446,26 @@ You can sync the data manually from settings.</source>
 </context>
 <context>
     <name>MetadataSettingsViewModel</name>
+    <message>
+        <location filename="../viewmodels/metadata_settings_vm.py" line="155"/>
+        <source>Follow App Language</source>
+        <translation>跟随应用语言</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/metadata_settings_vm.py" line="156"/>
+        <source>Chinese</source>
+        <translation>中文</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/metadata_settings_vm.py" line="157"/>
+        <source>Japanese Original</source>
+        <translation>日文原名</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/metadata_settings_vm.py" line="158"/>
+        <source>English</source>
+        <translation>英文</translation>
+    </message>
     <message>
         <location filename="../viewmodels/metadata_settings_vm.py" line="56"/>
         <source>Name</source>

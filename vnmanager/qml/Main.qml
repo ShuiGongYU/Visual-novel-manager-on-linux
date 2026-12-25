@@ -1029,7 +1029,8 @@ ApplicationWindow {
                             if (root._inGameDetail)
                                 return GameEditor.mode === "create"
                                     ? qsTr("New Game")
-                                    : (GameEditor.name || GameEditor.originalName)
+                                    : (GameDetail.gameName === GameEditor.originalName && GameDetail.displayName
+                                        || GameEditor.name || GameEditor.originalName)
                             if (NavigationModel.currentPageId === "library" && LibraryViewModel.filterKind !== "all")
                                 return root._filterDisplayTitle()
                             return NavigationModel.currentTitle

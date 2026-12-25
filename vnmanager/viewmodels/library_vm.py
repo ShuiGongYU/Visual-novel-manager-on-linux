@@ -119,8 +119,11 @@ class GameProxyModel(QSortFilterProxyModel):
         if entry is None:
             return False
 
-        if self._search_query and self._search_query not in entry.name.lower():
-            return False
+        if self._search_query:
+            q = self._search_query
+            display = (entry.display_name or entry.name).lower()
+            if q not in entry.name.lower() and q not in display:
+                return False
 
         if self._filter_kind == "all":
             return True
@@ -147,23 +150,25 @@ class GameProxyModel(QSortFilterProxyModel):
         if left is None or right is None:
             return False
 
+        left_key = (left.display_name or left.name).lower()
+        right_key = (right.display_name or right.name).lower()
         if self._sort_key == "name":
-            return left.name.lower() < right.name.lower()
+            return left_key < right_key
         if self._sort_key == "prefix":
-            return (left.prefix.lower(), left.name.lower()) < (
+            return (left.prefix.lower(), left_key) < (
                 right.prefix.lower(),
-                right.name.lower(),
+                right_key,
             )
         if self._sort_key == "playtime":
             if left.total_seconds != right.total_seconds:
                 return left.total_seconds > right.total_seconds
-            return left.name.lower() < right.name.lower()
+            return left_key < right_key
 
         left_date = left.last_played or "0"
         right_date = right.last_played or "0"
         if left_date != right_date:
             return left_date > right_date
-        return left.name.lower() < right.name.lower()
+        return left_key < right_key
 
 
 class LibraryViewModel(QObject):
@@ -478,6 +483,8 @@ class LibraryViewModel(QObject):
         ]
         return {
             "name": entry.name,
+            "displayName": entry.display_name or entry.name,
+            "subtitle": entry.subtitle,
             "coverUrl": entry.cover_url,
             "prefix": entry.prefix,
             "path": entry.path,

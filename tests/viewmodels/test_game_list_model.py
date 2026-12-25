@@ -67,6 +67,8 @@ def test_game_list_model_roles_cover_version_and_incremental_updates(qapp, tmp_p
         b"playtimeText",
         b"isRunning",
         b"isWine",
+        b"displayName",
+        b"subtitle",
     }
 
     idx = model.index(0, 0)
