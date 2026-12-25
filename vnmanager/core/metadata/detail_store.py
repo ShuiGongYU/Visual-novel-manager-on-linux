@@ -6,6 +6,7 @@ import os
 import re
 import tempfile
 import uuid
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -16,6 +17,22 @@ logger = logging.getLogger(__name__)
 
 # 严格限定为 uuid4().hex（32 位小写十六进制），避免路径穿越
 _DETAIL_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+_TITLE_FIELDS = ("original_title", "cn_title", "en_title", "latin_title")
+
+
+@lru_cache(maxsize=4096)
+def _read_titles(path: Path, _mtime_ns: int, _size: int) -> dict[str, dict[str, str]]:
+    """按文件版本缓存标题，避免列表刷新时反复解析完整资料。"""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.warning("[DetailStore] 读取标题失败 '%s': %s", path.name, exc)
+        return {}
+    values = raw.get("source_values") if isinstance(raw, dict) else None
+    if not isinstance(values, dict):
+        return {}
+    return {key: values[key] for key in _TITLE_FIELDS if isinstance(values.get(key), dict)}
 
 
 class DetailStore:
@@ -56,6 +73,17 @@ class DetailStore:
             logger.warning("[DetailStore] 读取损坏或异常文件 '%s' 失败: %s", detail_id, exc)
             return GameDetail()
         return GameDetail.from_dict(raw)
+
+    def load_titles(self, detail_id: str) -> GameDetail:
+        """仅读取各来源标题，供列表批量展示使用；返回值只读。"""
+        path = self._path_for(detail_id)
+        if path is None:
+            return GameDetail()
+        try:
+            stat = path.stat()
+        except OSError:
+            return GameDetail()
+        return GameDetail(source_values=_read_titles(path, stat.st_mtime_ns, stat.st_size))
 
     def save(self, detail_id: str, detail: GameDetail) -> str:
         """原子写入 GameDetail，若传入空 ID 则自动生成新 ID。"""

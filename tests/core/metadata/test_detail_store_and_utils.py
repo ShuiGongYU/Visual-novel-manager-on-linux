@@ -343,3 +343,17 @@ def test_merger_language_priority_single_source_groups_and_preserve_on_failure()
     assert [s.name for s in merged.detail.staff] == ["BGM Staff"]
     assert merged.detail.steam_id == "1230140"
     assert merged.detail.engine == "Kirikiri"
+
+
+def test_detail_store_load_titles_follows_file_updates(tmp_path):
+    store = DetailStore(tmp_path)
+    detail_id = store.save("", GameDetail(source_values={"cn_title": {"vndb": "旧"}, "developers": {"vndb": ["Key"]}}))
+    assert store.load_titles(detail_id).source_values == {"cn_title": {"vndb": "旧"}}
+
+    store.save(detail_id, GameDetail(source_values={"cn_title": {"vndb": "新标题"}}))
+    assert store.load_titles(detail_id).source_values == {"cn_title": {"vndb": "新标题"}}
+
+    (tmp_path / f"{detail_id}.json").write_text("{broken", encoding="utf-8")
+    assert store.load_titles(detail_id).source_values == {}
+    assert store.load_titles("").source_values == {}
+    assert store.load_titles("../x").source_values == {}

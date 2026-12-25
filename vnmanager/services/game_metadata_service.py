@@ -172,16 +172,11 @@ class GameMetadataService(QObject):
         if is_manual_name(card):
             return str(card.name or "")
         title_lang, app_lang, name_order = context
-        loaded_detail = detail
-        if loaded_detail is None:
-            if card.detail_id:
-                store = detail_store or DetailStore()
-                loaded_detail = store.load(card.detail_id)
-            else:
-                loaded_detail = GameDetail()
+        if detail is None:
+            detail = (detail_store or DetailStore()).load_titles(card.detail_id)
         return resolve_display_title(
             card,
-            loaded_detail,
+            detail,
             title_language=title_lang,
             app_language=app_lang,
             name_order=name_order,
