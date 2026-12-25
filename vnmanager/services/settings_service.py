@@ -6,7 +6,7 @@ from typing import Any, Callable, Optional
 from PySide6.QtCore import QCoreApplication
 
 from core import config
-from core.logging_manager import setup_logging
+from core.logging_manager import set_log_level
 from core.pc98_manager import Pc98Manager
 from core.prefix_manager import PrefixManager
 from core.screenshot_storage import SCREENSHOT_LOCATIONS
@@ -16,7 +16,7 @@ from core.system_utils import SystemUtils
 logger = logging.getLogger(__name__)
 
 ZOOM_STEPS = (0.7, 0.8, 0.9, 1.0, 1.1, 1.25, 1.35, 1.5, 1.75)
-LOG_LEVELS = ("DEBUG", "INFO", "ERROR")
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 NAME_AUTOCOMPLETE_SOURCES = ("vndb", "bangumi", "ymgal", "sgdb", "none")
 COVER_EXTENSIONS = ["*.jpg", "*.png", "*.JPG", "*.PNG"]
 DIRECTORY_KEYS = (
@@ -97,7 +97,7 @@ _SCHEMA: dict[str, SettingRule] = {
     config.USER_CONF_SGDB_API_KEY: _str(),
     config.USER_CONF_NAME_AUTOCOMPLETE: SettingRule("enum", "vndb", choices=NAME_AUTOCOMPLETE_SOURCES),
     config.USER_CONF_SCREENSHOT_LOCATION: SettingRule("enum", "app", choices=SCREENSHOT_LOCATIONS),
-    config.USER_CONF_LOG_TO_FILE: _bool(),
+    config.USER_CONF_LOG_TO_FILE: _bool(True),
     config.USER_CONF_LOGS_WINE: _bool(True),
     config.USER_CONF_LOG_LEVEL: SettingRule("enum", "INFO", choices=LOG_LEVELS, plain=False),
     config.USER_CONF_LANGUAGE: SettingRule(
@@ -294,11 +294,11 @@ class SettingsService:
 
     @staticmethod
     def apply_log_level(level: str) -> str:
-        """写入日志级别并立即重建日志处理器。"""
+        """写入日志级别并立即生效。"""
         normalized = SettingsService.validate(config.USER_CONF_LOG_LEVEL, str(level or "").upper())
         SettingsManager().set(config.USER_CONF_LOG_LEVEL, normalized)
         config.LOG_LEVEL = normalized
-        setup_logging(normalized)
+        set_log_level(normalized)
         return normalized
 
     @staticmethod

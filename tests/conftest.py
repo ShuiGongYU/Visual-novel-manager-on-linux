@@ -25,6 +25,8 @@ from PySide6.QtGui import QGuiApplication
 from core import config
 from core.game_manager import GameManager
 from core.launchers.launcher_base_game import LauncherBaseGame
+from core.log_redaction import clear_registered_secrets
+from core.logging_manager import shutdown_logging
 from core.prefix_manager import PrefixManager
 from core.savedata_manager import SavedataManager
 from core.settings_manager import SettingsManager
@@ -74,6 +76,8 @@ def _reset_singletons():
         AutoMatchService._instance.cancel()
         AutoMatchService._instance = None
     ManagedThread.shutdown_all(timeout_ms=2000)
+    shutdown_logging()
+    clear_registered_secrets()
 
 
 @pytest.fixture(autouse=True)
@@ -89,6 +93,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     covers_dir = data_dir / "covers"
     collection_covers_dir = data_dir / "collection_covers"
     log_dir = data_dir / "tracking"
+    app_logs_dir = data_dir / "logs" / "app"
+    game_logs_dir = data_dir / "logs" / "games"
     pc98_dir = data_dir / "emulation" / "pc98"
     pc98_system_dir = pc98_dir / "system"
 
@@ -101,6 +107,8 @@ def isolated_app_env(tmp_path, monkeypatch):
         covers_dir,
         collection_covers_dir,
         log_dir,
+        app_logs_dir,
+        game_logs_dir,
         pc98_system_dir,
     ):
         directory.mkdir(parents=True, exist_ok=True)
@@ -122,6 +130,8 @@ def isolated_app_env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "COVERS_DIR", covers_dir)
     monkeypatch.setattr(config, "COLLECTION_COVERS_DIR", collection_covers_dir)
     monkeypatch.setattr(config, "LOG_DIR", log_dir)
+    monkeypatch.setattr(config, "APP_LOGS_DIR", app_logs_dir)
+    monkeypatch.setattr(config, "GAME_LOGS_DIR", game_logs_dir)
     monkeypatch.setattr(config, "PC98_DIR", pc98_dir)
     monkeypatch.setattr(config, "PC98_SYSTEM_DIR", pc98_system_dir)
     monkeypatch.setattr(config, "PREFIXES_DATA", prefixes_data)

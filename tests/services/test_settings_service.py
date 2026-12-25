@@ -158,16 +158,20 @@ def test_delete_covers_removes_images_only_and_rejects_empty_folder(tmp_path):
 
 def test_apply_log_level_writes_setting_and_reconfigures_logging(monkeypatch):
     applied = []
-    monkeypatch.setattr(settings_service, "setup_logging", lambda level: applied.append(level))
+    monkeypatch.setattr(settings_service, "set_log_level", lambda level: applied.append(level))
 
     assert SettingsService.apply_log_level("debug") == "DEBUG"
     assert applied == ["DEBUG"]
     assert config.LOG_LEVEL == "DEBUG"
     assert SettingsManager().get(config.USER_CONF_LOG_LEVEL) == "DEBUG"
 
+    assert SettingsService.apply_log_level("warning") == "WARNING"
+    assert applied == ["DEBUG", "WARNING"]
+    assert SettingsManager().get(config.USER_CONF_LOG_LEVEL) == "WARNING"
+
     with pytest.raises(ValueError):
         SettingsService.apply_log_level("TRACE")
-    assert applied == ["DEBUG"]
+    assert applied == ["DEBUG", "WARNING"]
 
 
 @pytest.mark.parametrize(

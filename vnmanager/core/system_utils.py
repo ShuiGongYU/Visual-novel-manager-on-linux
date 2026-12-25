@@ -289,38 +289,38 @@ class SystemUtils:
     def print_diagnostic_report():
         """Helper to print a nicely formatted console report."""
         def run_diagnostic():
-            logger.debug("="*50)
-            logger.debug(" VN MANAGER SYSTEM DIAGNOSTICS")
-            logger.debug("="*50)
+            logger.info("="*50)
+            logger.info(" VN MANAGER SYSTEM DIAGNOSTICS")
+            logger.info("="*50)
             sys_info = SystemUtils.get_system_info()
-            logger.debug("--- System Information ---")
-            logger.debug(f"App Version : {sys_info['app_version']}")
-            logger.debug(f"OS          : {sys_info['os']}")
-            logger.debug(f"Kernel      : {sys_info['kernel']}")
-            logger.debug(f"Desktop     : {sys_info['desktop_environment']} ({sys_info['session_type']})")
-            logger.debug(f"CPU         : {sys_info['cpu']}")
-            logger.debug(f"GPU         : {sys_info['gpu']}")
+            logger.info("--- System Information ---")
+            logger.info(f"App Version : {sys_info['app_version']}")
+            logger.info(f"OS          : {sys_info['os']}")
+            logger.info(f"Kernel      : {sys_info['kernel']}")
+            logger.info(f"Desktop     : {sys_info['desktop_environment']} ({sys_info['session_type']})")
+            logger.info(f"CPU         : {sys_info['cpu']}")
+            logger.info(f"GPU         : {sys_info['gpu']}")
 
             software = SystemUtils.get_software_support()
             config.VULKAN_INSTALLED = software["vulkan_support"]
-            logger.debug("--- Software & Compatibility ---")
+            logger.info("--- Software & Compatibility ---")
 
             gamescope_ver = f" (v{software['gamescope_version']})" if software.get('gamescope_version') else ""
             upscale_ver = f" (v{software['upscale_version']})" if software.get('upscale_version') else ""
             umu_ver = f" (v{software['umu_run_version']})" if software.get('umu_run_version') else ""
             winetricks_ver = f" (v{software['winetricks_version']})" if software.get('winetricks_version') else ""
 
-            logger.debug(f"Vulkan Support       : {'✅ Yes' if software['vulkan_support'] else '❌ No'}")
-            logger.debug(f"Gamescope            : {'✅ Installed' if software['gamescope'] else '❌ Missing'}{gamescope_ver}")
-            logger.debug(f"linux-rt-upscaler    : {'✅ Installed' if software['upscale'] else '❌ Missing'}{upscale_ver}")
-            logger.debug(f"Umu-run              : {'✅ Installed' if software['umu_run'] else '❌ Missing'}{umu_ver}")
-            logger.debug(f"Winetricks           : {'✅ Installed' if software['winetricks'] else '❌ Missing'}{winetricks_ver}")
+            logger.info(f"Vulkan Support       : {'✅ Yes' if software['vulkan_support'] else '❌ No'}")
+            logger.info(f"Gamescope            : {'✅ Installed' if software['gamescope'] else '❌ Missing'}{gamescope_ver}")
+            logger.info(f"linux-rt-upscaler    : {'✅ Installed' if software['upscale'] else '❌ Missing'}{upscale_ver}")
+            logger.info(f"Umu-run              : {'✅ Installed' if software['umu_run'] else '❌ Missing'}{umu_ver}")
+            logger.info(f"Winetricks           : {'✅ Installed' if software['winetricks'] else '❌ Missing'}{winetricks_ver}")
 
-            logger.debug("--- GStreamer Packages ---")
+            logger.info("--- GStreamer Packages ---")
             for pkg, installed in software['gstreamer_packages'].items():
                 status = "✅" if installed else "❌"
-                logger.debug(f"{status} {pkg}")
-            logger.debug("="*50)
+                logger.info(f"{status} {pkg}")
+            logger.info("="*50)
 
         threading.Thread(target=run_diagnostic, daemon=True).start()
 

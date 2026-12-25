@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 from core.system_utils import SystemUtils
 from core.execution_manager import ExecutionManager
+from core.log_redaction import describe_env
 from core.launchers.launcher_base_game import LauncherBaseGame
 from core.pc98_manager import Pc98Manager
 
@@ -124,12 +125,12 @@ class LauncherEmulatorGame(LauncherBaseGame):
         logger.debug(f"Emulator Type: {self.prefix_info["type"]}")
         
         logger.debug("Environment Variables:")
-        for var in self.env:
-            logger.debug(f"   {var:<18}: {self.env[var]}")
+        for var, val in describe_env(self.env):
+            logger.debug(f"   {var:<18}: {val}")
         
         if self.game.envvar:
             logger.debug("Custom Vars:")
-            for k, v in self.game.envvar.items():
+            for k, v in describe_env(self.game.envvar, {}):
                 logger.debug(f"   {k:<18}: {v}")
 
         logger.debug("Gamescope:")

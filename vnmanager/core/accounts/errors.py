@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import Iterable
 
+from core.log_redaction import redact_secrets
+
 
 class AccountErrorKind(str, Enum):
     """账号与同步错误分类。"""
@@ -20,16 +22,6 @@ class AccountErrorKind(str, Enum):
     REMOTE_CHANGED = "remote_changed"
     NO_ID = "no_id"
     UNKNOWN = "unknown"
-
-
-def redact_secrets(text: str, secrets: Iterable[str] = ()) -> str:
-    """移除文本中的已知凭据值，避免写入日志或异常信息。"""
-    cleaned = str(text or "")
-    for secret in secrets:
-        token = str(secret or "").strip()
-        if token:
-            cleaned = cleaned.replace(token, "[REDACTED]")
-    return cleaned
 
 
 class AccountError(Exception):

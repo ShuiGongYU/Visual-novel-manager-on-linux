@@ -46,7 +46,6 @@ class CliController(QObject):
         elif args.timetrack:
             self.headless_timetracker(args.timetrack)
         
-        logging.shutdown()
         sys.exit(0)
 
     @staticmethod

@@ -1,4 +1,3 @@
-import logging
 from pathlib import Path
 from typing import Optional
 
@@ -12,14 +11,7 @@ from viewmodels.icon_provider import IconImageProvider
 from viewmodels.language_manager import LanguageManager
 from viewmodels.theme_controller import ThemeController
 
-logger = logging.getLogger(__name__)
-
 QML_DIR = Path(__file__).resolve().parent / "qml"
-
-
-def _log_qml_warnings(warnings) -> None:
-    for warning in warnings:
-        logger.warning("QML 警告: %s", warning.toString())
 
 
 def create_qml_engine(
@@ -73,7 +65,6 @@ def create_qml_engine(
             if obj is not language_manager and obj.parent() is None:
                 obj.setParent(engine)
     engine.addImportPath(str(QML_DIR))
-    engine.warnings.connect(_log_qml_warnings)
     engine.addImageProvider("icon", IconImageProvider())
     language_manager.register_engine(engine)
     return engine, theme_controller

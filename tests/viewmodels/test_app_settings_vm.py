@@ -93,7 +93,7 @@ def test_set_value_rejects_invalid_and_side_effect_keys_without_writing(qapp):
 
 def test_set_log_level_applies_side_effects(qapp, monkeypatch):
     applied = []
-    monkeypatch.setattr(settings_service, "setup_logging", lambda level: applied.append(level))
+    monkeypatch.setattr(settings_service, "set_log_level", lambda level: applied.append(level))
     model = _make()
     errors = []
     model.errorOccurred.connect(lambda title, text: errors.append(text))
@@ -106,6 +106,20 @@ def test_set_log_level_applies_side_effects(qapp, monkeypatch):
     model.setLogLevel("NOPE")
     assert len(errors) == 1
     assert applied == ["DEBUG"]
+
+
+def test_set_log_to_file_toggles_file_logging_immediately(qapp, monkeypatch):
+    from viewmodels import app_settings_vm
+
+    toggled = []
+    monkeypatch.setattr(app_settings_vm, "set_file_logging", lambda enabled: toggled.append(enabled))
+    model = _make()
+
+    model.setValue(config.USER_CONF_LOG_TO_FILE, False)
+    model.setValue(config.USER_CONF_LOG_TO_FILE, True)
+    model.setValue(config.USER_CONF_LOG_TO_FILE, "invalid")
+
+    assert toggled == [False, True]
 
 
 def test_language_applies_immediately_and_zoom_reports_restart(qapp):

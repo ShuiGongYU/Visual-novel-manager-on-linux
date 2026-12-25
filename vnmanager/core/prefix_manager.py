@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from core.model.prefix import Prefix
 from core.execution_manager import ExecutionManager
+from core.log_redaction import describe_env
 from core.prefix_backup import delete_prefix_backups, rename_prefix_backups
 from core.prefix_fonts import apply_font_configuration
 from core.prefix_runtime import PrefixBusyError, is_prefix_running, prefix_busy, wait_prefix_idle
@@ -204,8 +205,8 @@ class PrefixManager:
             winetricks_env["LD_LIBRARY_PATH"] = f"{bundled_libs}:{winetricks_env.get('LD_LIBRARY_PATH', '')}"
 
         logging.debug("Environment Variables Winetricks:")
-        for var in self.env:
-            logging.debug(f"   {var:<18}: {self.env[var]}")
+        for var, val in describe_env(winetricks_env):
+            logging.debug(f"   {var:<18}: {val}")
 
         def finalize():
             valid_verbs = [v for v in winetricks_list.split() if self.winetrick_exists(v, winetricks_bin, winetricks_env)]

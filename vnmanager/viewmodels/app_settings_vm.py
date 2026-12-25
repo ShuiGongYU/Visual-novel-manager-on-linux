@@ -7,6 +7,7 @@ from core import config
 from core.execution_manager import ExecutionManager
 from core.game_manager import GameManager
 from core.gdrive_manager import GdriveManager
+from core.logging_manager import set_file_logging
 from core.platform_profile import CURRENT_PLATFORM, Feature, PlatformProfile
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
@@ -133,6 +134,9 @@ class AppSettingsModel(QObject):
             SettingsService.write(self._settings, path, value)
         except ValueError as exc:
             self.errorOccurred.emit(self._tr("Error"), str(exc))
+        else:
+            if path == config.USER_CONF_LOG_TO_FILE:
+                set_file_logging(bool(value))
         # 校验失败也通知，让已输入的控件回退到存储值
         self._bump(path)
 

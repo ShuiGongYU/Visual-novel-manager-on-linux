@@ -6,7 +6,7 @@ import setproctitle
 import ssl
 import certifi
 import shiboken6
-from core.logging_manager import setup_logging
+from core.logging_manager import setup_logging, shutdown_logging
 from pathlib import Path
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtCore import Qt, QTimer
@@ -20,6 +20,7 @@ from services.desktop_service import DesktopService
 from services.game_process_manager import GameProcessManager
 from services.settings_service import SettingsService
 from services.managed_thread import ManagedThread
+from services.qt_logging import install_qt_message_handler, uninstall_qt_message_handler
 from services.timetracker.utils_factory import get_desktop_utils
 from core.launchers.launcher_base_game import LauncherBaseGame
 from cli_handler import CliHandler
@@ -101,13 +102,13 @@ def main():
     # Close with ctrl c in terminal
     signal.signal(signal.SIGINT, signal.SIG_DFL)
 
+    # 先解析参数，--help 与 --version 直接退出时不产生日志文件
+    args = CliHandler().parse()
+
     # Log
     log_level = settings.get("log_level", "info")
     setup_logging(log_level)
-
-    # Cli
-    cli = CliHandler()
-    args = cli.parse()
+    install_qt_message_handler()
 
     # Scale with system scale
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
@@ -155,11 +156,12 @@ def main():
     if remaining_threads:
         names = ", ".join(type(t).__name__ for t in remaining_threads)
         logger.warning("退出时仍有后台线程未结束，将强制终止进程: %s", names)
-        logging.shutdown()
+        uninstall_qt_message_handler()
+        shutdown_logging()
         os._exit(exit_code)
 
     destroy_qml_engines(app)
-    logging.shutdown()
+    uninstall_qt_message_handler()
     sys.exit(exit_code)
 
 if __name__ == "__main__":

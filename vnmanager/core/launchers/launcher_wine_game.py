@@ -10,6 +10,7 @@ import atexit
 import tempfile
 from pathlib import Path
 from core.events import Event
+from core.log_redaction import describe_env
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
 from core.prefix_runtime import (
@@ -650,12 +651,12 @@ class LauncherWineGame(LauncherBaseGame):
             logging.debug(f"Runner:      {runner_path}")
             
             logging.debug("Environment Variables:")
-            for var in self.env:
-                logging.debug(f"   {var:<18}: {self.env[var]}")
+            for var, val in describe_env(self.env):
+                logging.debug(f"   {var:<18}: {val}")
             
             if self.game.envvar:
                 logging.debug("Custom Vars:")
-                for k, v in self.game.envvar.items():
+                for k, v in describe_env(self.game.envvar, {}):
                     logging.debug(f"   {k:<18}: {v}")
 
             logging.debug("Gamescope:")

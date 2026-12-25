@@ -10,6 +10,7 @@ import os
 import json
 from datetime import datetime, timezone
 from pathlib import Path
+from core.log_redaction import register_secret
 from core.settings_manager import SettingsManager
 
 logger = logging.getLogger(__name__)
@@ -100,7 +101,7 @@ class GdriveManager:
             try:
                 requests.post(config.GDRIVE_REVOKE_URL, params={"token": refresh_token})
             except Exception as e:
-                logger.warning(f"Failed to revoke Google token remotely: {e}")
+                logger.warning("Failed to revoke Google token remotely: %s", type(e).__name__)
 
         settings = SettingsManager()
         savedata_settings = settings.get(config.USER_CONF_SAVEDATA, {})
@@ -146,6 +147,7 @@ class GdriveManager:
             data = resp.json()
 
             GdriveManager._cached_access_token = data["access_token"]
+            register_secret(data["access_token"])
             expires_in = data.get("expires_in", 3600)
             GdriveManager._cached_token_expiry = time.time() + expires_in - 60
 
