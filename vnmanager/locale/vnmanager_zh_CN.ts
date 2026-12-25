@@ -1326,6 +1326,107 @@ Do you want to launch the game anyway using local data?</source>
     </message>
 </context>
 <context>
+    <name>DiagnosticsDialog</name>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="39"/>
+        <source>Export Diagnostics Package</source>
+        <translation>导出诊断包</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="50"/>
+        <source>The package for &quot;%1&quot; will include:</source>
+        <translation>“%1”的诊断包将包含以下内容：</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="51"/>
+        <source>The package will include:</source>
+        <translation>诊断包将包含以下内容：</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="88"/>
+        <source>Tokens and usernames are automatically hidden, but logs may still contain game names. Please review before sharing.</source>
+        <translation>已自动隐藏令牌和用户名，但日志里可能出现游戏名，发送前请自行检查。</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="103"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="111"/>
+        <source>Exporting...</source>
+        <translation>正在导出…</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="111"/>
+        <source>Choose Save Location</source>
+        <translation>选择保存位置</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="120"/>
+        <source>Save Diagnostics Package</source>
+        <translation>保存诊断包</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="123"/>
+        <source>ZIP Archives (*.zip)</source>
+        <translation>ZIP 压缩包 (*.zip)</translation>
+    </message>
+    <message>
+        <location filename="../qml/dialogs/DiagnosticsDialog.qml" line="123"/>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+</context>
+<context>
+    <name>DiagnosticsModel</name>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="34"/>
+        <source>Version, system, GPU, and dependency info</source>
+        <translation>版本、系统、显卡与依赖信息</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="35"/>
+        <source>Recent 3 application logs</source>
+        <translation>最近 3 次应用日志</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="36"/>
+        <source>Crash stack traces (if any)</source>
+        <translation>崩溃堆栈（如有）</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="37"/>
+        <source>Recent 5 logs for this game</source>
+        <translation>该游戏最近 5 次日志</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="38"/>
+        <source>Sanitized game configuration</source>
+        <translation>脱敏后的游戏配置</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="39"/>
+        <source>Sanitized prefix configuration</source>
+        <translation>脱敏后的容器配置</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="107"/>
+        <source>Invalid export path</source>
+        <translation>导出路径无效</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="135"/>
+        <source>Diagnostics package exported</source>
+        <translation>诊断包已导出</translation>
+    </message>
+    <message>
+        <location filename="../viewmodels/diagnostics_vm.py" line="140"/>
+        <source>Failed to export diagnostics package: {}</source>
+        <translation>导出诊断包失败：{}</translation>
+    </message>
+</context>
+<context>
     <name>EmulationPage</name>
     <message>
         <location filename="../qml/pages/settings/EmulationPage.qml" line="37"/>
@@ -3248,7 +3349,7 @@ Not moving the data will reset all the data for the new folder.</source>
     </message>
     <message>
         <location filename="../qml/pages/settings/GeneralPage.qml" line="57"/>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="636"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="649"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
@@ -3434,204 +3535,224 @@ This action cannot be undone. Continue?</source>
         <translation>仅影响终端输出，不影响保存的游戏日志。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="376"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="374"/>
+        <source>Diagnostics package</source>
+        <translation>诊断包</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="375"/>
+        <source>Collects system info and recent logs to help report problems.</source>
+        <translation>收集系统信息和最近的日志，便于反馈问题。</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="381"/>
+        <source>Exporting...</source>
+        <translation>正在导出…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="381"/>
+        <source>Export...</source>
+        <translation>导出...</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="389"/>
         <source>Appearance</source>
         <translation>外观</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="379"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="392"/>
         <source>Language</source>
         <translation>语言</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="392"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="405"/>
         <source>Theme</source>
         <translation>主题</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="395"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="408"/>
         <source>System</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="395"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="408"/>
         <source>Light</source>
         <translation>浅色</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="395"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="408"/>
         <source>Dark</source>
         <translation>深色</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="402"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="415"/>
         <source>Accent color</source>
         <translation>强调色</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="420"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="433"/>
         <source>Reduce motion</source>
         <translation>减弱动态效果</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="429"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="442"/>
         <source>Reduce transparency</source>
         <translation>降低透明度</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="438"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="451"/>
         <source>Dynamic glass optics</source>
         <translation>实时光学交互</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="448"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="461"/>
         <source>Performance mode</source>
         <translation>性能模式</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="458"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="471"/>
         <source>UI Zoom</source>
         <translation>界面缩放</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="467"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="480"/>
         <source>UI Zoom Changed</source>
         <translation>界面缩放已更改</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="468"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="481"/>
         <source>The UI zoom change will take effect after restarting the application.</source>
         <translation>界面缩放更改将在重启应用后生效。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="481"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="494"/>
         <source>Directories</source>
         <translation>目录设置</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="485"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="498"/>
         <source>Prefixes Dir</source>
         <translation>容器目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="490"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="503"/>
         <source>Wine Runners Dir</source>
         <translation>Wine 运行器目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="495"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="508"/>
         <source>Proton Runners Dir</source>
         <translation>Proton 运行器目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="499"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="512"/>
         <source>Covers Dir</source>
         <translation>封面目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="504"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="517"/>
         <source>Timetrack Logs Dir</source>
         <translation>时长日志目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="508"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="521"/>
         <source>Game Screenshot Location</source>
         <translation>游戏截图保存位置</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="509"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="522"/>
         <source>Existing screenshots will not be moved when switching.</source>
         <translation>切换后旧截图不会移动。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="513"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="526"/>
         <source>App Folder</source>
         <translation>软件目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="513"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="526"/>
         <source>Game Folder</source>
         <translation>游戏目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="528"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="541"/>
         <source>Folder configuration is locked while a game is running.</source>
         <translation>游戏运行期间目录配置已锁定。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="529"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="542"/>
         <source>Folder configuration paths. Changing the folder will move all current files in the folder to the new selected folder.
 Use an empty folder if modifying them. Restart the application after changing any of them.</source>
         <translation>各数据目录路径配置。修改目录会将当前目录中的所有文件移动到新选目录。
 修改时请选择空文件夹，更改任意路径后请重启应用。</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="539"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="552"/>
         <source>Texthooker</source>
         <translation>文本提取（Texthooker）</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="542"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="555"/>
         <source>Enable texthooking</source>
         <translation>启用文本提取（Texthooker）</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="551"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="564"/>
         <source>Texthooker Path</source>
         <translation>文本提取工具路径</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="555"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="568"/>
         <source>Select texthooker executable (e.g., Textractor.exe)...</source>
         <translation>选择文本提取工具可执行文件（如 Textractor.exe）...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="564"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="577"/>
         <source>Select Folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="576"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="589"/>
         <source>Select Texthooker Executable</source>
         <translation>选择文本提取工具可执行文件</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="578"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="591"/>
         <source>Executables (*.exe)</source>
         <translation>可执行程序 (*.exe)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="578"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="591"/>
         <source>All Files (*)</source>
         <translation>所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="587"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="600"/>
         <source>Move</source>
         <translation>移动</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="588"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="601"/>
         <source>Don&apos;t Move</source>
         <translation>不移动</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="626"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="639"/>
         <source>Slide to delete covers</source>
         <translation>右滑删除封面</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="627"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="640"/>
         <source>Deleting...</source>
         <translation>正在删除...</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="628"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="641"/>
         <source>Deleted</source>
         <translation>已删除</translation>
     </message>
     <message>
-        <location filename="../qml/pages/settings/GeneralPage.qml" line="645"/>
+        <location filename="../qml/pages/settings/GeneralPage.qml" line="658"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -5029,17 +5150,27 @@ You can sync the data manually from settings.</source>
         <translation>打开日志目录</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LogPage.qml" line="338"/>
+        <location filename="../qml/pages/LogPage.qml" line="337"/>
+        <source>Exporting...</source>
+        <translation>正在导出…</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/LogPage.qml" line="337"/>
+        <source>Export Diagnostics Package</source>
+        <translation>导出诊断包</translation>
+    </message>
+    <message>
+        <location filename="../qml/pages/LogPage.qml" line="346"/>
         <source>Export Logs</source>
         <translation>导出日志</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LogPage.qml" line="341"/>
+        <location filename="../qml/pages/LogPage.qml" line="349"/>
         <source>Log Files (*.log)</source>
         <translation>日志文件 (*.log)</translation>
     </message>
     <message>
-        <location filename="../qml/pages/LogPage.qml" line="341"/>
+        <location filename="../qml/pages/LogPage.qml" line="349"/>
         <source>All Files (*)</source>
         <translation>所有文件 (*)</translation>
     </message>
@@ -5052,291 +5183,291 @@ You can sync the data manually from settings.</source>
         <translation>未分组</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1157"/>
-        <location filename="../qml/Main.qml" line="1158"/>
+        <location filename="../qml/Main.qml" line="1164"/>
+        <location filename="../qml/Main.qml" line="1165"/>
         <source>Run in prefix</source>
         <translation>在容器中运行</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1189"/>
-        <location filename="../qml/Main.qml" line="1190"/>
+        <location filename="../qml/Main.qml" line="1196"/>
+        <location filename="../qml/Main.qml" line="1197"/>
         <source>Sort by</source>
         <translation>排序方式</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1093"/>
-        <location filename="../qml/Main.qml" line="1098"/>
+        <location filename="../qml/Main.qml" line="1100"/>
+        <location filename="../qml/Main.qml" line="1105"/>
         <source>Search games...</source>
         <translation>搜索游戏...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="965"/>
-        <location filename="../qml/Main.qml" line="967"/>
-        <location filename="../qml/Main.qml" line="989"/>
-        <location filename="../qml/Main.qml" line="990"/>
-        <location filename="../qml/Main.qml" line="1003"/>
-        <location filename="../qml/Main.qml" line="1004"/>
+        <location filename="../qml/Main.qml" line="972"/>
+        <location filename="../qml/Main.qml" line="974"/>
+        <location filename="../qml/Main.qml" line="996"/>
+        <location filename="../qml/Main.qml" line="997"/>
+        <location filename="../qml/Main.qml" line="1010"/>
+        <location filename="../qml/Main.qml" line="1011"/>
         <source>Back</source>
         <translation>返回</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="965"/>
-        <location filename="../qml/Main.qml" line="967"/>
+        <location filename="../qml/Main.qml" line="972"/>
+        <location filename="../qml/Main.qml" line="974"/>
         <source>Back to Library</source>
         <translation>返回资料库</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1021"/>
-        <location filename="../qml/Main.qml" line="1022"/>
+        <location filename="../qml/Main.qml" line="1028"/>
+        <location filename="../qml/Main.qml" line="1029"/>
         <source>Filter</source>
         <translation>筛选</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1054"/>
+        <location filename="../qml/Main.qml" line="1061"/>
         <source>Manage Savedata files</source>
         <translation>管理存档文件</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1056"/>
+        <location filename="../qml/Main.qml" line="1063"/>
         <source>Execution Logs: %1</source>
         <translation>运行日志：%1</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1059"/>
+        <location filename="../qml/Main.qml" line="1066"/>
         <source>New Game</source>
         <translation>新游戏</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1095"/>
+        <location filename="../qml/Main.qml" line="1102"/>
         <source>Search logs...</source>
         <translation>搜索日志…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1101"/>
+        <location filename="../qml/Main.qml" line="1108"/>
         <source>Search games in collection...</source>
         <translation>搜索收藏夹中的游戏...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1102"/>
+        <location filename="../qml/Main.qml" line="1109"/>
         <source>Search collections...</source>
         <translation>搜索收藏夹...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1104"/>
+        <location filename="../qml/Main.qml" line="1111"/>
         <source>Search prefixes...</source>
         <translation>搜索容器...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1106"/>
+        <location filename="../qml/Main.qml" line="1113"/>
         <source>Search installed runners...</source>
         <translation>搜索已安装的运行器...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1107"/>
+        <location filename="../qml/Main.qml" line="1114"/>
         <source>Search...</source>
         <translation>搜索...</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1169"/>
-        <location filename="../qml/Main.qml" line="1170"/>
+        <location filename="../qml/Main.qml" line="1176"/>
+        <location filename="../qml/Main.qml" line="1177"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1214"/>
-        <location filename="../qml/Main.qml" line="1215"/>
+        <location filename="../qml/Main.qml" line="1221"/>
+        <location filename="../qml/Main.qml" line="1222"/>
         <source>Add Game</source>
         <translation>添加游戏</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1230"/>
-        <location filename="../qml/Main.qml" line="1231"/>
+        <location filename="../qml/Main.qml" line="1237"/>
+        <location filename="../qml/Main.qml" line="1238"/>
         <source>Create Prefix</source>
         <translation>创建容器</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1245"/>
+        <location filename="../qml/Main.qml" line="1252"/>
         <source>Wall</source>
         <translation>歌单墙</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1245"/>
+        <location filename="../qml/Main.qml" line="1252"/>
         <source>Split</source>
         <translation>分栏</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1259"/>
-        <location filename="../qml/Main.qml" line="1260"/>
+        <location filename="../qml/Main.qml" line="1266"/>
+        <location filename="../qml/Main.qml" line="1267"/>
         <source>Download</source>
         <translation>下载</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1525"/>
+        <location filename="../qml/Main.qml" line="1532"/>
         <source>Complete Metadata from VNDB…</source>
         <translation>从 VNDB 补全资料…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1531"/>
+        <location filename="../qml/Main.qml" line="1538"/>
         <source>Complete Metadata from VNDB</source>
         <translation>从 VNDB 补全资料</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1532"/>
+        <location filename="../qml/Main.qml" line="1539"/>
         <source>Search VNDB and complete missing metadata for all games without details? Only VNDB data will be used.</source>
         <translation>搜索 VNDB 并为尚无详情的游戏补全资料？仅使用 VNDB 数据。</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1541"/>
+        <location filename="../qml/Main.qml" line="1548"/>
         <source>Complete Metadata from Bangumi…</source>
         <translation>从 Bangumi 补全资料…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1547"/>
+        <location filename="../qml/Main.qml" line="1554"/>
         <source>Complete Metadata from Bangumi</source>
         <translation>从 Bangumi 补全资料</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1548"/>
+        <location filename="../qml/Main.qml" line="1555"/>
         <source>Search Bangumi and complete missing metadata for all games without details? Only Bangumi data will be used.</source>
         <translation>搜索 Bangumi 并为尚无详情的游戏补全资料？仅使用 Bangumi 数据。</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1558"/>
+        <location filename="../qml/Main.qml" line="1565"/>
         <source>Pulling from VNDB…</source>
         <translation>正在从 VNDB 拉取…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1559"/>
+        <location filename="../qml/Main.qml" line="1566"/>
         <source>Pull My Records from VNDB…</source>
         <translation>从 VNDB 拉取我的记录…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1572"/>
+        <location filename="../qml/Main.qml" line="1579"/>
         <source>Pulling from Bangumi…</source>
         <translation>正在从 Bangumi 拉取…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1573"/>
+        <location filename="../qml/Main.qml" line="1580"/>
         <source>Pull My Records from Bangumi…</source>
         <translation>从 Bangumi 拉取我的记录…</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1594"/>
+        <location filename="../qml/Main.qml" line="1601"/>
         <source>Latest Played</source>
         <translation>最近游玩</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1600"/>
+        <location filename="../qml/Main.qml" line="1607"/>
         <source>Total Playtime</source>
         <translation>总游玩时长</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1606"/>
+        <location filename="../qml/Main.qml" line="1613"/>
         <source>Prefix</source>
         <translation>容器</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1612"/>
+        <location filename="../qml/Main.qml" line="1619"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1625"/>
+        <location filename="../qml/Main.qml" line="1632"/>
         <source>Latest updated</source>
         <translation>最近更新</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1631"/>
+        <location filename="../qml/Main.qml" line="1638"/>
         <source>Name (A-Z)</source>
         <translation>名称 (A-Z)</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1644"/>
+        <location filename="../qml/Main.qml" line="1651"/>
         <source>Newest version first</source>
         <translation>最新版本优先</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1650"/>
+        <location filename="../qml/Main.qml" line="1657"/>
         <source>Oldest version first</source>
         <translation>最旧版本优先</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1657"/>
+        <location filename="../qml/Main.qml" line="1664"/>
         <source>All types</source>
         <translation>全部类型</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1663"/>
+        <location filename="../qml/Main.qml" line="1670"/>
         <source>Wine only</source>
         <translation>仅 Wine</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1669"/>
+        <location filename="../qml/Main.qml" line="1676"/>
         <source>Proton only</source>
         <translation>仅 Proton</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1732"/>
+        <location filename="../qml/Main.qml" line="1739"/>
         <source>Drop to Import</source>
         <translation>松开以导入游戏</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1739"/>
+        <location filename="../qml/Main.qml" line="1746"/>
         <source>Drop a .json config, game executable, or game folder(s)</source>
         <translation>拖入 .json 配置文件、游戏可执行文件或游戏文件夹</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1373"/>
+        <location filename="../qml/Main.qml" line="1380"/>
         <source>All Games</source>
         <translation>全部游戏</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1816"/>
+        <location filename="../qml/Main.qml" line="1828"/>
         <source>Start</source>
         <translation>开始</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1820"/>
+        <location filename="../qml/Main.qml" line="1832"/>
         <source>No games need metadata completion.</source>
         <translation>没有需要补全资料的游戏。</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1859"/>
+        <location filename="../qml/Main.qml" line="1871"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1873"/>
+        <location filename="../qml/Main.qml" line="1885"/>
         <source>Cloud Sync in Progress</source>
         <translation>云同步进行中</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1881"/>
+        <location filename="../qml/Main.qml" line="1893"/>
         <source>Google Drive sync is still running. Do you want to wait for it to finish before exiting?</source>
         <translation>Google Drive 同步仍在进行中，是否等待同步完成再退出？</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1896"/>
+        <location filename="../qml/Main.qml" line="1908"/>
         <source>Force quit</source>
         <translation>强制退出</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1909"/>
+        <location filename="../qml/Main.qml" line="1921"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1916"/>
+        <location filename="../qml/Main.qml" line="1928"/>
         <source>Wait for sync</source>
         <translation>等待同步完成</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1935"/>
+        <location filename="../qml/Main.qml" line="1947"/>
         <source>Cloud Sync</source>
         <translation>云同步</translation>
     </message>
     <message>
-        <location filename="../qml/Main.qml" line="1943"/>
+        <location filename="../qml/Main.qml" line="1955"/>
         <source>Waiting for Google Drive sync to finish...</source>
         <translation>正在等待 Google Drive 同步完成...</translation>
     </message>
@@ -5630,67 +5761,67 @@ You can sync the data manually from settings.</source>
 <context>
     <name>NavigationModel</name>
     <message>
-        <location filename="../viewmodels/shell.py" line="81"/>
+        <location filename="../viewmodels/shell.py" line="82"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="52"/>
+        <location filename="../viewmodels/shell.py" line="53"/>
         <source>All Games</source>
         <translation>全部游戏</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="59"/>
+        <location filename="../viewmodels/shell.py" line="60"/>
         <source>Collections</source>
         <translation>收藏夹</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="66"/>
+        <location filename="../viewmodels/shell.py" line="67"/>
         <source>Environment</source>
         <translation>运行环境</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="74"/>
+        <location filename="../viewmodels/shell.py" line="75"/>
         <source>Statistics</source>
         <translation>统计</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="88"/>
+        <location filename="../viewmodels/shell.py" line="89"/>
         <source>General</source>
         <translation>通用</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="95"/>
+        <location filename="../viewmodels/shell.py" line="96"/>
         <source>Metadata</source>
         <translation>元数据</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="102"/>
+        <location filename="../viewmodels/shell.py" line="103"/>
         <source>Library Sources</source>
         <translation>游戏库目录</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="109"/>
+        <location filename="../viewmodels/shell.py" line="110"/>
         <source>Timetracker</source>
         <translation>时长统计</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="116"/>
+        <location filename="../viewmodels/shell.py" line="117"/>
         <source>Savedata</source>
         <translation>存档</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="123"/>
+        <location filename="../viewmodels/shell.py" line="124"/>
         <source>Emulation</source>
         <translation>模拟器</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="131"/>
+        <location filename="../viewmodels/shell.py" line="132"/>
         <source>System Info</source>
         <translation>系统信息</translation>
     </message>
     <message>
-        <location filename="../viewmodels/shell.py" line="138"/>
+        <location filename="../viewmodels/shell.py" line="139"/>
         <source>About</source>
         <translation>关于</translation>
     </message>

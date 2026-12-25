@@ -568,6 +568,13 @@ ApplicationWindow {
     }
 
     Connections {
+        target: Diagnostics
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
+        }
+    }
+
+    Connections {
         target: Collections
         function onSearchTextChanged() {
             if (root._subRoute === "" && NavigationModel.currentPageId === "collections" && searchField.text !== Collections.searchText) {
@@ -1754,6 +1761,11 @@ ApplicationWindow {
             anchors.bottom: mainDock.top
             anchors.bottomMargin: Theme.spaceSm
             z: 25
+        }
+
+        DiagnosticsDialog {
+            sourceItem: backdropHost
+            dialogParent: Overlay.overlay
         }
 
         LLazyPopup {

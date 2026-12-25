@@ -369,6 +369,19 @@ SettingsPageBase {
                 onToggled: AppSettings.setValue("log_wine", checked)
             }
         }
+
+        LFormRow {
+            label: qsTr("Diagnostics package")
+            description: qsTr("Collects system info and recent logs to help report problems.")
+            LButton {
+                objectName: "exportDiagnosticsButton"
+                variant: "bordered"
+                iconName: "download"
+                enabled: !Diagnostics.busy
+                text: Diagnostics.busy ? qsTr("Exporting...") : qsTr("Export...")
+                onClicked: Diagnostics.openForApp()
+            }
+        }
     }
 
     LFormSection {

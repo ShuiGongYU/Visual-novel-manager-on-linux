@@ -20,6 +20,7 @@ from viewmodels.comment_publish_vm import CommentPublishModel
 from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.diagnostics_vm import DiagnosticsModel
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.game_detail_vm import GameDetailViewModel
 from viewmodels.game_reviews_vm import GameReviewsViewModel
@@ -196,6 +197,7 @@ def create_main_window(
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
+    diagnostics = DiagnosticsModel()
     game_screenshots = GameScreenshots(settings=settings)
     library_vm = LibraryViewModel(events=events, platform=platform)
     collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
@@ -302,6 +304,7 @@ def create_main_window(
         "LibrarySources": library_sources,
         "ScanResult": scan_result,
         "GameLogs": game_logs,
+        "Diagnostics": diagnostics,
         "GameScreenshots": game_screenshots,
         "LibraryViewModel": library_vm,
         "Collections": collections_vm,

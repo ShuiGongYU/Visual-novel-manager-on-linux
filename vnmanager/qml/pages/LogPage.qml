@@ -331,6 +331,14 @@ Item {
             iconName: "folder"
             onTriggered: GameLogs.openLogLocation()
         }
+
+        LMenuItem {
+            objectName: "logExportDiagnosticsMenuItem"
+            text: Diagnostics.busy ? qsTr("Exporting...") : qsTr("Export Diagnostics Package")
+            iconName: "download"
+            enabled: !Diagnostics.busy && root.gameName !== ""
+            onTriggered: Diagnostics.openForGame(root.gameName)
+        }
     }
 
     FileDialog {

@@ -42,6 +42,7 @@ from viewmodels.comment_publish_vm import CommentPublishModel
 from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
+from viewmodels.diagnostics_vm import DiagnosticsModel
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from core.metadata.bangumi_reviews import ReviewsPage
 from viewmodels.game_detail_vm import GameDetailViewModel
@@ -446,6 +447,7 @@ def _create_singletons():
     library_sources = LibrarySourcesViewModel()
     scan_result = ScanResultViewModel()
     game_logs = GameLogs()
+    diagnostics = DiagnosticsModel()
     library_vm = LibraryViewModel(events=events)
     collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
     game_detail = GameDetailViewModel()
@@ -512,6 +514,7 @@ def _create_singletons():
         "LibrarySources": library_sources,
         "ScanResult": scan_result,
         "GameLogs": game_logs,
+        "Diagnostics": diagnostics,
         "LibraryViewModel": library_vm,
         "Collections": collections_vm,
         "GameDetail": game_detail,
