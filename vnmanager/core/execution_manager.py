@@ -2,12 +2,13 @@ import re
 import subprocess
 import threading
 from core import config
+from core.log_redaction import format_command
+from core.logging_manager import GAME_OUTPUT_LOGGER_NAME
 import logging
-import shlex
 from core.settings_manager import SettingsManager
 
-settings = SettingsManager()
 logger = logging.getLogger(__name__)
+game_output_logger = logging.getLogger(GAME_OUTPUT_LOGGER_NAME)
 
 class ExecutionManager:
 
@@ -20,32 +21,23 @@ class ExecutionManager:
     
     @staticmethod
     def _get_verbosity_env(base_env: dict) -> dict:
-        """Augments environment variables based LOG_LEVEL."""
+        """按日志级别补充环境变量，不覆盖调用方已设置的值。"""
         env = base_env.copy()
-        log_level = settings.get(config.USER_CONF_LOG_LEVEL, "info").upper()
+        log_level = SettingsManager().get(config.USER_CONF_LOG_LEVEL, "info").upper()
 
         if log_level == "DEBUG":
-            # Show everything
-            env["UMU_LOG"] = "1"
-            # errors + everything
-            #env["WINEDEBUG"] = "err+all"
-            env["DXVK_LOG_LEVEL"] = "info"
-            env["STEAM_LINUX_RUNTIME_VERBOSE"] = "0"
-        
-        elif log_level == "INFO":
-            # Show only errors and major fixmes
-            #env["WINEDEBUG"] = "-all,err+all,fixme+all"
-            env["UMU_LOG"] = "0"
-            env["STEAM_LINUX_RUNTIME_VERBOSE"] = "0"
-            
+            env.setdefault("UMU_LOG", "1")
+            env.setdefault("DXVK_LOG_LEVEL", "info")
+            env.setdefault("STEAM_LINUX_RUNTIME_VERBOSE", "0")
+        elif log_level in ("INFO", "WARNING"):
+            env.setdefault("UMU_LOG", "0")
+            env.setdefault("STEAM_LINUX_RUNTIME_VERBOSE", "0")
         elif log_level == "ERROR":
-            # Only errors
-            #env["WINEDEBUG"] = "-all,err+all"
-            env["UMU_LOG"] = "0"
-            env["STEAM_LINUX_RUNTIME_VERBOSE"] = "0"
-            env["PRESSURE_VESSEL_VERBOSE"] = "0"
-            env["G_MESSAGES_DEBUG"] = ""
-            
+            env.setdefault("UMU_LOG", "0")
+            env.setdefault("STEAM_LINUX_RUNTIME_VERBOSE", "0")
+            env.setdefault("PRESSURE_VESSEL_VERBOSE", "0")
+            env.setdefault("G_MESSAGES_DEBUG", "")
+
         return env
 
     @staticmethod
@@ -60,7 +52,7 @@ class ExecutionManager:
             check (bool): If True and wait is True, raises error on non-zero exit.
             suppress_codes (list): List of exit codes to treat as success
             cwd: Sets the current directory before the child is executed (useful for some VNs)
-            log_callback: Callback to store the log in gamerunner.
+            log_callback: 保存输出的回调；返回 True 表示已写入游戏日志，应用日志不再重复记录。
             detached: hopefully this helps
             pass_fds: File descriptors that must remain open in the child process.
         """
@@ -70,7 +62,7 @@ class ExecutionManager:
         # Apply automatic verbosity overrides
         final_env = ExecutionManager._get_verbosity_env(env)
 
-        logger.info(f"Executing: {' '.join(cmd)}")
+        logger.info(f"Executing: {format_command(cmd)}")
         logger.debug(f"running in cwd {cwd}")
 
         # Start Process
@@ -106,11 +98,9 @@ class ExecutionManager:
                     if any(pattern in stripped for pattern in ExecutionManager.FILTERED_PATTERNS):
                         continue
                     
-                    if settings.get(config.USER_CONF_LOGS_WINE, True):
-                        logger.info(stripped)
-
-                    if log_callback:
-                        log_callback(stripped)
+                    in_game_log = bool(log_callback and log_callback(stripped))
+                    if SettingsManager().get(config.USER_CONF_LOGS_WINE, True):
+                        (game_output_logger if in_game_log else logger).info(stripped)
             except Exception as e:
                 logger.error(f"Log Thread Error: {e}")
             finally:
@@ -118,6 +108,7 @@ class ExecutionManager:
 
         logger_thread = threading.Thread(target=log_reader, args=(proc.stdout,), daemon=True)
         logger_thread.start()
+        proc.log_reader = logger_thread
 
         # Return or Wait
         if not wait:
@@ -131,13 +122,20 @@ class ExecutionManager:
         return proc.returncode
 
     @staticmethod
+    def wait_for_output(proc, timeout: float = 0.2) -> None:
+        """等待输出读完；残留的 wineserver 会一直占着管道，所以必须限时。"""
+        reader = getattr(proc, "log_reader", None)
+        if reader is not None:
+            reader.join(timeout)
+
+    @staticmethod
     def run_detached(cmd, env, cwd=None, startup_grace=5, suppress_stdout=True):
         """
         Launches a fully detached.
         Catch launch failures.
         Returns the Popen object  or None ifthe process couldn't even be started.
         """
-        logger.info(f"Executing (detached): {' '.join(cmd)}")
+        logger.info(f"Executing (detached): {format_command(cmd)}")
 
         try:
             proc = subprocess.Popen(
@@ -150,7 +148,7 @@ class ExecutionManager:
                 start_new_session=True
             )
         except Exception as e:
-            logger.error(f"Failed to launch detached process '{shlex.join(cmd)}': {e}")
+            logger.error(f"Failed to launch detached process '{format_command(cmd)}': {e}")
             return None
 
         def _log_output(stdout_output, stderr_output):

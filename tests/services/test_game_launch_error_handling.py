@@ -20,6 +20,9 @@ class _FakeRunner:
     def stop(self, _prefix_count: int = 1) -> None:
         self.stop_called = True
 
+    def finish_game_log(self) -> None:
+        pass
+
     def get_full_log(self) -> str:
         return self._log_text
 

@@ -3,6 +3,7 @@ import re
 import json
 import shlex
 import shutil
+import subprocess
 import logging
 from core import config
 import time
@@ -13,6 +14,8 @@ from datetime import datetime
 from collections import deque
 from core.model.game_card import GameCard
 from core.execution_manager import ExecutionManager
+from core.game_log import GameLogRecorder
+from core.log_redaction import format_command
 from core.prefix_manager import PrefixManager
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
@@ -33,6 +36,7 @@ class LauncherBaseGame(ABC):
         self.cmd: list = []
         self.process = None
         self.logs = deque(maxlen=2000)
+        self._log_recorder: GameLogRecorder | None = None
         self.settings = SettingsManager()
 
     @abstractmethod
@@ -140,7 +144,7 @@ class LauncherBaseGame(ABC):
 
         def on_found(wid, title):
             cmd = [upscale_path, "--target-title-regex", f"^{re.escape(title)}$"] + shlex.split(upscale_params)
-            logger.info(f"_launch_linux_rt_upscaler: Launching linux-rt-upscaler: {shlex.join(cmd)}.")
+            logger.info(f"_launch_linux_rt_upscaler: Launching linux-rt-upscaler: {format_command(cmd)}.")
 
             proc = ExecutionManager.run(cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=True)
             exit_code = proc.wait()
@@ -181,9 +185,36 @@ class LauncherBaseGame(ABC):
 
         threading.Thread(target=_poll, daemon=True, name=label).start()
 
-    def _add_log_line(self, line):
-        """Callback used by ExecutionManager"""
-        self.logs.append(f"{datetime.today().strftime('%Y-%m-%d %H:%M:%S')} - {line}")
+    def _start_game_log(self, runner: str) -> None:
+        if not self.settings.get(config.USER_CONF_LOG_TO_FILE, True):
+            return
+        try:
+            self._log_recorder = GameLogRecorder(
+                self.name, prefix=self.game.prefix, runner=runner, command=self.cmd
+            )
+        except OSError as exc:
+            logger.warning("无法创建游戏日志文件 '%s': %s", self.name, exc)
+
+    def finish_game_log(self, exit_timeout: float = 0) -> None:
+        """收齐剩余输出，写入退出信息并关闭本次游戏日志。"""
+        exit_code = None
+        if self.process is not None:
+            try:
+                exit_code = self.process.wait(exit_timeout)
+            except subprocess.TimeoutExpired:
+                logger.info("'%s' 尚未退出，游戏日志不记录退出码", self.name)
+            ExecutionManager.wait_for_output(self.process)
+        if self._log_recorder is not None:
+            self._log_recorder.finish(exit_code)
+            self._log_recorder = None
+
+    def _add_log_line(self, line) -> bool:
+        """供 ExecutionManager 回调，返回是否已写入游戏日志文件。"""
+        entry = f"{datetime.today().strftime('%Y-%m-%d %H:%M:%S')} - {line}"
+        self.logs.append(entry)
+        # 由读取线程调用，finish_game_log 可能同时置空
+        recorder = self._log_recorder
+        return recorder is not None and recorder.write_line(entry)
 
     def get_full_log(self):
         """Returns the entire buffer as a single string for a UI text box"""
@@ -199,6 +230,7 @@ class LauncherBaseGame(ABC):
             self.process = ExecutionManager.run(cmd, env, **kwargs)
         except Exception:
             taskbar_audio.launch_failed()
+            self.finish_game_log()
             raise
         taskbar_audio.started()
         return self.process

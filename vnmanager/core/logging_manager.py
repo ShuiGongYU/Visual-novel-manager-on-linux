@@ -15,6 +15,7 @@ from core.settings_manager import SettingsManager
 
 LOG_FORMAT = "%(asctime)s.%(msecs)03d [%(levelname)s] pid=%(process)d %(threadName)s %(name)s:%(lineno)d - %(message)s"
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+GAME_OUTPUT_LOGGER_NAME = "game.output"
 _NOISY_LOGGERS = ("urllib3", "googleapiclient", "google", "google_auth_httplib2")
 
 logger = logging.getLogger(__name__)
@@ -27,6 +28,18 @@ _console_handler: Optional[logging.StreamHandler] = None
 _file_handler: Optional[_SegmentedLogHandler] = None
 _writer: Optional[SegmentedLogWriter] = None
 _crash_file: Optional[IO[str]] = None
+
+
+class _ExcludeLoggerFilter(logging.Filter):
+    """排除指定 logger 及其子 logger 的记录。"""
+
+    def __init__(self, excluded_name: str) -> None:
+        super().__init__()
+        self._excluded = excluded_name
+        self._prefix = f"{excluded_name}."
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.name != self._excluded and not record.name.startswith(self._prefix)
 
 
 class _SegmentedLogHandler(logging.Handler):
@@ -107,6 +120,7 @@ def _enable_file_logging_locked() -> None:
     handler = _SegmentedLogHandler(writer)
     handler.setLevel(_current_level)
     handler.setFormatter(_build_formatter())
+    handler.addFilter(_ExcludeLoggerFilter(GAME_OUTPUT_LOGGER_NAME))
     logging.root.addHandler(handler)
 
     _writer = writer

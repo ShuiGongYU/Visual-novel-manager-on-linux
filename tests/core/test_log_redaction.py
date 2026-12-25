@@ -12,6 +12,7 @@ from core.log_redaction import (
     RedactingFormatter,
     clear_registered_secrets,
     describe_env,
+    format_command,
     redact_secrets,
     redact_text,
     register_secret,
@@ -164,6 +165,18 @@ def test_describe_env_filters_and_redacts_sensitive_names():
         "DB_PASS": REDACTED,
         "PWD": "/tmp",
     }
+
+
+def test_format_command_hides_sensitive_env_arguments():
+    text = format_command(
+        ["flatpak-spawn", "--env=STEAM_API_KEY=abcdef123456", "--env=MY_PASSWORD=one two", "GH_TOKEN=xyz987",
+         "--env=LANG=ja_JP.UTF-8", "/games/my game/start.exe"]
+    )
+    for leaked in ("abcdef123456", "one", "two", "xyz987"):
+        assert leaked not in text
+    assert "--env=LANG=ja_JP.UTF-8" in text
+    assert "'/games/my game/start.exe'" in text
+    assert "abcdef123456" not in redact_text("env STEAM_API_KEY=abcdef123456 game")
 
 
 def test_gdrive_logout_warning_does_not_leak_token_url(monkeypatch, caplog):

@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from core.system_utils import SystemUtils
 from core.execution_manager import ExecutionManager
-from core.log_redaction import describe_env
+from core.log_redaction import describe_env, format_command
 from core.launchers.launcher_base_game import LauncherBaseGame
 from core.pc98_manager import Pc98Manager
 
@@ -68,9 +68,14 @@ class LauncherEmulatorGame(LauncherBaseGame):
 
         # Run game
         self._log_run_command()
-        self.process = ExecutionManager.run(
-            self.cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=not is_headless
-        )
+        self._start_game_log(self.prefix_info["path"])
+        try:
+            self.process = ExecutionManager.run(
+                self.cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=not is_headless
+            )
+        except Exception:
+            self.finish_game_log()
+            raise
 
         # Apply linux-rt-upscaler
         if self.game.rtUpscaler.enabled == "true":
@@ -139,7 +144,7 @@ class LauncherEmulatorGame(LauncherBaseGame):
             logger.debug(f"   Parameters:      {self.game.gamescope.parameters}")
 
         logger.debug("Execution Command:")
-        logger.debug(f"   {' '.join(self.cmd)}")
+        logger.debug(f"   {format_command(self.cmd)}")
         logger.debug("="*60)
 
     def _wrap_flatpak_host_command(self, cmd: list, emulator_path: str) -> list:

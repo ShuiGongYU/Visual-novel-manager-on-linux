@@ -208,6 +208,7 @@ class CliController(QObject):
             self.tracking.stop_tracking()
         
         runner.stop()
+        runner.finish_game_log(exit_timeout=3)
         self.update_game(game)
 
         if runner.game.exit_script.strip():

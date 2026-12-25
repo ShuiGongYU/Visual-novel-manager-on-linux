@@ -6,6 +6,7 @@ from pathlib import Path
 from core import config
 from core.execution_manager import ExecutionManager
 from core.launchers.launcher_base_game import LauncherBaseGame
+from core.log_redaction import format_command
 from core.system_utils import SystemUtils
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ class LauncherNativeGame(LauncherBaseGame):
             self.run_external_script(self.game.pre_launch_script.strip())
 
         self._log_run_command()
+        self._start_game_log(config.NATIVE)
         self.process = self._run_game_process(
             self.cmd,
             self.env,
@@ -134,5 +136,5 @@ class LauncherNativeGame(LauncherBaseGame):
         logger.debug("LAUNCHING NATIVE GAME: %s", self.name)
         logger.debug("Game Path: %s", self.game.path)
         logger.debug("Working Directory: %s", Path(self.game.path).parent)
-        logger.debug("Execution Command: %s", " ".join(self.cmd))
+        logger.debug("Execution Command: %s", format_command(self.cmd))
         logger.debug("=" * 60)

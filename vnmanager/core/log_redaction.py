@@ -3,8 +3,9 @@ from __future__ import annotations
 import logging
 import os
 import re
+import shlex
 import threading
-from typing import Iterable, Mapping, Optional
+from typing import Iterable, Mapping, Optional, Sequence
 
 from core import config
 from core.settings_manager import SettingsManager
@@ -12,7 +13,7 @@ from core.settings_manager import SettingsManager
 REDACTED = "[REDACTED]"
 _MIN_SECRET_LEN = 6
 
-_FIELD_ALT = r"\w*token|\w*secret|\w*password|api_?key|device_code"
+_FIELD_ALT = r"\w*(?:token|secret|password|api_?key)|device_code"
 _URL_PARAM_RE = re.compile(
     rf"(?i)((?:\b(?:{_FIELD_ALT})|[?&](?:key|code))=)[^&\s'\"#<>)\]]+"
 )
@@ -24,6 +25,7 @@ _AUTH_HEADER_RE = re.compile(
     r"(?i)(['\"]?authorization['\"]?\s*[:=]\s*['\"]?)(?:(?:bearer|basic|token)\s+)?[^\s'\",}\]]+"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[^\s'\",}\]]+")
+_ENV_ARG_RE = re.compile(r"((?:--env=)?([A-Za-z_]\w*)=)")
 
 _ENV_PREFIX_ALLOWLIST = (
     "WINE",
@@ -146,6 +148,18 @@ def is_sensitive_env_name(name: str) -> bool:
     """按变量名下划线分段判断是否为敏感环境变量。"""
     parts = str(name or "").upper().split("_")
     return any(part in _SENSITIVE_ENV_PARTS or part.endswith(_SENSITIVE_ENV_SUFFIXES) for part in parts)
+
+
+def format_command(command: Sequence[str]) -> str:
+    """拼接命令行供日志使用，隐藏参数中携带的敏感环境变量。"""
+    parts = []
+    for raw in command:
+        part = str(raw)
+        match = _ENV_ARG_RE.match(part)
+        if match and is_sensitive_env_name(match[2]):
+            part = f"{match[1]}{REDACTED}"
+        parts.append(part)
+    return shlex.join(parts)
 
 
 def describe_env(

@@ -76,7 +76,8 @@ def _is_file_locked(path: Path) -> bool:
                 pass
 
 
-def _is_session_locked(session: LogSession) -> bool:
+def is_session_locked(session: LogSession) -> bool:
+    """探测会话是否仍有任意分段文件被进程持有 flock 锁。"""
     return any(_is_file_locked(path) for path in session.segments)
 
 
@@ -168,7 +169,7 @@ def prune_sessions(directory: Path | str, keep: int) -> list[Path]:
     sessions = list_sessions(directory)
     removed: list[Path] = []
     for session in sessions[keep_count:]:
-        if _is_session_locked(session):
+        if is_session_locked(session):
             continue
         removed.extend(_delete_session(session))
     return removed
@@ -199,7 +200,7 @@ def prune_total(root: Path | str, max_bytes: int) -> list[Path]:
         for session in all_sessions:
             if total_size <= max_bytes:
                 break
-            if _is_session_locked(session):
+            if is_session_locked(session):
                 continue
             deleted = _delete_session(session)
             if deleted:

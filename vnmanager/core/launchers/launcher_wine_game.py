@@ -10,7 +10,7 @@ import atexit
 import tempfile
 from pathlib import Path
 from core.events import Event
-from core.log_redaction import describe_env
+from core.log_redaction import describe_env, format_command
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
 from core.prefix_runtime import (
@@ -420,6 +420,7 @@ class LauncherWineGame(LauncherBaseGame):
             self.run_external_script(self.game.pre_launch_script.strip())
 
         self._log_run_command(Path(self.prefix_info["runner"]))
+        self._start_game_log(self.prefix_info["runner"])
         self.process = self._run_game_process(self.cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=not is_headless, pass_fds=self.network_isolation_fds)
         # self.process = ExecutionManager.run(self.cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=not is_headless, pass_fds=self.network_isolation_fds)
         logger.debug(f"Launched PID {self.process.pid} for game {self.game.path}")
@@ -665,7 +666,7 @@ class LauncherWineGame(LauncherBaseGame):
                 logging.debug(f"   Parameters:      {self.game.gamescope.parameters}")
 
             logging.debug("Execution Command:")
-            logging.debug(f"   {' '.join(self.cmd)}")
+            logging.debug(f"   {format_command(self.cmd)}")
             logging.debug("="*60)
 
 # Event object to notify when umu is downloading steam runtime

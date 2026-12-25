@@ -178,6 +178,7 @@ class GameProcessManager(QObject):
             user_stopped = name in self._user_stopped
             self._user_stopped.discard(name)
 
+            runner.finish_game_log()
             log_text = runner.get_full_log()
             process = getattr(runner, "process", None)
             returncode = getattr(process, "returncode", None)
