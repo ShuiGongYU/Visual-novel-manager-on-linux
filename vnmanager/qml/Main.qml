@@ -172,6 +172,8 @@ ApplicationWindow {
         var target = ""
         if (root._subRoute === "savedata") {
             target = SavedataManagement.filterText
+        } else if (root._subRoute === "logs") {
+            target = GameLogs.searchText
         } else {
             var page = NavigationModel.currentPageId
             if (page === "library")
@@ -188,10 +190,22 @@ ApplicationWindow {
         _syncingSearch = false
     }
 
+    function _handleSearchReturn(event) {
+        if (root._subRoute === "logs") {
+            if (event.modifiers & Qt.ShiftModifier)
+                GameLogs.prevMatch()
+            else
+                GameLogs.nextMatch()
+            event.accepted = true
+        } else {
+            event.accepted = false
+        }
+    }
+
     function _showSearchBar() {
         if (root._inGameDetail && libraryToolbarFade.value <= Theme.transitionEpsilon)
             return false
-        if (root._subRoute === "savedata")
+        if (root._subRoute === "savedata" || root._subRoute === "logs")
             return true
         if (root._subRoute !== "")
             return false
@@ -536,6 +550,20 @@ ApplicationWindow {
                 searchField.text = SavedataManagement.filterText
                 root._syncingSearch = false
             }
+        }
+    }
+
+    Connections {
+        target: GameLogs
+        function onSearchTextChanged() {
+            if (root._subRoute === "logs" && searchField.text !== GameLogs.searchText) {
+                root._syncingSearch = true
+                searchField.text = GameLogs.searchText
+                root._syncingSearch = false
+            }
+        }
+        function onToastRequested(text, kind) {
+            root.showToast(text, kind)
         }
     }
 
@@ -1063,6 +1091,8 @@ ApplicationWindow {
                     placeholderText: {
                         if (root._subRoute === "savedata")
                             return qsTr("Search games...")
+                        if (root._subRoute === "logs")
+                            return qsTr("Search logs...")
                         var page = NavigationModel.currentPageId
                         if (page === "library")
                             return qsTr("Search games...")
@@ -1084,6 +1114,11 @@ ApplicationWindow {
                                 SavedataManagement.filterText = text
                             return
                         }
+                        if (root._subRoute === "logs") {
+                            if (GameLogs.searchText !== text)
+                                GameLogs.setSearchText(text)
+                            return
+                        }
                         var page = NavigationModel.currentPageId
                         if (page === "library" && LibraryViewModel.searchText !== text)
                             LibraryViewModel.searchText = text
@@ -1094,6 +1129,8 @@ ApplicationWindow {
                         else if (root._inEnvRunners && Runners.searchText !== text)
                             Runners.searchText = text
                     }
+                    Keys.onReturnPressed: function(event) { root._handleSearchReturn(event) }
+                    Keys.onEnterPressed: function(event) { root._handleSearchReturn(event) }
                 }
 
                 Item {

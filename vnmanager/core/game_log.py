@@ -222,6 +222,30 @@ class LogTail:
             self._file = None
         self._buffer = b""
 
+    def is_reading(self, fh: BinaryIO) -> bool:
+        """判断 fh 是否就是当前正在跟读的文件。"""
+        return self._file is not None and os.path.samestat(
+            os.fstat(self._file.fileno()), os.fstat(fh.fileno())
+        )
+
+
+def follow_run(run: GameRun) -> tuple[list[str], LogTail]:
+    """读取运行中日志的旧段与当前段并接上 LogTail，跨轮转不重不漏。"""
+    directory = run.session.segments[0].parent
+    tail = LogTail(directory / f"{run.session.stem}.log")
+    # 先固定当前段再读旧段，期间发生轮转时旧段就是已打开的文件，跳过以免重复
+    current = tail.read_new()
+    previous: list[str] = []
+    try:
+        with open(directory / f"{run.session.stem}.1.log", "rb") as fh:
+            if not tail.is_reading(fh):
+                previous = [_decode_line(raw.rstrip(b"\n")) for raw in fh]
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("读取旧日志分段失败 '%s': %s", run.session.stem, exc)
+    return previous + current, tail
+
 
 def migrate_game_logs(old_name: str, new_name: str) -> None:
     """游戏改名时迁移日志目录，目标已有的同名文件不覆盖。"""

@@ -428,7 +428,7 @@ def test_log_page_scrolls_under_bars_and_follows_bottom(qapp, qml_create, shell_
         area = _item(main_win, "logTextArea")
         page = area.parentItem()
         flick = _flickable_below(area)
-        top_inset = page.property("topContentInset")
+        top_inset = area.property("topContentInset")
         bottom_inset = page.property("bottomContentInset")
 
         def _end() -> float:
@@ -436,6 +436,7 @@ def test_log_page_scrolls_under_bars_and_follows_bottom(qapp, qml_create, shell_
 
         assert _wait_until(lambda: area.height() == page.height())
         _assert_fills_page(area, page)
+        assert top_inset > page.property("topContentInset")
         assert flick.property("topMargin") == top_inset
         assert flick.property("bottomMargin") == bottom_inset
         assert _wait_until(lambda: abs(flick.property("contentY") - _end()) <= 1)

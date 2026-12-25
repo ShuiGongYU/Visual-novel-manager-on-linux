@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import Any, Optional
 
 from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
@@ -209,6 +210,28 @@ class AppSettingsModel(QObject):
         return [dict(lang) for lang in config.LANGUAGES]
 
     languages = Property("QVariantList", get_languages, constant=True)
+
+    @staticmethod
+    def _logs_root_dir() -> Path:
+        return config.APP_LOGS_DIR.parent
+
+    def get_logs_directory(self) -> str:
+        return str(self._logs_root_dir())
+
+    logsDirectory = Property(str, get_logs_directory, constant=True)
+
+    @Slot()
+    def openLogsFolder(self) -> None:
+        target = self._logs_root_dir()
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+            DesktopService.browse_files(str(target))
+        except (OSError, ValueError) as exc:
+            logger.warning("打开日志目录失败 '%s': %s", target, exc)
+            self.errorOccurred.emit(
+                self._tr("Error"),
+                self._tr("Failed to open logs folder:\n{}").format(exc),
+            )
 
     @Slot(str)
     def setLogLevel(self, level: str) -> None:

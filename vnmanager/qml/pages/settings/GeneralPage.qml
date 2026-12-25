@@ -14,7 +14,7 @@ SettingsPageBase {
 
     readonly property var _features: AppSettings.features
     readonly property var _nameSources: ["vndb", "bangumi", "ymgal", "sgdb", "none"]
-    readonly property var _logLevels: ["DEBUG", "INFO", "ERROR"]
+    readonly property var _logLevels: ["DEBUG", "INFO", "WARNING", "ERROR"]
     readonly property var _themeModes: ["system", "light", "dark"]
     readonly property var _accentKeys: ["blue", "purple", "pink", "red", "orange", "yellow", "green", "graphite"]
     readonly property bool _foldersLocked: AppSettings.gameRunning
@@ -345,7 +345,14 @@ SettingsPageBase {
 
         LFormRow {
             label: qsTr("Write logging to file")
-            description: qsTr("Writes application logs to ~/.local/share/vn-manager/timetracker_test.log. Requires an app restart to take effect.")
+            description: qsTr("Enabled by default and takes effect immediately. Logs are saved in %1 (keeps the last 5 runs per game).").arg(AppSettings.logsDirectory)
+            LButton {
+                objectName: "openLogsFolderButton"
+                variant: "bordered"
+                iconName: "folder"
+                text: qsTr("Open Logs Folder")
+                onClicked: AppSettings.openLogsFolder()
+            }
             LSwitch {
                 objectName: "logToFileSwitch"
                 checked: root.v("log_to_file")
@@ -354,8 +361,8 @@ SettingsPageBase {
         }
 
         LFormRow {
-            label: qsTr("Show game logs in application logs")
-            description: qsTr("Show Wine logs in system logs and write to file if enabled. Regardless of this setting you can right click show logs for any game.")
+            label: qsTr("Show game logs in terminal")
+            description: qsTr("Only affects terminal output, not the saved game logs.")
             LSwitch {
                 objectName: "logWineSwitch"
                 checked: root.v("log_wine")

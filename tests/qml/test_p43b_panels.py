@@ -277,12 +277,12 @@ def test_log_window_smoke_reuse_and_unwatch_on_close(
         assert main_win.property("_subRoute") == "logs"
         assert main_win.property("_logGameName") == "CLANNAD"
 
-        # 返回后退出日志页并触发 unwatch
+        # 返回后退出日志页并清理状态
         back_btn = main_win.findChild(QObject, "subRouteBackButton")
         assert back_btn is not None
         QMetaObject.invokeMethod(back_btn, "click")
         assert _wait_until(lambda: main_win.property("_subRoute") == "")
-        assert _wait_until(lambda: "CLANNAD" not in logs_vm._watches)
+        assert _wait_until(lambda: logs_vm.gameName == "")
         assert warnings == []
     finally:
         qml_engine.warnings.disconnect(conn)

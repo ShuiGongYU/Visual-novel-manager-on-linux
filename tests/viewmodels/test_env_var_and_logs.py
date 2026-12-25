@@ -73,38 +73,41 @@ def test_env_var_manager_filter_move_add_remove_and_save(qapp):
     assert len(SettingsManager().get(config.USER_CONF_ENV_VARIABLE_LIST, [])) == 2
 
 
-def test_game_logs_polling_and_new_instance_separator(qapp, monkeypatch):
+def test_game_logs_memory_fallback_incremental_and_close(qapp, monkeypatch):
     monkeypatch.setattr(GameProcessManager, "_instance", None)
     pm = GameProcessManager.get_instance()
     logs = GameLogs(process_manager=pm)
 
-    updated = []
-    logs.logUpdated.connect(updated.append)
+    resets = []
+    appends = []
+    logs.documentReset.connect(resets.append)
+    logs.linesAppended.connect(lambda text, trim: appends.append((text, trim)))
 
     runner1_text = ["line 1"]
     runner1 = SimpleNamespace(get_full_log=lambda: "\n".join(runner1_text))
     pm.active_runners["CLANNAD"] = runner1
 
-    logs.watch("CLANNAD")
-    assert logs.text("CLANNAD") == "line 1"
+    logs.openGame("CLANNAD")
+    assert logs.isMemoryFallback is True
+    assert logs.runs[0]["label"] == "This run (memory only)"
+    assert "\n".join(logs._lines) == "line 1"
+    assert len(resets) == 1
 
+    # 同一运行器增量增长走追加，不触发整段重置
     runner1_text.append("line 2")
-    logs._poll_one("CLANNAD")
-    assert logs.text("CLANNAD") == "line 1\nline 2"
-    assert updated.count("CLANNAD") >= 2
+    logs._poll_active()
+    assert "\n".join(logs._lines) == "line 1\nline 2"
+    assert len(resets) == 1
+    assert appends == [("line 2", 0)]
 
-    # 切换到新的活跃 runner 实例，插入分隔符并保留历史日志
+    # 切换到新的活跃 runner 实例会重置为新实例内容
     runner2 = SimpleNamespace(get_full_log=lambda: "instance 2 start")
     pm.active_runners["CLANNAD"] = runner2
-    logs._poll_one("CLANNAD")
-    assert logs.text("CLANNAD") == "line 1\nline 2\n\n--- New Instance Started ---\n\ninstance 2 start"
+    logs._poll_active()
+    assert "\n".join(logs._lines) == "instance 2 start"
+    assert len(resets) == 2
 
-    # 关闭后回退读取 runners_logs 字符串
-    pm.active_runners.pop("CLANNAD")
-    pm.runners_logs["CLANNAD"] = "final static log"
-    logs._poll_one("CLANNAD")
-    assert "--- New Instance Started ---" in logs.text("CLANNAD")
-    assert logs.text("CLANNAD").endswith("final static log")
-
-    logs.unwatch("CLANNAD")
+    logs.closeGame()
     assert logs._timer.isActive() is False
+    assert logs.gameName == ""
+    assert logs.searchText == ""
