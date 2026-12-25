@@ -119,24 +119,9 @@ def test_build_manual_session_parity_and_validation():
         TrackingEntriesService.build_manual_session("sp.exe_500", start, end, "0:30:00", "A", "t\n1", lm)
 
 
-def test_validate_app_name_and_group_by_day():
+def test_validate_app_name():
     assert TrackingEntriesService.validate_app_name("  clannad.exe_12  ") == "clannad.exe_12"
 
     for bad in ("", "   ", "bad;name", "bad\nname", "bad\rname"):
         with pytest.raises(ValueError, match="semicolons or line breaks"):
             TrackingEntriesService.validate_app_name(bad)
-
-    sessions = [
-        {"Timestamp_Start": "2026-12-10 10:00:00", "Title": "early"},
-        {"Timestamp_Start": "", "Title": "missing"},
-        {"Timestamp_Start": "2026-12-15 20:00:00", "Title": "latest"},
-        {"Timestamp_Start": "2026-12-15 09:00:00", "Title": "same-day-am"},
-    ]
-    grouped = TrackingEntriesService.group_by_day(sessions)
-    assert [day for day, _ in grouped] == ["2026-12-15", "2026-12-10", "Unknown date"]
-    assert grouped[0][1] == [
-        (2, sessions[2]),
-        (3, sessions[3]),
-    ]
-    assert grouped[1][1] == [(0, sessions[0])]
-    assert grouped[2][1] == [(1, sessions[1])]

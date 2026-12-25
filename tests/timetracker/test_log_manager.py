@@ -1,13 +1,12 @@
 import json
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 from core import config
 from core.gdrive_manager import GdriveManager
 from core.model.game_card import GameCard
 from core.settings_manager import SettingsManager
-from core.timetracker import log_manager as log_manager_mod
 from core.timetracker.log_manager import LogManager
 
 
@@ -117,53 +116,42 @@ def test_delete_log_file_clears_csv_and_last_played_cache(qapp):
         lm.delete_log_file("app1")
 
 
-def test_get_global_summary_timeframes(qapp, monkeypatch):
+def test_get_all_sessions_skips_bad_rows_and_orders_desc(qapp):
     lm = LogManager()
-    fixed_now = datetime(2026, 6, 15, 12, 0, 0)
+    bad_csv = lm.get_app_file("bad_app")
+    bad_csv.write_text(
+        "Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags\n"
+        "not-a-date;2026-06-15 10:00:00;0:05:00;0:05:00;bad_app;Bad;OK;\n"
+        "2026-06-15 09:00:00;bad-end;0:10:00;0:10:00;bad_app;Good;OK;\n"
+        "2026-06-15 08:00:00;;0:05:00;0:05:00;bad_app;NoEnd;OK;\n"
+        ";;;;\n",
+        encoding="utf-8",
+    )
+    lm.save_session(
+        {
+            "start": datetime(2026, 6, 15, 11, 0, 0),
+            "end": datetime(2026, 6, 15, 11, 30, 0),
+            "duration": 1800,
+            "active_time": 1500,
+            "app": "newer_app",
+            "title": "Newer",
+            "status": "OK",
+            "tags": "",
+        }
+    )
+    corrupt_csv = lm.get_app_file("corrupt_app")
+    corrupt_csv.write_bytes(b"\xff\xfe\x00\x00")
 
-    class _FakeDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return fixed_now if tz is None else fixed_now.replace(tzinfo=tz)
-
-    monkeypatch.setattr(log_manager_mod, "datetime", _FakeDatetime)
-
-    sessions = [
-        (datetime(2026, 6, 15, 9, 0, 0), 100, "today_app"),
-        (datetime(2026, 6, 10, 9, 0, 0), 200, "week_app"),
-        (datetime(2026, 5, 25, 9, 0, 0), 300, "month_app"),
-        (datetime(2026, 2, 1, 9, 0, 0), 400, "year_app"),
-        (datetime(2025, 12, 1, 9, 0, 0), 500, "old_app"),
-    ]
-    for start_dt, secs, app in sessions:
-        lm.save_session(
-            {
-                "start": start_dt,
-                "end": start_dt + timedelta(seconds=secs),
-                "duration": secs,
-                "active_time": secs,
-                "app": app,
-                "title": app.upper(),
-                "status": "OK",
-                "tags": "",
-            }
-        )
-
-    assert [a for a, _, _ in lm.get_global_summary("Today")] == ["today_app"]
-    assert {a for a, _, _ in lm.get_global_summary("Last 7 Days")} == {"today_app", "week_app"}
-    assert {a for a, _, _ in lm.get_global_summary("Last 30 Days")} == {"today_app", "week_app", "month_app"}
-    assert {a for a, _, _ in lm.get_global_summary("Current Year")} == {
-        "today_app",
-        "week_app",
-        "month_app",
-        "year_app",
-    }
-    all_time = lm.get_global_summary("All Time")
-    assert all_time[0][0] == "old_app"
-    assert len(all_time) == 5
+    sessions = lm.get_all_sessions()
+    assert [s.app for s in sessions] == ["newer_app", "bad_app", "bad_app"]
+    assert sessions[0].end == datetime(2026, 6, 15, 11, 30, 0)
+    assert sessions[1].end is None
+    assert sessions[2].end is None
+    assert sessions[0].active_seconds == 1500
+    assert sessions[1].active_seconds == 600
 
 
-def test_get_log_name_from_path_and_last_played_sorting(qapp, tmp_path):
+def test_get_log_name_from_path(qapp, tmp_path):
     lm = LogManager()
     exe = tmp_path / "game.exe"
     exe.write_bytes(b"1234567")
@@ -171,17 +159,6 @@ def test_get_log_name_from_path_and_last_played_sorting(qapp, tmp_path):
     assert lm.get_log_name_from_path(str(exe)) == "game.exe_7"
     assert lm.get_log_name_from_path(str(tmp_path / "missing.exe")) == ""
     assert lm.get_log_name_from_path(GameCard(name="MuvLuv", path="/iso/ml.iso", prefix="PC-98", vndb="")) == "PC-98_MuvLuv"
-
-    lm.metadata_file.write_text(
-        json.dumps(
-            {
-                "older_app": {"time": "2026-01-01T10:00:00", "last_title": "Older"},
-                "newer_app": {"time": "2026-02-01T10:00:00", "last_title": "Newer"},
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert lm.get_apps_sorted_by_latest() == ["Newer - newer_app", "Older - older_app"]
 
 
 def test_sync_tracking_to_gdrive_upload_download_and_skip(qapp, tmp_path, monkeypatch):

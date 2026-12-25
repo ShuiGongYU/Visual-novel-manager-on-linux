@@ -72,6 +72,10 @@ class LanguageManager(QObject):
 
     resolvedCode = Property(str, get_resolved_code, notify=codeChanged)
 
+    def locale(self) -> QLocale:
+        """返回界面实际显示语言的区域设置；没有译文的系统语言按英文处理。"""
+        return QLocale(self._resolved_code if self._app_translator is not None else "en")
+
     def get_languages(self) -> list[dict[str, str]]:
         return [
             {

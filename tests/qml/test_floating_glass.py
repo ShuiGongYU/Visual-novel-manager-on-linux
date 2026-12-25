@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 import time
 
 import pytest
@@ -8,6 +9,7 @@ from PySide6.QtTest import QTest
 from app import QML_DIR
 from core import config
 from core.game_manager import GameManager
+from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
 
 
@@ -323,7 +325,7 @@ def test_popups_receive_backdrop_and_inline_buttons_stay_solid(qapp, qml_create,
     assert _item(main_win, "emptyLibraryImportButton").property("sourceItem") is None
 
     nav.activate("statistics")
-    assert _item(main_win, "statsTimeframeCombo").property("sourceItem") is None
+    assert _item(main_win, "statsRangeSegmented").property("sourceItem") is not None
 
     QMetaObject.invokeMethod(main_win, "openSavedataPage")
     assert _wait_until(lambda: main_win.findChild(QObject, "savedataNoticeDialog") is not None)
@@ -360,37 +362,42 @@ def test_runners_list_scrolls_under_floating_bars(qapp, qml_create, shell_fakes)
 
 
 def test_statistics_views_scroll_under_floating_bars(qapp, qml_create, shell_fakes):
+    now = datetime.now().replace(microsecond=0)
+    rows = ["Timestamp_Start;Timestamp_End;Duration;ActiveTime;App;Title;Status;Tags"]
+    for days_ago in range(8):
+        start = now - timedelta(days=days_ago, hours=1)
+        rows.append(f"{start};{start + timedelta(hours=1)};1:00:00;1:00:00;sample.exe_1;Sample;Tracked;")
+    LogManager().get_app_file("sample.exe_1").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
     main_win = _open_main(qml_create)
     main_win.resize(960, 600)
     shell_fakes["nav"].activate("statistics")
 
-    segmented = _item(main_win, "statsSegmented")
-    page = segmented.parentItem()
-    top_inset = page.property("topContentInset")
-    assert segmented.y() == top_inset
+    segmented = _item(main_win, "statsRangeSegmented")
+    overview = _item(main_win, "statsOverview")
+    top_inset = overview.property("topContentInset")
+    assert segmented.parentItem().parentItem().y() == top_inset
 
-    chart = _flickable_above(_item(main_win, "individualGraph"))
-    assert _wait_until(lambda: chart.height() == page.height())
-    _assert_fills_page(chart, page)
+    overview_scroll = _item(main_win, "statsOverviewScroll")
+    assert _wait_until(lambda: overview_scroll.height() == overview.height())
+    _assert_fills_page(overview_scroll, overview)
     assert _wait_until(lambda: _track_glass_active(segmented))
-    combo = _item(main_win, "statsAppCombo")
-    assert combo.mapToItem(page, QPointF(0, 0)).y() >= top_inset + segmented.height()
+    assert segmented.property("sourceItem") == overview_scroll
 
-    segmented.activated.emit(2)
-    log_view = _item(main_win, "entriesDaysScroll")
-    assert _wait_until(lambda: log_view.isVisible() and log_view.height() == page.height())
-    _assert_fills_page(log_view, page)
-
+    shell_fakes["stats"].openGame("sample.exe_1")
+    game_scroll = _item(main_win, "gameStatsScroll")
+    game_view = _item(main_win, "gameStatsView")
+    assert _wait_until(lambda: game_scroll.isVisible() and game_scroll.height() == game_view.height())
+    _assert_fills_page(game_scroll, game_view)
+    assert _wait_until(lambda: game_scroll.property("contentHeight") > game_scroll.height())
+    _scroll_to_end(game_scroll)
     add_button = _item(main_win, "addEntryButton")
-    bottom_limit = page.height() - page.property("bottomContentInset")
-    assert _wait_until(
-        lambda: add_button.mapToItem(page, QPointF(0, add_button.height())).y() <= bottom_limit + 1
-    )
-    inner = next(c for c in add_button.childItems() if c.property("sourceItem") is not None)
-    assert inner.property("sourceItem") == log_view
-    assert log_view.property("contentHeight") >= (
-        top_inset + page.property("bottomContentInset") + add_button.height()
-    )
+    assert add_button.mapToItem(game_view, QPointF(0, 0)).y() < top_inset
+
+    # 再次进入时回到顶部
+    shell_fakes["stats"].closeGame()
+    shell_fakes["stats"].openGame("sample.exe_1")
+    assert _wait_until(lambda: game_scroll.property("contentY") == game_scroll.property("originY"))
 
 
 def test_savedata_texts_and_table_scroll_together(qapp, qml_create, shell_fakes):

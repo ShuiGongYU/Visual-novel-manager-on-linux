@@ -22,6 +22,14 @@ Item {
     property bool _exportFromInspector: false
     property string _pendingShortcutGame: ""
 
+    readonly property bool hasOpenPopup: (
+        gameMenu.visible
+        || deleteConfirmDialog.visible
+        || addFolderSheet.visible
+        || exportFileDialog.visible
+        || shortcutFileDialog.visible
+    )
+
     signal editRequested(string gameName)
     signal advancedRequested(string gameName)
     signal imagesRequested(string gameName)

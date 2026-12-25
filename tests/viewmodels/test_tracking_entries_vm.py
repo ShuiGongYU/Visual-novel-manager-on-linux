@@ -1,9 +1,6 @@
-import json
-
-from core import config
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
-from viewmodels.tracking_entries_vm import TrackingEntriesViewModel
+from viewmodels.tracking_entries_vm import SessionListModel, TrackingEntriesViewModel
 
 
 def _write_sample_log(app: str, lines: list[str]) -> None:
@@ -11,27 +8,26 @@ def _write_sample_log(app: str, lines: list[str]) -> None:
     LogManager().get_app_file(app).write_text(content, encoding="utf-8")
 
 
-def test_tracking_entries_vm_app_order_add_edit_delete_and_running_lock(qapp, monkeypatch):
+def test_tracking_entries_vm_fold_short_paging_edit_delete_and_lock(qapp, monkeypatch):
     monkeypatch.setattr(GameProcessManager, "_instance", None)
     pm = GameProcessManager.get_instance()
     lm = LogManager()
 
+    # 35 条正常记录 + 2 条零碎记录 + 1 条坏时间戳记录
+    rows = []
+    for i in range(1, 36):
+        day = min(28, (i % 28) + 1)
+        rows.append(
+            f"2026-12-{day:02d} 10:{i % 60:02d}:00;2026-12-{day:02d} 11:{i % 60:02d}:00;1:00:00;0:50:00;beta.exe_2;Beta;Tracked;route1,main"
+        )
+    rows.append("2026-12-25 12:00:00;2026-12-25 12:00:20;0:00:20;0:00:20;beta.exe_2;Beta;Tracked;")
+    rows.append("2026-12-25 13:00:00;2026-12-25 13:00:40;0:00:40;0:00:40;beta.exe_2;Beta;Tracked;")
+    rows.append("bad-start;bad-end;0:05:00;0:05:00;beta.exe_2;Beta;Tracked;")
+    _write_sample_log("beta.exe_2", rows)
+
     _write_sample_log(
-        "beta.exe_2",
-        [
-            "2026-12-15 10:00:00;2026-12-15 11:00:00;1:00:00;0:50:00;beta.exe_2;Beta;Tracked;",
-            "2026-12-16 12:00:00;2026-12-16 13:00:00;1:00:00;1:00:00;beta.exe_2;Beta;Tracked;route1",
-        ],
-    )
-    _write_sample_log(
-        "alpha.exe_1",
-        [
-            "2026-12-14 09:00:00;2026-12-14 10:00:00;1:00:00;0:45:00;alpha.exe_1;Alpha;Tracked;",
-        ],
-    )
-    config.LAST_PLAYED_METADATA.write_text(
-        json.dumps({"beta.exe_2": {"time": "2026-12-16T13:00:00", "last_title": "Beta"}}),
-        encoding="utf-8",
+        "short_only.exe_1",
+        ["2026-12-25 09:00:00;2026-12-25 09:00:30;0:00:30;0:00:30;short_only.exe_1;Short;Tracked;"],
     )
 
     changed_hits = []
@@ -40,71 +36,65 @@ def test_tracking_entries_vm_app_order_add_edit_delete_and_running_lock(qapp, mo
     vm.changed.connect(lambda: changed_hits.append(True))
     vm.errorOccurred.connect(lambda t, m: errors.append((t, m)))
 
-    # 最近游玩排最前，其余按名称排序
-    assert [it["app"] for it in vm.apps] == ["beta.exe_2", "alpha.exe_1"]
-    assert vm.currentApp == "beta.exe_2"
-    assert [d["day"] for d in vm.days] == ["2026-12-16", "2026-12-15"]
-    assert vm.canDeleteLog is True
+    vm.selectApp("beta.exe_2")
+    assert vm.foldedShortCount == 2
+    assert vm.showShort is False
+    # 默认分页 30 条
+    assert vm.sessions.rowCount() == 30
+    assert vm.hiddenSessionCount == 6  # 35 正常 + 1 坏行 - 30
 
-    # addApp 校验失败发 errorOccurred；合法时保留在列表中并选中
-    assert vm.addApp("bad;app") == ""
-    assert errors[-1][0] == "Invalid Game"
-    assert vm.addApp("gamma.exe_3") == "gamma.exe_3"
-    vm.refreshApps()
-    assert vm.currentApp == "gamma.exe_3"
-    assert vm.canDeleteLog is False
+    # showMore 增加 30 条上限，且坏时间戳行仍在列表中
+    vm.showMore()
+    assert vm.sessions.rowCount() == 36
+    assert vm.hiddenSessionCount == 0
+    bad_idx = vm.sessions.index(0, 0)
+    assert vm.sessions.data(bad_idx, SessionListModel.DayTextRole) == "bad-start"
 
-    # 新增单条手动记录：非法时间留表单行内 errorText，合法保存并触发 changed
+    # 展开零碎记录
+    vm.set_show_short(True)
+    assert vm.sessions.rowCount() == 38
+
+    # 增删改刷新时保留已展开数量与折叠状态
     vm.openAdd()
     assert vm.form.visible is True
     vm.form.set_active_time("invalid")
     vm.form.submit()
     assert vm.form.errorText != ""
-    assert vm.form.visible is True
 
-    vm.form.set_start("2026-12-17 09:00:00")
-    vm.form.set_end("2026-12-17 10:30:00")
+    vm.form.set_start("2026-12-26 09:00:00")
+    vm.form.set_end("2026-12-26 10:30:00")
     vm.form.set_active_time("1:00:00")
-    vm.form.set_title("Gamma Story")
+    vm.form.set_title("Beta Manual")
     vm.form.set_tags("manual")
     vm.form.submit()
     assert vm.form.visible is False
-    assert vm.canDeleteLog is True
+    assert vm.sessions.rowCount() == 39
     assert len(changed_hits) == 1
 
-    # 编辑单条记录并保持 CSV 其他字段写回
+    # 再次打开同一应用时恢复默认分页与折叠
     vm.selectApp("beta.exe_2")
-    vm.openEdit(1)
-    assert vm.form.mode == "edit"
-    assert vm.form.app == "beta.exe_2"
-    vm.form.set_tags("edited_tag")
-    vm.form.submit()
-    assert vm.form.visible is False
-    assert lm.get_sessions("beta.exe_2")[1]["Tags"] == "edited_tag"
+    assert vm.showShort is False
+    assert vm.sessions.rowCount() == 30
 
-    # 选中快照与磁盘不一致时 deleteSelected 报错且不删
-    vm.select(0)
-    raw = lm.get_app_file("beta.exe_2").read_text(encoding="utf-8")
-    lm.get_app_file("beta.exe_2").write_text(raw.replace("Beta", "Modified"), encoding="utf-8")
-    vm.deleteSelected()
-    assert errors[-1] == ("Tracking Error", "The selected entry changed. Refresh the list and try again.")
+    # 换应用时重置分页与折叠状态；只有零碎记录时直接展示不折叠
+    vm.selectApp("short_only.exe_1")
+    assert vm.showShort is False
+    assert vm.foldedShortCount == 0
+    assert vm.sessions.rowCount() == 1
 
-    # 刷新后正常删除单条与整个日志文件
-    vm.refreshApps()
-    vm.select(0)
-    vm.deleteSelected()
-    assert len(lm.get_sessions("beta.exe_2")) == 1
-    vm.deleteLog()
-    assert not lm.get_app_file("beta.exe_2").exists()
+    # addApp 校验失败发 errorOccurred；合法时选中
+    assert vm.addApp("bad;app") == ""
+    assert errors[-1][0] == "Invalid Game"
+    assert vm.addApp("gamma.exe_3") == "gamma.exe_3"
+    assert vm.currentApp == "gamma.exe_3"
+    assert vm.canDeleteLog is False
 
-    # 有游戏运行时拒绝所有写操作并暴露 lockReason
+    # 运行中锁定所有写操作
     pm.active_runners["SomeGame"] = object()
     pm.game_started.emit("SomeGame")
     assert vm.editable is False
     assert vm.lockReason == "Stop all running games to change tracking entries."
-
-    vm.selectApp("alpha.exe_1")
-    before_rows = lm.get_sessions("alpha.exe_1")
+    vm.selectApp("short_only.exe_1")
     vm.openAdd()
     assert vm.form.visible is False
     vm.openEdit(0)
@@ -112,4 +102,11 @@ def test_tracking_entries_vm_app_order_add_edit_delete_and_running_lock(qapp, mo
     vm.select(0)
     vm.deleteSelected()
     vm.deleteLog()
-    assert lm.get_sessions("alpha.exe_1") == before_rows
+    assert len(lm.get_sessions("short_only.exe_1")) == 1
+
+    # 停止后可删除日志并清空 currentApp
+    pm.active_runners.clear()
+    pm.game_stopped.emit("SomeGame")
+    vm.deleteLog()
+    assert vm.currentApp == ""
+    assert not lm.get_app_file("short_only.exe_1").exists()

@@ -84,6 +84,36 @@ ApplicationWindow {
         && !root._collectionsClosing
         && !root._inGameDetail
     )
+    readonly property bool _inStatsGameDetail: (
+        root._subRoute === ""
+        && NavigationModel.currentPageId === "statistics"
+        && Stats.gameOpened
+        && !root._inGameDetail
+    )
+    readonly property bool _hasLibraryReturn: (
+        root._subRoute === ""
+        && NavigationModel.currentPageId === "library"
+        && LibraryViewModel.returnSource !== ""
+    )
+    readonly property bool _hasOpenLibraryOverlay: {
+        if (filterPopover.visible
+            || addGameMenu.visible
+            || sortMenu.visible
+            || envVarManagerSheet.opened
+            || importCenterSheet.opened
+            || scanResultSheet.opened
+            || prefixEditorSheet.opened
+            || consoleSheet.opened
+            || completeLibraryDialog.visible
+            || recordPullDialog.opened
+            || Diagnostics.dialogOpen
+            || shellErrorDialog.visible
+            || syncConfirmDialog.visible
+            || syncWaitDialog.visible)
+            return true
+        var libPage = root._pageItemById("library")
+        return Boolean(libPage && libPage.hasOpenPopup)
+    }
     readonly property bool _collectionsClosing: {
         var page = root._pageItemById("collections")
         return page ? page.closingDetail : false
@@ -321,6 +351,16 @@ ApplicationWindow {
         _syncToolbarSearch()
     }
 
+    function returnFromLibraryFilter() {
+        var source = LibraryViewModel.restoreReturnFilter()
+        if (source === "profile") {
+            if (Stats.gameOpened)
+                Stats.closeGame()
+            Stats.setViewMode("profile")
+            NavigationModel.activate("statistics")
+        }
+    }
+
     // 详情页随来源页一起淡出，动画结束后再清空编辑器
     function _leaveGameDetail() {
         if (GameEditor.mode === "")
@@ -457,12 +497,21 @@ ApplicationWindow {
         onActivated: root.openSettings()
     }
 
+    Shortcut {
+        sequence: "Escape"
+        enabled: root._hasLibraryReturn && !root._inGameDetail && !root._hasOpenLibraryOverlay
+        onActivated: root.returnFromLibraryFilter()
+    }
+
     Connections {
         target: NavigationModel
         function onCurrentPageIdChanged() {
             if (root._subRoute !== "") {
                 root._subRoute = ""
                 root._logGameName = ""
+            }
+            if (NavigationModel.currentPageId !== "library") {
+                LibraryViewModel.clearReturnSource()
             }
             if (NavigationModel.currentPageId !== root._effectiveDetailOwner) {
                 root._leaveGameDetail()
@@ -999,6 +1048,20 @@ ApplicationWindow {
                 }
 
                 LButton {
+                    id: statsBackButton
+                    objectName: "statsBackButton"
+                    visible: root._inStatsGameDetail
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    variant: "bordered"
+                    sourceItem: toolbarBackdrop
+                    floating: true
+                    iconName: "chevron-left"
+                    text: floatingToolbar._tight ? "" : (Stats.viewMode === "profile" ? qsTr("Profile") : qsTr("Overview"))
+                    tooltipText: floatingToolbar._tight ? (Stats.viewMode === "profile" ? qsTr("Profile") : qsTr("Overview")) : ""
+                    onClicked: Stats.closeGame()
+                }
+
+                LButton {
                     id: backButton
                     objectName: "subRouteBackButton"
                     visible: root._subRoute !== ""
@@ -1010,6 +1073,23 @@ ApplicationWindow {
                     text: floatingToolbar._tight ? "" : qsTr("Back")
                     tooltipText: floatingToolbar._tight ? qsTr("Back") : ""
                     onClicked: root.goBack()
+                }
+
+                LButton {
+                    id: libraryBackButton
+                    objectName: "libraryBackButton"
+                    visible: root._hasLibraryReturn
+                        && libraryToolbarFade.value > Theme.transitionEpsilon
+                    opacity: libraryToolbarFade.value
+                    enabled: !root._inGameDetail
+                    Layout.preferredHeight: Theme.controlHeightLg
+                    variant: "bordered"
+                    sourceItem: toolbarBackdrop
+                    floating: true
+                    iconName: "chevron-left"
+                    text: floatingToolbar._tight ? "" : qsTr("Back")
+                    tooltipText: floatingToolbar._tight ? qsTr("Back") : ""
+                    onClicked: root.returnFromLibraryFilter()
                 }
 
                 LButton {
@@ -1046,7 +1126,7 @@ ApplicationWindow {
                     Layout.preferredWidth: pageTitle.implicitWidth + Theme.spaceLg * 2
                     Layout.minimumWidth: Theme.controlHeightLg * 2
                     Layout.maximumWidth: root._showSearchBar()
-                        ? (floatingToolbar._tight ? 140 : 240)
+                        ? (floatingToolbar._tight ? 140 : (root._hasLibraryReturn && floatingToolbar._compact ? 180 : 240))
                         : Math.max(240, Math.round(floatingToolbar.width * 0.6))
 
                     Text {
@@ -1362,6 +1442,7 @@ ApplicationWindow {
             verticalAnchorItem: floatingToolbar
             sourceItem: backdropHost
             preferredEdge: "bottom"
+            focus: true
             popupWidth: Theme.space3xl * 10
             popupHeight: Math.min(
                 Math.max(Theme.space3xl * 10, root.height - root._topContentInset - root._bottomContentInset),

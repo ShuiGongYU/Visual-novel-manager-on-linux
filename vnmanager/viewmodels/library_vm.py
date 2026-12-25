@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import json
 import logging
 from pathlib import Path
@@ -59,6 +60,14 @@ _GROUP_EXPANDED_DEFAULTS = {
 }
 
 
+@dataclass(frozen=True)
+class _FilterSnapshot:
+    kind: str
+    value: str
+    names: frozenset[str]
+    search_text: str
+
+
 class GameProxyModel(QSortFilterProxyModel):
     """按搜索词与分类条件过滤并平铺排序的游戏代理模型。"""
 
@@ -71,6 +80,7 @@ class GameProxyModel(QSortFilterProxyModel):
         self._search_query = ""
         self._filter_kind = "all"
         self._filter_value = ""
+        self._filter_names: frozenset[str] = frozenset()
         self._sort_key = "latest"
         self._game_sources: dict[str, str] = {}
 
@@ -94,13 +104,21 @@ class GameProxyModel(QSortFilterProxyModel):
         self._game_sources = dict(game_sources)
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
 
-    def set_filter(self, kind: str, value: str = "") -> None:
-        if kind == self._filter_kind and value == self._filter_value:
+    def filter_names(self) -> frozenset[str]:
+        return self._filter_names
+
+    def set_filter(self, kind: str, value: str = "", names: frozenset[str] = frozenset()) -> None:
+        if (kind, value, names) == (self._filter_kind, self._filter_value, self._filter_names):
             return
         self.beginFilterChange()
         self._filter_kind = kind
         self._filter_value = value
+        self._filter_names = names
         self.endFilterChange(QSortFilterProxyModel.Direction.Rows)
+
+    def rename_in_filter(self, original: str, new: str) -> None:
+        if original in self._filter_names:
+            self.set_filter(self._filter_kind, self._filter_value, self._filter_names - {original} | {new})
 
     def set_sort_state(self, sort_key: str) -> None:
         self._sort_key = sort_key if sort_key in _VALID_SORT_KEYS else "latest"
@@ -135,6 +153,8 @@ class GameProxyModel(QSortFilterProxyModel):
             return self._game_sources.get(entry.name, "") == ""
         if self._filter_kind == "developer":
             return self._filter_value in entry.developers
+        if self._filter_kind == "names":
+            return entry.name in self._filter_names
         return True
 
     def lessThan(
@@ -178,6 +198,7 @@ class LibraryViewModel(QObject):
     searchActiveChanged = Signal()
     sortKeyChanged = Signal()
     filterChanged = Signal()
+    returnSourceChanged = Signal()
     sidebarGroupsChanged = Signal()
     selectedNameChanged = Signal()
     selectedGameChanged = Signal()
@@ -234,6 +255,8 @@ class LibraryViewModel(QObject):
         self._sort_key = saved_sort if saved_sort in _VALID_SORT_KEYS else "latest"
         self._filter_kind = "all"
         self._filter_value = ""
+        self._return_source = ""
+        self._return_snapshot: Optional[_FilterSnapshot] = None
         self._selected_name = ""
         self._launching_name = ""
         self._launch_clear_timer = QTimer(self)
@@ -397,19 +420,64 @@ class LibraryViewModel(QObject):
 
     sortKey = Property(str, get_sort_key, set_sort_key, notify=sortKeyChanged)
 
+    def get_return_source(self) -> str:
+        return self._return_source
+
+    returnSource = Property(str, get_return_source, notify=returnSourceChanged)
+
+    def _capture_filter_snapshot(self) -> _FilterSnapshot:
+        return _FilterSnapshot(
+            kind=self._filter_kind,
+            value=self._filter_value,
+            names=self._proxy.filter_names(),
+            search_text=self._search_text,
+        )
+
+    def _set_return_source(self, source: str) -> None:
+        clean = (source or "").strip()
+        if clean == self._return_source:
+            return
+        self._return_source = clean
+        self.returnSourceChanged.emit()
+
+    def _clear_return_state(self) -> None:
+        self._return_snapshot = None
+        self._set_return_source("")
+
+    @staticmethod
+    def _normalize_filter(kind: str, value: str = "") -> tuple[str, str]:
+        norm_kind = kind if kind in _VALID_FILTER_KINDS else "all"
+        norm_val = "" if norm_kind in ("all", "ungrouped") else (value or "").strip()
+        if norm_kind in ("status", "source", "developer") and not norm_val:
+            return "all", ""
+        return norm_kind, norm_val
+
+    def _apply_filter_state(
+        self,
+        kind: str,
+        value: str,
+        names: frozenset[str] = frozenset(),
+    ) -> None:
+        changed = (kind, value, names) != (
+            self._filter_kind,
+            self._filter_value,
+            self._proxy.filter_names(),
+        )
+        self._filter_kind = kind
+        self._filter_value = value
+        self._proxy.set_filter(kind, value, names)
+        if changed:
+            self.filterChanged.emit()
+            self.countsChanged.emit()
+
     def get_filter_kind(self) -> str:
         return self._filter_kind
 
     def set_filter_kind(self, kind: str) -> None:
+        self._clear_return_state()
         norm = kind if kind in _VALID_FILTER_KINDS else "all"
         next_val = "" if norm in ("all", "ungrouped") else self._filter_value
-        if norm == self._filter_kind and next_val == self._filter_value:
-            return
-        self._filter_kind = norm
-        self._filter_value = next_val
-        self._proxy.set_filter(norm, next_val)
-        self.filterChanged.emit()
-        self.countsChanged.emit()
+        self._apply_filter_state(norm, next_val)
 
     filterKind = Property(str, get_filter_kind, set_filter_kind, notify=filterChanged)
 
@@ -417,13 +485,9 @@ class LibraryViewModel(QObject):
         return self._filter_value
 
     def set_filter_value(self, value: str) -> None:
+        self._clear_return_state()
         next_val = "" if self._filter_kind in ("all", "ungrouped") else (value or "").strip()
-        if next_val == self._filter_value:
-            return
-        self._filter_value = next_val
-        self._proxy.set_filter(self._filter_kind, next_val)
-        self.filterChanged.emit()
-        self.countsChanged.emit()
+        self._apply_filter_state(self._filter_kind, next_val)
 
     filterValue = Property(str, get_filter_value, set_filter_value, notify=filterChanged)
 
@@ -431,18 +495,82 @@ class LibraryViewModel(QObject):
     @Slot(str, str)
     def setFilter(self, kind: str, value: str = "") -> None:
         """原子切换当前侧栏分类筛选条件。"""
-        norm_kind = kind if kind in _VALID_FILTER_KINDS else "all"
-        norm_val = "" if norm_kind in ("all", "ungrouped") else (value or "").strip()
-        if norm_kind in ("status", "source", "developer") and not norm_val:
-            norm_kind = "all"
-            norm_val = ""
-        if norm_kind == self._filter_kind and norm_val == self._filter_value:
+        self._clear_return_state()
+        norm_kind, norm_val = self._normalize_filter(kind, value)
+        self._apply_filter_state(norm_kind, norm_val)
+
+    @Slot()
+    def clearSearch(self) -> None:
+        """立即清空搜索词，不等防抖。"""
+        self.set_search_text("")
+        self._search_timer.stop()
+        self._apply_search()
+
+    @Slot(str, list)
+    def showGames(self, title: str, names: list[str]) -> None:
+        """只显示名单内的游戏，title 作为筛选标题；名单为空时不动作。"""
+        if not names:
             return
-        self._filter_kind = norm_kind
-        self._filter_value = norm_val
-        self._proxy.set_filter(norm_kind, norm_val)
-        self.filterChanged.emit()
-        self.countsChanged.emit()
+        self._clear_return_state()
+        self.clearSearch()
+        self._apply_filter_state("names", title, frozenset(names))
+
+    def _enter_external_filter(
+        self,
+        source: str,
+        kind: str,
+        value: str,
+        names: frozenset[str] = frozenset(),
+    ) -> None:
+        clean_source = (source or "").strip()
+        if clean_source:
+            if self._return_snapshot is None:
+                self._return_snapshot = self._capture_filter_snapshot()
+            self._set_return_source(clean_source)
+        else:
+            self._clear_return_state()
+        self.clearSearch()
+        self._apply_filter_state(kind, value, names)
+
+    @Slot(str, str, result=bool)
+    @Slot(str, str, str, result=bool)
+    def openFilteredFrom(self, source: str, kind: str, value: str = "") -> bool:
+        """从外部页面带筛选跳入资料库，记录返回来源与跳转前快照。"""
+        norm_kind, norm_val = self._normalize_filter(kind, value)
+        if kind != "all" and norm_kind == "all":
+            return False
+        self._enter_external_filter(source, norm_kind, norm_val)
+        return True
+
+    @Slot(str, str, list, result=bool)
+    def showGamesFrom(self, source: str, title: str, names: list[str]) -> bool:
+        """从外部页面按名单跳入资料库；名单为空时不动作。"""
+        if not names:
+            return False
+        self._enter_external_filter(source, "names", title, frozenset(names))
+        return True
+
+    @Slot()
+    def clearReturnSource(self) -> None:
+        """取消返回来源与快照，保留当前筛选状态。"""
+        self._clear_return_state()
+
+    @Slot(result=str)
+    def restoreReturnFilter(self) -> str:
+        """恢复跳转前的筛选与搜索词并清除返回来源，返回原来源标识。"""
+        source = self._return_source
+        snap = self._return_snapshot
+        if not source:
+            return ""
+        self._clear_return_state()
+        if snap is not None:
+            self._apply_filter_state(snap.kind, snap.value, snap.names)
+            self._search_timer.stop()
+            if self._search_text != snap.search_text:
+                self._search_text = snap.search_text
+                self.searchTextChanged.emit()
+            self._apply_search()
+        return source
 
     def get_sidebar_groups(self) -> list[dict[str, Any]]:
         return [dict(group) for group in self._sidebar_groups]
@@ -959,6 +1087,15 @@ class LibraryViewModel(QObject):
 
     @Slot(str, str)
     def onGameSaved(self, original_name: str, new_name: str) -> None:
+        if new_name:
+            self._proxy.rename_in_filter(original_name, new_name)
+            if self._return_snapshot is not None and original_name in self._return_snapshot.names:
+                self._return_snapshot = _FilterSnapshot(
+                    kind=self._return_snapshot.kind,
+                    value=self._return_snapshot.value,
+                    names=self._return_snapshot.names - {original_name} | {new_name},
+                    search_text=self._return_snapshot.search_text,
+                )
         self.refresh()
         if new_name:
             self.set_selected_name(new_name)

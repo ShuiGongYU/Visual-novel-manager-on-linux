@@ -6,10 +6,11 @@ from core import config
 import logging
 import tempfile
 from pathlib import Path
-from datetime import datetime, timedelta
+from datetime import datetime
 from core.settings_manager import SettingsManager
 from core.emulation_manager import EmulationManager
 from core.gdrive_manager import GdriveManager
+from core.timetracker.play_stats import PlaySession
 
 logger = logging.getLogger(__name__)
 
@@ -268,57 +269,43 @@ class LogManager:
             
         return total_seconds
 
-    def get_all_tracked_apps(self):
-        """Returns a unique list of App names based on the CSV files present."""
-        apps = set()
+    def get_all_sessions(self) -> list[PlaySession]:
+        """遍历所有日志 CSV 返回有效游玩会话，按开始时间倒序。"""
+        sessions: list[PlaySession] = []
         for log_file in self.log_dir.glob("*.csv"):
+            skipped = 0
             try:
-                # Read just the first data line to get the actual App name from the file
-                # This ensures we get the exact case/formatting stored in the CSV
-                with open(log_file, mode='r', encoding='utf-8') as f:
-                    reader = csv.DictReader(f, delimiter=';')
-                    first_row = next(reader, None)
-                    if first_row and 'App' in first_row:
-                        apps.add(first_row['App'])
-            except Exception: 
-                continue
-                
-        return sorted(list(apps))
-
-    def get_stats_for_app(self, combined_name):
-        """Returns total_seconds and a dict of {date: hours} for the individual graph."""
-        total_seconds = 0
-        daily_data = {}
-
-        # Extract actual process name
-        target_process = self._extract_process(combined_name)
-        if not target_process:
-            return 0, {}
-
-        log_file = self.get_app_file(target_process)
-        if not log_file.exists():
-            return 0, {}
-
-        try:
-            with open(log_file, mode='r', encoding='utf-8') as f:
-                reader = csv.DictReader(f, delimiter=';')
-                for row in reader:
-                    active_time_str = row.get('ActiveTime', '0:0:0')
-                    seconds = self._duration_to_seconds(active_time_str)
-                    total_seconds += seconds
-
-                    # Group by date for the graph
-                    try:
-                        date_str = row['Timestamp_Start'].split(' ')[0]
-                        date_obj = datetime.strptime(date_str, '%Y-%m-%d')
-                        # Add hours to that specific date
-                        daily_data[date_obj] = daily_data.get(date_obj, 0.0) + (seconds / 3600.0)
-                    except (KeyError, ValueError):
-                        continue
-        except Exception as e:
-            logger.error(f"ERROR Error reading {log_file}: {e}")
-
-        return total_seconds, daily_data
+                with log_file.open(mode="r", encoding="utf-8", newline="") as f:
+                    for row in csv.DictReader(f, delimiter=";"):
+                        app = (row.get("App") or "").strip()
+                        raw_start = (row.get("Timestamp_Start") or "").strip()
+                        try:
+                            start = datetime.strptime(raw_start, "%Y-%m-%d %H:%M:%S")
+                        except ValueError:
+                            start = None
+                        if start is None or not app:
+                            skipped += 1
+                            continue
+                        raw_end = (row.get("Timestamp_End") or "").strip()
+                        try:
+                            end = datetime.strptime(raw_end, "%Y-%m-%d %H:%M:%S") if raw_end else None
+                        except ValueError:
+                            end = None
+                        sessions.append(
+                            PlaySession(
+                                app=app,
+                                title=(row.get("Title") or "").strip(),
+                                start=start,
+                                active_seconds=self._duration_to_seconds(row.get("ActiveTime")),
+                                end=end,
+                            )
+                        )
+            except (OSError, UnicodeError, csv.Error) as error:
+                logger.warning("读取日志文件失败 %s: %s", log_file.name, error)
+            if skipped:
+                logger.warning("日志文件 %s 有 %d 行缺少应用名或时间无法识别，未计入统计", log_file.name, skipped)
+        sessions.sort(key=lambda s: s.start, reverse=True)
+        return sessions
 
     def _update_last_played_cache(self, app_name, title):
         """Updates the timestamp in the hidden JSON cache."""
@@ -336,27 +323,6 @@ class LogManager:
         with open(self.metadata_file, "w", encoding="utf-8") as f:
             json.dump(cache, f, indent=4, ensure_ascii=False)
 
-    def get_apps_sorted_by_latest(self):
-        """Returns app names sorted by their last played timestamp."""
-        if not self.metadata_file.exists():
-            return self.get_all_tracked_apps()
-
-        try:
-            cache = json.loads(self.metadata_file.read_text(encoding="utf-8"))
-            # Sort keys by their ISO timestamp values in reverse (newest first)
-            sorted_apps = sorted(cache.items(), key=lambda x: x[1]['time'], reverse=True)
-            return [f"{data['last_title']} - {app}" for app, data in sorted_apps]
-        except Exception as e:
-            logger.error(f"Error getting apps {e}")
-            return self.get_all_tracked_apps()
-
-    def _extract_process(self, combined_name):
-        """Helper to get process from title formatted as 'Title - Process'"""
-        if not combined_name: return ""
-        if " - " in combined_name:
-            return combined_name.rsplit(" - ", 1)[-1].strip()
-        return combined_name.strip()
-
     def _duration_to_seconds(self, duration_str):
         """Converts H:M:S string (e.g. '0:01:12' or '01:02:03') to total seconds."""
         if not duration_str or duration_str == "None":
@@ -370,53 +336,6 @@ class LogManager:
             return 0
         except (ValueError, TypeError):
             return 0
-
-    def get_global_summary(self, timeframe="All Time"):
-        """Aggregates all apps for the summary table across all app files."""
-        summary = {} # {app_name: seconds}
-        titles = {}  # {app_name: latest_title}
-        now = datetime.now()
-        
-        start_filter = None
-        if timeframe == "Today":
-            start_filter = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        elif timeframe == "Last 7 Days":
-            start_filter = now - timedelta(days=7)
-        elif timeframe == "Last 30 Days":
-            start_filter = now - timedelta(days=30)
-        elif timeframe == "Current Year":
-            start_filter = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-
-        # Iterate through every app CSV file
-        for log_file in self.log_dir.glob("*.csv"):
-            try:
-                with log_file.open(mode='r', encoding='utf-8') as f:
-                    reader = csv.DictReader(f, delimiter=';')
-                    for row in reader:
-                        try:
-                            start_dt = datetime.strptime(row['Timestamp_Start'], '%Y-%m-%d %H:%M:%S')
-                        except ValueError:
-                            continue # Skip row if date is mangled
-                            
-                        if start_filter and start_dt < start_filter:
-                            continue
-                        
-                        app = row.get('App')
-                        if not app: continue
-                        
-                        seconds = self._duration_to_seconds(row.get('ActiveTime', '0:0:0'))
-                        summary[app] = summary.get(app, 0) + seconds
-                        
-                        # Store title (will end up being the last one read from the file)
-                        if row.get('Title'):
-                            titles[app] = row['Title']
-            except Exception as e: 
-                logger.error(f"LOG ERROR Processing summary for {log_file.name}: {e}")
-                continue
-
-        # Return list of tuples: (app_name, total_seconds, latest_title), sorted by total_seconds
-        sorted_data = sorted(summary.items(), key=lambda x: x[1], reverse=True)
-        return [(app, seconds, titles.get(app, app)) for app, seconds in sorted_data]
 
     def get_log_name_from_path(self, path_or_game, prefix="", name=""):
         """

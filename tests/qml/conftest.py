@@ -15,6 +15,8 @@ from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.collection_sync_vm import CollectionSyncModel
 from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.habits_vm import HabitsViewModel
+from viewmodels.profile_vm import ProfileViewModel
 from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.metadata_settings_vm import MetadataSettingsViewModel
@@ -203,10 +205,6 @@ def _qml_session(qapp, tmp_path_factory):
     )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
-    stats_vm = StatsViewModel(
-        log_manager=log_manager,
-        on_refresh_entries=tracking_entries_vm.refreshApps,
-    )
     import_center = ImportCenterViewModel()
     auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
@@ -215,6 +213,19 @@ def _qml_session(qapp, tmp_path_factory):
     diagnostics = DiagnosticsModel()
     library_vm = LibraryViewModel(events=events)
     collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        entries=tracking_entries_vm,
+        game_list_model=library_vm._list_model,
+    )
+    profile_vm = ProfileViewModel(
+        game_list_model=library_vm._list_model,
+        events=events,
+    )
+    habits_vm = HabitsViewModel(
+        stats_vm=stats_vm,
+        profile_vm=profile_vm,
+    )
     game_detail = GameDetailViewModel()
     game_reviews = GameReviewsViewModel(
         fetch_fn=lambda *_, **__: ReviewsPage(items=[], total=0, status="empty"),
@@ -286,7 +297,6 @@ def _qml_session(qapp, tmp_path_factory):
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
     prefixes_vm.prefixesMutated.connect(library_sources.refresh)
-    tracking_entries_vm.changed.connect(stats_vm.refresh)
     nav.currentPageIdChanged.connect(
         lambda: stats_vm.refresh() if nav.currentPageId == "statistics" else None
     )
@@ -313,6 +323,8 @@ def _qml_session(qapp, tmp_path_factory):
             "About": about,
             "SavedataManagement": savedata_management,
             "Stats": stats_vm,
+            "Profile": profile_vm,
+            "Habits": habits_vm,
             "TrackingEntries": tracking_entries_vm,
             "ImportCenter": import_center,
             "AutoMatch": auto_match_vm,
@@ -351,6 +363,8 @@ def _qml_session(qapp, tmp_path_factory):
         "about": about,
         "savedata_management": savedata_management,
         "stats": stats_vm,
+        "profile": profile_vm,
+        "habits": habits_vm,
         "tracking_entries": tracking_entries_vm,
         "import_center": import_center,
         "auto_match": auto_match_vm,
@@ -431,8 +445,13 @@ def shell_fakes(_qml_session):
     fakes["runners"].refresh()
     fakes["tracking_entries"].form.cancel()
     fakes["tracking_entries"].select(-1)
-    fakes["stats"].setTimeframe("last7")
+    fakes["stats"].closeGame()
+    fakes["stats"].setViewMode("playtime")
+    fakes["stats"].setRange("last7")
     fakes["stats"].refresh()
+    fakes["profile"].setActive(False)
+    fakes["profile"].setTagTab("theme")
+    fakes["profile"]._revealed_tags.clear()
     fakes["import_center"].close()
     fakes["library_sources"].cancelScan()
     fakes["library_sources"].refresh()

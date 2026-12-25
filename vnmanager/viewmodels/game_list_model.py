@@ -26,15 +26,25 @@ from services.game_process_manager import GameProcessManager
 logger = logging.getLogger(__name__)
 
 
+def format_duration(seconds: int) -> str:
+    """将秒数向下取整格式化为 10h 50m / 30m / <1m / 0m。"""
+    sec = max(0, int(seconds))
+    if sec == 0:
+        return QCoreApplication.translate("GameListModel", "{}m").format(0)
+    if sec < 60:
+        return QCoreApplication.translate("GameListModel", "<1m")
+    h = sec // 3600
+    m = (sec % 3600) // 60
+    if h > 0:
+        return QCoreApplication.translate("GameListModel", "{h}h {m}m").format(h=h, m=m)
+    return QCoreApplication.translate("GameListModel", "{}m").format(m)
+
+
 def format_playtime(seconds: int) -> str:
     """将累计秒数格式化为 10h 50m 或 30m；不超过 60 秒返回空串，与旧列表一致。"""
     if seconds <= 60:
         return ""
-    h = seconds // 3600
-    m = (seconds % 3600) // 60
-    if h > 0:
-        return QCoreApplication.translate("GameListModel", "{h}h {m}m").format(h=h, m=m)
-    return QCoreApplication.translate("GameListModel", "{}m").format(m)
+    return format_duration(seconds)
 
 
 @dataclass
@@ -56,6 +66,7 @@ class GameEntry:
     vndb: str
     display_name: str = ""
     subtitle: str = ""
+    log_name: str = ""
 
 
 class GameListModel(QAbstractListModel):
@@ -159,6 +170,15 @@ class GameListModel(QAbstractListModel):
             return None
         return self._items[row]
 
+    def entry_by_log_name(self, log_name: str) -> Optional[GameEntry]:
+        """按日志标识查找第一个匹配的游戏条目，空串返回 None。"""
+        if not log_name:
+            return None
+        for entry in self._items:
+            if entry.log_name == log_name:
+                return entry
+        return None
+
     @staticmethod
     def _build_cover_url(card: GameCard) -> QUrl:
         local_cover = SystemUtils.get_cover_path(card.cover_path, card.vndb)
@@ -206,6 +226,7 @@ class GameListModel(QAbstractListModel):
             vndb=card.vndb or "",
             display_name=display_name,
             subtitle=format_display_subtitle(card.developers, prefix),
+            log_name=log_name,
         )
 
     def _rebuild_index(self) -> None:

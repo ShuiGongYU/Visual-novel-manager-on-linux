@@ -1,9 +1,8 @@
-from datetime import datetime, timedelta
-import logging
+from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
 from PySide6.QtCore import (
-    QAbstractTableModel,
+    QAbstractListModel,
     QCoreApplication,
     QModelIndex,
     QObject,
@@ -14,45 +13,60 @@ from PySide6.QtCore import (
     Slot,
 )
 
-from core.config import QT_TRANSLATE_NOOP
 from core.timetracker.log_manager import LogManager
+from core.timetracker.play_stats import SHORT_SESSION_SECONDS
 from services.game_process_manager import GameProcessManager
 from services.tracking_entries_service import TrackingEntriesService
+from viewmodels.game_list_model import format_duration
 from viewmodels.language_manager import LanguageManager
 
-logger = logging.getLogger(__name__)
-
-_COLUMN_KEYS = TrackingEntriesService.COLUMNS
-_HEADER_LABELS = (
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Start"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "End"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Duration"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Active Time"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "App"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Title"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Status"),
-    QT_TRANSLATE_NOOP("TrackingDayTableModel", "Tags"),
-)
+_PAGE_SIZE = 30
 
 
-class TrackingDayTableModel(QAbstractTableModel):
-    """单日时长记录只读表格模型，供 LTable 展示 8 列数据并保留 CSV 行号。"""
+def format_day_label(target: date, today: date) -> str:
+    """按当前界面语言格式化日期：今天、昨天用相对说法，非今年的日期带年份。"""
+    if target == today:
+        return QCoreApplication.translate("TrackingEntriesViewModel", "Today")
+    if target == today - timedelta(days=1):
+        return QCoreApplication.translate("TrackingEntriesViewModel", "Yesterday")
+    if target.year == today.year:
+        pattern = QCoreApplication.translate("TrackingEntriesViewModel", "MMM d")
+    else:
+        pattern = QCoreApplication.translate("TrackingEntriesViewModel", "MMM d, yyyy")
+    return LanguageManager.get_instance().locale().toString(target, pattern)
 
-    def __init__(
-        self,
-        entries: list[tuple[int, dict[str, str]]],
-        parent: Optional[QObject] = None,
-    ) -> None:
+
+def _parse_dt(raw: str) -> Optional[datetime]:
+    text = (raw or "").strip()
+    if not text:
+        return None
+    try:
+        return datetime.strptime(text, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+
+
+def _split_tags(raw: str) -> list[str]:
+    text = (raw or "").strip()
+    if not text:
+        return []
+    return [part.strip() for part in text.split(",") if part.strip()]
+
+
+class SessionListModel(QAbstractListModel):
+    """单游戏游玩记录列表模型，按开始时间倒序，支持折叠零碎记录与分页。"""
+
+    RowIndexRole = Qt.ItemDataRole.UserRole + 1
+    DayTextRole = Qt.ItemDataRole.UserRole + 2
+    FirstOfDayRole = Qt.ItemDataRole.UserRole + 3
+    TimeTextRole = Qt.ItemDataRole.UserRole + 4
+    DurationTextRole = Qt.ItemDataRole.UserRole + 5
+    TagsRole = Qt.ItemDataRole.UserRole + 6
+    IsShortRole = Qt.ItemDataRole.UserRole + 7
+
+    def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
-        self._entries = entries
-        LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
-
-    @staticmethod
-    def _tr(text: str) -> str:
-        return QCoreApplication.translate("TrackingDayTableModel", text)
-
-    def _on_language_changed(self) -> None:
-        self.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, len(_HEADER_LABELS) - 1)
+        self._rows: list[dict[str, Any]] = []
 
     def rowCount(
         self,
@@ -60,49 +74,52 @@ class TrackingDayTableModel(QAbstractTableModel):
     ) -> int:
         if parent.isValid():
             return 0
-        return len(self._entries)
+        return len(self._rows)
 
-    def columnCount(
-        self,
-        parent: QModelIndex | QPersistentModelIndex = QModelIndex(),
-    ) -> int:
-        if parent.isValid():
-            return 0
-        return len(_COLUMN_KEYS)
-
-    def headerData(
-        self,
-        section: int,
-        orientation: Qt.Orientation,
-        role: int = Qt.ItemDataRole.DisplayRole,
-    ) -> Any:
-        if (
-            orientation == Qt.Orientation.Horizontal
-            and role == Qt.ItemDataRole.DisplayRole
-            and 0 <= section < len(_HEADER_LABELS)
-        ):
-            return self._tr(_HEADER_LABELS[section])
-        return None
+    def roleNames(self) -> dict[int, bytes]:
+        return {
+            self.RowIndexRole: b"rowIndex",
+            self.DayTextRole: b"dayText",
+            self.FirstOfDayRole: b"firstOfDay",
+            self.TimeTextRole: b"timeText",
+            self.DurationTextRole: b"durationText",
+            self.TagsRole: b"tags",
+            self.IsShortRole: b"isShort",
+        }
 
     def data(
         self,
         index: QModelIndex | QPersistentModelIndex,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+        if not index.isValid():
             return None
         row = index.row()
-        col = index.column()
-        if 0 <= row < len(self._entries) and 0 <= col < len(_COLUMN_KEYS):
-            _, row_data = self._entries[row]
-            return row_data.get(_COLUMN_KEYS[col]) or ""
+        if row < 0 or row >= len(self._rows):
+            return None
+        item = self._rows[row]
+        if role == self.RowIndexRole:
+            return item["rowIndex"]
+        if role == self.DayTextRole:
+            return item["dayText"]
+        if role == self.FirstOfDayRole:
+            return item["firstOfDay"]
+        if role == self.TimeTextRole:
+            return item["timeText"]
+        if role in (self.DurationTextRole, Qt.ItemDataRole.DisplayRole):
+            return item["durationText"]
+        if role == self.TagsRole:
+            return list(item["tags"])
+        if role == self.IsShortRole:
+            return item["isShort"]
         return None
 
-    @Slot(int, result=int)
-    def rowIndexAt(self, table_row: int) -> int:
-        if 0 <= table_row < len(self._entries):
-            return int(self._entries[table_row][0])
-        return -1
+    def set_rows(self, rows: list[dict[str, Any]]) -> None:
+        if rows == self._rows:
+            return
+        self.beginResetModel()
+        self._rows = list(rows)
+        self.endResetModel()
 
 
 class TrackingEntryFormModel(QObject):
@@ -125,7 +142,6 @@ class TrackingEntryFormModel(QObject):
         self._end = ""
         self._duration = ""
         self._active_time = ""
-        self._app = ""
         self._title = ""
         self._status = ""
         self._tags = ""
@@ -185,11 +201,6 @@ class TrackingEntryFormModel(QObject):
 
     activeTime = Property(str, get_active_time, set_active_time, notify=fieldsChanged)
 
-    def get_app(self) -> str:
-        return self._app
-
-    app = Property(str, get_app, notify=fieldsChanged)
-
     def get_title(self) -> str:
         return self._title
 
@@ -240,7 +251,7 @@ class TrackingEntryFormModel(QObject):
             self._error_text = msg
             self.errorTextChanged.emit()
 
-    def open_add(self, app_name: str, default_title: str) -> None:
+    def open_add(self, default_title: str) -> None:
         now = datetime.now()
         self._mode = "add"
         self.modeChanged.emit()
@@ -250,7 +261,6 @@ class TrackingEntryFormModel(QObject):
         self._end = now.strftime("%Y-%m-%d %H:%M:%S")
         self._duration = "1:00:00"
         self._active_time = "1:00:00"
-        self._app = app_name
         self._title = default_title
         self._status = "Manual"
         self._tags = ""
@@ -267,7 +277,6 @@ class TrackingEntryFormModel(QObject):
         self._end = row_data.get("Timestamp_End") or ""
         self._duration = row_data.get("Duration") or ""
         self._active_time = row_data.get("ActiveTime") or ""
-        self._app = row_data.get("App") or ""
         self._title = row_data.get("Title") or ""
         self._status = row_data.get("Status") or ""
         self._tags = row_data.get("Tags") or ""
@@ -286,11 +295,10 @@ class TrackingEntryFormModel(QObject):
 
 
 class TrackingEntriesViewModel(QObject):
-    """时长记录与 CSV 日志管理视图模型，支持按天分组只读展示与单条编辑。"""
+    """单游戏时长记录与 CSV 日志管理视图模型，支持零碎记录折叠、分页与编辑。"""
 
-    appsChanged = Signal()
     currentAppChanged = Signal()
-    daysChanged = Signal()
+    sessionsChanged = Signal()
     selectionChanged = Signal()
     editableChanged = Signal()
     changed = Signal()
@@ -306,46 +314,39 @@ class TrackingEntriesViewModel(QObject):
         self._log_manager = log_manager or LogManager()
         self._process_mgr = process_manager or GameProcessManager.get_instance()
         self._form = TrackingEntryFormModel(self)
+        self._sessions_model = SessionListModel(self)
 
-        self._apps: list[dict[str, str]] = []
         self._current_app = ""
-        self._last_app = ""
-        self._days: list[dict[str, Any]] = []
-        self._day_models: list[TrackingDayTableModel] = []
-        self._row_lookup: dict[int, tuple[str, dict[str, str]]] = {}
-        self._selected_row: dict[str, Any] = {"rowIndex": -1, "day": ""}
+        self._raw_rows: list[tuple[int, dict[str, str]]] = []
+        self._row_lookup: dict[int, dict[str, str]] = {}
+        self._selected_row_index = -1
+        self._show_short = False
+        self._folded_short_count = 0
+        self._visible_limit = _PAGE_SIZE
+        self._hidden_session_count = 0
+        self._total_row_count = 0
 
         self._process_mgr.game_started.connect(self._on_process_state_changed)
         self._process_mgr.game_stopped.connect(self._on_process_state_changed)
         LanguageManager.get_instance().languageChanged.connect(self._on_language_changed)
 
-        self.refreshApps()
-
     def _on_language_changed(self) -> None:
         self.editableChanged.emit()
-        self._refresh_entries()
+        self._rebuild_view_rows()
 
     @staticmethod
     def _tr(text: str) -> str:
         return QCoreApplication.translate("TrackingEntriesViewModel", text)
 
-    def get_apps(self) -> list[dict[str, str]]:
-        return [dict(item) for item in self._apps]
+    def get_sessions(self) -> SessionListModel:
+        return self._sessions_model
 
-    apps = Property("QVariantList", get_apps, notify=appsChanged)
+    sessions = Property(QObject, get_sessions, constant=True)
 
     def get_current_app(self) -> str:
         return self._current_app
 
     currentApp = Property(str, get_current_app, notify=currentAppChanged)
-
-    def get_current_app_index(self) -> int:
-        for i, item in enumerate(self._apps):
-            if item["app"] == self._current_app:
-                return i
-        return -1
-
-    currentAppIndex = Property(int, get_current_app_index, notify=currentAppChanged)
 
     def get_can_delete_log(self) -> bool:
         return bool(
@@ -353,29 +354,39 @@ class TrackingEntriesViewModel(QObject):
             and self._log_manager.get_app_file(self._current_app).is_file()
         )
 
-    canDeleteLog = Property(bool, get_can_delete_log, notify=daysChanged)
-
-    def get_delete_log_filename(self) -> str:
-        if not self._current_app:
-            return ""
-        return self._log_manager.get_app_file(self._current_app).name
-
-    deleteLogFileName = Property(str, get_delete_log_filename, notify=daysChanged)
-
-    def get_days(self) -> list[dict[str, Any]]:
-        return list(self._days)
-
-    days = Property("QVariantList", get_days, notify=daysChanged)
+    canDeleteLog = Property(bool, get_can_delete_log, notify=sessionsChanged)
 
     def get_selected_row(self) -> dict[str, Any]:
-        return dict(self._selected_row)
+        return {"rowIndex": self._selected_row_index}
 
     selectedRow = Property("QVariantMap", get_selected_row, notify=selectionChanged)
 
-    def get_has_selection(self) -> bool:
-        return int(self._selected_row.get("rowIndex", -1)) >= 0
+    def get_folded_short_count(self) -> int:
+        return self._folded_short_count
 
-    hasSelection = Property(bool, get_has_selection, notify=selectionChanged)
+    foldedShortCount = Property(int, get_folded_short_count, notify=sessionsChanged)
+
+    def get_show_short(self) -> bool:
+        return self._show_short
+
+    def set_show_short(self, value: bool) -> None:
+        next_val = bool(value)
+        if next_val == self._show_short:
+            return
+        self._show_short = next_val
+        self._rebuild_view_rows()
+
+    showShort = Property(bool, get_show_short, set_show_short, notify=sessionsChanged)
+
+    def get_hidden_session_count(self) -> int:
+        return self._hidden_session_count
+
+    hiddenSessionCount = Property(int, get_hidden_session_count, notify=sessionsChanged)
+
+    def get_total_row_count(self) -> int:
+        return self._total_row_count
+
+    totalRowCount = Property(int, get_total_row_count, notify=sessionsChanged)
 
     def get_editable(self) -> bool:
         return not bool(self._process_mgr.active_runners)
@@ -400,147 +411,168 @@ class TrackingEntriesViewModel(QObject):
         self.editableChanged.emit()
 
     def _clear_selection(self) -> None:
-        if int(self._selected_row.get("rowIndex", -1)) != -1 or self._selected_row.get("day", "") != "":
-            self._selected_row = {"rowIndex": -1, "day": ""}
+        if self._selected_row_index != -1:
+            self._selected_row_index = -1
             self.selectionChanged.emit()
 
     @Slot()
-    def refreshApps(self) -> None:
-        """重新扫描已追踪应用（最近游玩优先，其余按名称，保留当前选中项）并载入记录。"""
-        selected = self._current_app
-        tracked = set(self._log_manager.get_all_tracked_apps())
-        labels = self._log_manager.get_apps_sorted_by_latest()
+    def showMore(self) -> None:
+        self._visible_limit += _PAGE_SIZE
+        self._rebuild_view_rows()
 
-        items: list[dict[str, str]] = []
-        seen: set[str] = set()
-        for label in labels:
-            app = self._log_manager._extract_process(label)
-            if app in tracked and app not in seen:
-                items.append({"label": label, "app": app})
-                seen.add(app)
-        for app in sorted(tracked - seen, key=str.casefold):
-            items.append({"label": app, "app": app})
-
-        if selected and selected not in seen:
-            items.append({"label": selected, "app": selected})
-
-        next_app = ""
-        if selected and any(item["app"] == selected for item in items):
-            next_app = selected
-        elif items:
-            next_app = items[0]["app"]
-
-        self._apps = items
-        self.appsChanged.emit()
-        if next_app != self._current_app:
-            self._current_app = next_app
-            self.currentAppChanged.emit()
-        elif items:
-            # 列表顺序变化可能改变 currentAppIndex
-            self.currentAppChanged.emit()
-
-        self._refresh_entries()
+    @Slot()
+    def refreshEntries(self) -> None:
+        """重新读取当前应用的 CSV 记录，保留已展开的分页与折叠状态。"""
+        self._load_current_app()
 
     @Slot(str)
     def selectApp(self, app: str) -> None:
         target = str(app or "")
+        self._show_short = False
+        self._visible_limit = _PAGE_SIZE
         if target != self._current_app:
             self._current_app = target
             self.currentAppChanged.emit()
-        self._refresh_entries()
+        self._load_current_app()
 
     @Slot(str, result=str)
     def addApp(self, name: str) -> str:
-        """校验并新增可录入记录的应用名，返回空串表示校验失败。"""
+        """校验并选中可录入记录的新应用名，返回空串表示校验失败。"""
         try:
             cleaned = TrackingEntriesService.validate_app_name(name)
         except ValueError as exc:
             self.errorOccurred.emit(self._tr("Invalid Game"), str(exc))
             return ""
-
-        if not any(item["app"] == cleaned for item in self._apps):
-            self._apps.append({"label": cleaned, "app": cleaned})
-            self.appsChanged.emit()
         self.selectApp(cleaned)
         return cleaned
 
-    def _refresh_entries(self) -> None:
+    def _load_current_app(self) -> None:
         self._clear_selection()
-        for old_model in self._day_models:
-            old_model.deleteLater()
-        self._day_models = []
+        self._raw_rows = []
         self._row_lookup = {}
 
         if not self._current_app:
-            self._days = []
-            self.daysChanged.emit()
+            self._rebuild_view_rows()
             return
 
-        self._last_app = self._current_app
         try:
             sessions = self._log_manager.get_sessions(self._current_app)
         except RuntimeError as exc:
-            self._days = []
-            self.daysChanged.emit()
+            self._rebuild_view_rows()
             self.errorOccurred.emit(self._tr("Tracking Error"), str(exc))
             return
 
-        grouped = TrackingEntriesService.group_by_day(
-            sessions, unknown_date_label=self._tr("Unknown date")
-        )
-        day_entries: list[dict[str, Any]] = []
-        for day, entries in grouped:
-            model = TrackingDayTableModel(entries, self)
-            self._day_models.append(model)
-            rows_payload = []
-            for row_index, row in entries:
-                self._row_lookup[row_index] = (day, dict(row))
-                rows_payload.append({"rowIndex": row_index, "row": dict(row)})
-            day_entries.append(
-                {
-                    "day": day,
-                    "rowCount": len(entries),
-                    "rows": rows_payload,
-                    "tableModel": model,
-                }
+        indexed = list(enumerate(sessions))
+        indexed.sort(key=lambda entry: (entry[1].get("Timestamp_Start") or ""), reverse=True)
+        self._raw_rows = indexed
+        self._row_lookup = {idx: dict(row) for idx, row in indexed}
+        self._rebuild_view_rows()
+
+    def _rebuild_view_rows(self) -> None:
+        today = date.today()
+        self._total_row_count = len(self._raw_rows)
+
+        items: list[tuple[bool, dict[str, Any]]] = []
+        normal_count = 0
+        short_count = 0
+        for row_index, row in self._raw_rows:
+            raw_start = (row.get("Timestamp_Start") or "").strip()
+            raw_end = (row.get("Timestamp_End") or "").strip()
+            start_dt = _parse_dt(raw_start)
+            end_dt = _parse_dt(raw_end)
+            active_sec = self._log_manager._duration_to_seconds(row.get("ActiveTime"))
+            is_short = active_sec < SHORT_SESSION_SECONDS
+            if is_short:
+                short_count += 1
+            else:
+                normal_count += 1
+
+            if start_dt is not None:
+                day_key = start_dt.date().isoformat()
+                day_text = format_day_label(start_dt.date(), today)
+                if end_dt is not None:
+                    time_text = f"{start_dt.strftime('%H:%M')} – {end_dt.strftime('%H:%M')}"
+                elif raw_end:
+                    time_text = f"{start_dt.strftime('%H:%M')} – {raw_end}"
+                else:
+                    time_text = start_dt.strftime("%H:%M")
+            else:
+                day_key = raw_start.split(" ")[0] if raw_start else ""
+                day_text = day_key or self._tr("Unknown date")
+                if raw_start and raw_end:
+                    time_text = f"{raw_start} – {raw_end}"
+                else:
+                    time_text = raw_start or raw_end
+
+            items.append(
+                (
+                    is_short,
+                    {
+                        "rowIndex": row_index,
+                        "_dayKey": day_key,
+                        "dayText": day_text,
+                        "timeText": time_text,
+                        "durationText": format_duration(active_sec),
+                        "tags": _split_tags(row.get("Tags") or ""),
+                        "isShort": is_short,
+                    },
+                )
             )
 
-        self._days = day_entries
-        self.daysChanged.emit()
+        # 若一条正常记录都没有，则直接展示零碎记录不折叠
+        can_fold = normal_count > 0 and short_count > 0
+        if can_fold and not self._show_short:
+            filtered = [payload for is_short, payload in items if not is_short]
+            self._folded_short_count = short_count
+        else:
+            filtered = [payload for _, payload in items]
+            self._folded_short_count = short_count if can_fold else 0
+
+        visible_slice = filtered[: self._visible_limit]
+        self._hidden_session_count = max(0, len(filtered) - len(visible_slice))
+
+        prev_day_key: Optional[str] = None
+        output_rows: list[dict[str, Any]] = []
+        for payload in visible_slice:
+            day_key = payload["_dayKey"]
+            row_copy = {k: v for k, v in payload.items() if k != "_dayKey"}
+            row_copy["firstOfDay"] = day_key != prev_day_key
+            prev_day_key = day_key
+            output_rows.append(row_copy)
+
+        self._sessions_model.set_rows(output_rows)
+        self.sessionsChanged.emit()
 
     @Slot(int)
     def select(self, row_index: int) -> None:
         idx = int(row_index)
-        info = self._row_lookup.get(idx)
-        next_sel = {"rowIndex": idx, "day": info[0]} if info is not None else {"rowIndex": -1, "day": ""}
-        if next_sel != self._selected_row:
-            self._selected_row = next_sel
+        next_idx = idx if idx in self._row_lookup else -1
+        if next_idx != self._selected_row_index:
+            self._selected_row_index = next_idx
             self.selectionChanged.emit()
+
+    def _default_title_for_current_app(self) -> str:
+        for _idx, row in self._raw_rows:
+            title = (row.get("Title") or "").strip()
+            if title:
+                return title
+        return self._current_app
 
     @Slot()
     def openAdd(self) -> None:
         if not self.get_editable() or not self._current_app:
             return
-        label = next(
-            (item["label"] for item in self._apps if item["app"] == self._current_app),
-            self._current_app,
-        )
-        title = (
-            label.rsplit(" - ", 1)[0]
-            if " - " in label and label != self._current_app
-            else self._current_app
-        )
-        self._form.open_add(self._current_app, title)
+        self._form.open_add(self._default_title_for_current_app())
 
     @Slot(int)
     def openEdit(self, row_index: int) -> None:
         if not self.get_editable():
             return
-        info = self._row_lookup.get(int(row_index))
-        if info is None:
+        row_data = self._row_lookup.get(int(row_index))
+        if row_data is None:
             return
         self.select(int(row_index))
-        self._form.open_edit(int(row_index), info[1])
+        self._form.open_edit(int(row_index), row_data)
 
     def _submit_form(self) -> None:
         if not self.get_editable():
@@ -573,7 +605,7 @@ class TrackingEntriesViewModel(QObject):
                 )
                 return
             self._form.cancel()
-            self._refresh_entries()
+            self._load_current_app()
             self.changed.emit()
             return
 
@@ -609,18 +641,17 @@ class TrackingEntriesViewModel(QObject):
             return
 
         self._form.cancel()
-        self._refresh_entries()
+        self._load_current_app()
         self.changed.emit()
 
     @Slot()
     def deleteSelected(self) -> None:
         if not self.get_editable():
             return
-        row_index = int(self._selected_row.get("rowIndex", -1))
-        info = self._row_lookup.get(row_index)
-        if info is None or not self._current_app:
+        row_index = self._selected_row_index
+        expected_row = self._row_lookup.get(row_index)
+        if expected_row is None or not self._current_app:
             return
-        _, expected_row = info
 
         try:
             live_rows = self._log_manager.get_sessions(self._current_app)
@@ -643,7 +674,7 @@ class TrackingEntriesViewModel(QObject):
             self.errorOccurred.emit(self._tr("Tracking Error"), str(exc))
             return
 
-        self._refresh_entries()
+        self._load_current_app()
         self.changed.emit()
 
     @Slot()
@@ -652,7 +683,7 @@ class TrackingEntriesViewModel(QObject):
             return
         log_file = self._log_manager.get_app_file(self._current_app)
         if not log_file.is_file():
-            self._refresh_entries()
+            self._load_current_app()
             return
         try:
             self._log_manager.delete_log_file(self._current_app)
@@ -660,8 +691,11 @@ class TrackingEntriesViewModel(QObject):
             self.errorOccurred.emit(self._tr("Tracking Error"), str(exc))
             return
 
-        self._last_app = ""
+        # 页面随后淡出，已显示的列表留到下次打开时再换，避免闪空
         self._current_app = ""
+        self._raw_rows = []
+        self._row_lookup = {}
+        self._clear_selection()
         self.currentAppChanged.emit()
-        self.refreshApps()
+        self.sessionsChanged.emit()
         self.changed.emit()

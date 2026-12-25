@@ -41,7 +41,7 @@ def _parse_timestamp(value: Any) -> datetime:
 
 
 class TrackingEntriesService:
-    """时长记录校验、手动记录构建、应用名校验与按天分组逻辑服务。"""
+    """时长记录校验、手动记录构建与应用名校验服务。"""
 
     COLUMNS = _COLUMNS
 
@@ -153,19 +153,3 @@ class TrackingEntriesService:
                 TrackingEntriesService._tr("Enter an app name without semicolons or line breaks.")
             )
         return cleaned
-
-    @staticmethod
-    def group_by_day(
-        sessions: list[dict[str, str]],
-        unknown_date_label: str = "Unknown date",
-    ) -> list[tuple[str, list[tuple[int, dict[str, str]]]]]:
-        """按 Timestamp_Start 倒序并按天分组，保留每条记录在 CSV 中的原始行号。"""
-        groups: dict[str, list[tuple[int, dict[str, str]]]] = {}
-        for row_index, row in sorted(
-            enumerate(sessions),
-            key=lambda entry: entry[1].get("Timestamp_Start") or "",
-            reverse=True,
-        ):
-            day = (row.get("Timestamp_Start") or "").split(" ")[0] or unknown_date_label
-            groups.setdefault(day, []).append((row_index, row))
-        return list(groups.items())

@@ -27,6 +27,20 @@ Item {
     readonly property bool _showContinueSection: LibraryViewModel.filterKind === "all"
         && !LibraryViewModel.searchActive
 
+    readonly property bool hasOpenPopup: (
+        addGameMenu.visible
+        || Boolean(gameContextMenu.item && gameContextMenu.item.hasOpenPopup)
+        || runInPrefixSheet.visible
+        || syncFailureDialog.visible
+        || savedataConflictDialog.visible
+        || pregameSyncProgressDialog.visible
+        || runtimeSetupDialog.visible
+        || preflightWarningDialog.visible
+        || libraryErrorDialog.visible
+        || prefixWarningDialog.visible
+        || runExeFileDialog.visible
+    )
+
     property string _pendingFailureId: ""
     property string _pendingFailureMessage: ""
     property string _pendingPreflightId: ""

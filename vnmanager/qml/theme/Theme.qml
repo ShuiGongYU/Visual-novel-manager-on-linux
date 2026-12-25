@@ -294,8 +294,43 @@ QtObject {
     readonly property int listCardIconBox: 36
     readonly property int digitRollHeight: 24
     readonly property real cardLiftRatio: 0.5
-    readonly property real barWidthRatio: 0.6
-    readonly property real globalBarWidthRatio: 0.7
+    // QtGraphs 会对半透明网格色重复乘 alpha，必须用不透明色
+    readonly property color statsChartGrid: _mix("#E0E0E0", "#3E3E3E")
+    readonly property int statsRightColWidth: 184
+    readonly property int statsChartHeight: 168
+    readonly property int statsChartTipStripHeight: 28
+    readonly property int statsChartMaxBarPx: 24
+    readonly property int statsRankCoverWidth: 36
+    readonly property int statsRankCoverHeight: 48
+    readonly property int statsGameCoverWidth: 72
+    readonly property int statsGameCoverHeight: 96
+    readonly property int statsSessionDayWidth: 112
+    readonly property int statsChartBarRadius: 4
+    readonly property int statsHeroDigitHeight: 32
+    readonly property color statsChartRef: _mix("#98989D", "#787880")
+    // 热力图分级使用不透明色，深浅色均需能分辨相邻两级
+    readonly property color statsHeat0: _mix("#EAEAEF", "#333336")
+    readonly property color statsHeat1: _mix("#BDD7FF", "#1E3A5F")
+    readonly property color statsHeat2: _mix("#7AB0FF", "#215AA6")
+    readonly property color statsHeat3: _mix("#3886FF", "#2E78E0")
+    readonly property color statsHeat4: _mix("#0060D6", "#5DA2FF")
+    readonly property color statsStatusCompleted: accent
+    readonly property color statsStatusPlaying: _mix("#6BB0FF", "#2A6BC4")
+    readonly property color statsStatusOnHold: _mix("#8E8E93", "#787880")
+    readonly property color statsStatusNotStarted: _mix("#DFDFE4", "#3A3A3E")
+    readonly property int statsBarLabelWidth: 132
+    readonly property int statsStatusBarHeight: 14
+    readonly property int statsHeatmapGap: 2
+    readonly property int statsHeatmapRowLabelWidth: 28
+    readonly property int statsHeatmapLegendSize: 9
+    readonly property int statsHeatmapRadius: 2
+    readonly property int statsProfileTwoColBreakpoint: 720
+    readonly property int statsBarValueWidth: 52
+    readonly property int statsTagValueWidth: 76
+    readonly property int statsTagBlurRadius: 32
+    readonly property int statsTagMaskWidth: 10
+    readonly property int statsTagMaskGap: 3
+    readonly property int statsPopupWidth: 340
 
     // macOS 字号层级与动态字距（返回像素值）
     readonly property int fontSizeLargeTitle: 26

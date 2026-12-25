@@ -30,6 +30,8 @@ from PySide6.QtTest import QTest
 from app import QML_DIR, create_qml_engine
 from core import config
 from core.game_manager import GameManager
+from core.metadata.detail import CharacterInfo, DetailTag, GameDetail
+from core.metadata.detail_store import DetailStore
 from core.settings_manager import SettingsManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
@@ -39,6 +41,8 @@ from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.collection_sync_vm import CollectionSyncModel
 from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.habits_vm import HabitsViewModel
+from viewmodels.profile_vm import ProfileViewModel
 from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.cli_sync_vm import CliSyncModel
 from viewmodels.console_vm import ConsoleSession
@@ -438,10 +442,6 @@ def _create_singletons():
     )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
-    stats_vm = StatsViewModel(
-        log_manager=log_manager,
-        on_refresh_entries=tracking_entries_vm.refreshApps,
-    )
     import_center = ImportCenterViewModel()
     auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
@@ -450,6 +450,19 @@ def _create_singletons():
     diagnostics = DiagnosticsModel()
     library_vm = LibraryViewModel(events=events)
     collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        entries=tracking_entries_vm,
+        game_list_model=library_vm._list_model,
+    )
+    profile_vm = ProfileViewModel(
+        game_list_model=library_vm._list_model,
+        events=events,
+    )
+    habits_vm = HabitsViewModel(
+        stats_vm=stats_vm,
+        profile_vm=profile_vm,
+    )
     game_detail = GameDetailViewModel()
     game_reviews = GameReviewsViewModel(
         fetch_fn=lambda *_, **__: ReviewsPage(items=[], total=0, status="empty"),
@@ -508,6 +521,8 @@ def _create_singletons():
         "About": about,
         "SavedataManagement": savedata_management,
         "Stats": stats_vm,
+        "Profile": profile_vm,
+        "Habits": habits_vm,
         "TrackingEntries": tracking_entries_vm,
         "ImportCenter": import_center,
         "AutoMatch": auto_match_vm,
@@ -1019,6 +1034,99 @@ def _capture_collections_env(
         main_win.grabWindow().save(str(out_dir / f"{mode}-env-runners.png"))
 
 
+def _seed_profile_samples(log_mgr: LogManager, names: list[str]) -> None:
+    """写入带资料、评分与日志的游戏；名称边写边登记，中途出错也能清干净。"""
+    store = DetailStore()
+    themes = [
+        DetailTag("Mystery", category="cont"),
+        DetailTag("Superpowers", category="cont"),
+        DetailTag("Urban Fantasy", category="cont"),
+        DetailTag("Plot Twist", category="cont", spoiler=2),
+        DetailTag("Nakige", category="cont"),
+        DetailTag("Sexual Content", category="ero", sensitive=True),
+        DetailTag("Protagonist with a Sad Past", category="cont"),
+        DetailTag("Heroine with Big Breasts", category="cont"),
+    ]
+    now = datetime.now().replace(minute=20, second=0, microsecond=0)
+    for i in range(28):
+        played = i < 9
+        name = f"Sample Novel {i + 1:02d}"
+        exe = Path(_TEMP_HOME) / "games" / f"profile_{i}.exe"
+        exe.write_bytes(b"MZP" + bytes([i]) * 16)
+        GameManager.add_game(str(exe), name, "wine-vn", "v1")
+        names.append(name)
+        tags = [t for k, t in enumerate(themes) if (i + k) % (2 if played else 5) == 0]
+        detail = GameDetail(
+            ratings={"vndb": 6.4 + (i * 7 % 24) / 10},
+            length_minutes=(i % 5) * 640 + 200 if i % 3 else 0,
+            tags=[*tags, DetailTag("School", category="cont")],
+            characters=[CharacterInfo(name="H", voice_actors=[("海原エレナ", "奏雨", "遥そら", "安玖深音")[k] for k in range(i % 4 + 1)])],
+        )
+        GameManager.update_game(
+            name,
+            {
+                "status": ("completed", "completed", "playing", "on_hold")[i % 4] if played else "not_started",
+                "my_rating": (8, 7, 5, 8, 6, 9, 7, 4, 0)[i] if played else 0,
+                "developers": [("CRYSTALiA", "minori", "AUGUST")[i % 3]],
+                "detail_id": store.save("", detail),
+            },
+        )
+        if not played:
+            continue
+        app = log_mgr.get_log_name_from_path(GameManager.get_game(name))
+        rows = [log_mgr.header.strip()]
+        for days_ago in range(i % 3, 60 + i * 20, 3 + i % 4):
+            start = (now - timedelta(days=days_ago)).replace(hour=(20 + days_ago + i) % 24)
+            seconds = 1500 + (days_ago * 7 + i * 13) % 11 * 1300
+            end = start + timedelta(seconds=seconds)
+            duration = f"{seconds // 3600:02d}:{seconds // 60 % 60:02d}:00"
+            rows.append(f"{start:%Y-%m-%d %H:%M:%S};{end:%Y-%m-%d %H:%M:%S};{duration};{duration};{app};{name};Tracked;")
+        log_mgr.get_app_file(app).write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def _capture_profile(main_win: QQuickWindow, theme_ctrl, singletons: dict, out_dir: Path) -> None:
+    stats = singletons["Stats"]
+    profile = singletons["Profile"]
+    habits = singletons["Habits"]
+    scroll = main_win.findChild(QObject, "statsProfileScroll")
+
+    def grab(name: str) -> None:
+        _wait_ms(450)
+        main_win.grabWindow().save(str(out_dir / f"{name}.png"))
+
+    stats.refresh()
+    stats.setViewMode("profile")
+    max_y = 0
+    for mode in ("dark", "light"):
+        theme_ctrl.set_mode(mode)
+        for part, ratio in (("top", 0.0), ("mid", 0.5), ("bottom", 1.0)):
+            _wait_ms(200)
+            max_y = max(0, scroll.property("contentHeight") - scroll.property("height"))
+            scroll.setProperty("contentY", max_y * ratio)
+            grab(f"{mode}-profile-{part}")
+
+    scroll.setProperty("contentY", 0)
+    profile.toggleAllHiddenTags()
+    grab("light-profile-revealed")
+    profile.toggleAllHiddenTags()
+    profile.setTagTab("character")
+    grab("light-profile-characters")
+    profile.setTagTab("theme")
+
+    scroll.setProperty("contentY", max_y * 0.5)
+    heatmap = main_win.findChild(QObject, "habitHeatmap")
+    played_days = [i for i, cell in enumerate(habits.heatmapCells) if cell["seconds"] > 0]
+    QMetaObject.invokeMethod(heatmap, "_activate", Q_ARG("QVariant", played_days[-8]))
+    grab("light-profile-day-popup")
+    main_win.findChild(QObject, "habitDrillPopup").close()
+
+    orig_size = (main_win.width(), main_win.height())
+    main_win.resize(960, 600)
+    scroll.setProperty("contentY", 0)
+    grab("light-profile-960x600")
+    main_win.resize(*orig_size)
+
+
 def _capture_p45(
     main_win: QQuickWindow,
     theme_ctrl,
@@ -1028,6 +1136,7 @@ def _capture_p45(
     nav: NavigationModel = singletons["NavigationModel"]
     stats: StatsViewModel = singletons["Stats"]
     entries: TrackingEntriesViewModel = singletons["TrackingEntries"]
+    log_mgr = LogManager()
 
     out_dir.mkdir(parents=True, exist_ok=True)
     theme_ctrl.set_reduce_motion(True)
@@ -1037,55 +1146,96 @@ def _capture_p45(
     pm.active_runners.clear()
     pm.game_stopped.emit("Summer Pockets")
 
+    # 备份现有 CSV 以便拍摄空状态后恢复
+    saved_csvs: dict[Path, bytes] = {}
+    for p in list(log_mgr.log_dir.glob("*.csv")):
+        saved_csvs[p] = p.read_bytes()
+    profile_games: list[str] = []
+
     try:
         nav.activate("statistics")
         _wait_ms(260)
-        seg = main_win.findChild(QObject, "statsSegmented")
 
-        # 视图一：Individual App 深/浅色
-        stats.selectApp(0)
-        if seg is not None:
-            seg.activated.emit(0)
+        # 总览：近 7 天（深/浅色）
+        stats.closeGame()
+        stats.setRange("last7")
+        stats.refresh()
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
             _wait_ms(450)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-individual.png"))
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-overview-7d.png"))
 
-        # 视图二：Global Summary 深/浅色
-        stats.setTimeframe("last7")
-        if seg is not None:
-            seg.activated.emit(1)
+        # 总览：全部时间（深/浅色）
+        stats.setRange("all")
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
             _wait_ms(450)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-global.png"))
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-overview-all.png"))
 
-        # 视图三：Log Files 深/浅色
-        if seg is not None:
-            seg.activated.emit(2)
-        _wait_ms(200)
-        entries.select(0)
+        # 单游戏下钻页（深/浅色）
+        first_app = stats.ranking.data(stats.ranking.index(0, 0), stats.ranking.AppRole) if stats.ranking.rowCount() > 0 else ""
+        if first_app:
+            stats.openGame(first_app)
+            for mode in ("dark", "light"):
+                theme_ctrl.set_mode(mode)
+                _wait_ms(450)
+                main_win.grabWindow().save(str(out_dir / f"{mode}-stats-game.png"))
+
+            # 960×600 小窗口检查（总览 & 单游戏）
+            orig_size = (main_win.width(), main_win.height())
+            main_win.resize(960, 600)
+            _wait_ms(300)
+            main_win.grabWindow().save(str(out_dir / "light-stats-game-960x600.png"))
+            stats.closeGame()
+            stats.setRange("last7")
+            _wait_ms(300)
+            main_win.grabWindow().save(str(out_dir / "light-stats-overview-960x600.png"))
+            main_win.resize(orig_size[0], orig_size[1])
+            stats.openGame(first_app)
+            _wait_ms(200)
+
+            # 编辑弹窗（深/浅色）
+            if entries.sessions.rowCount() > 0:
+                entries.openEdit(0)
+                for mode in ("dark", "light"):
+                    theme_ctrl.set_mode(mode)
+                    _wait_ms(450)
+                    main_win.grabWindow().save(str(out_dir / f"{mode}-tracking-entry-edit.png"))
+                entries.form.cancel()
+            stats.closeGame()
+
+        _seed_profile_samples(log_mgr, profile_games)
+        singletons["LibraryViewModel"].refresh()
+        _capture_profile(main_win, theme_ctrl, singletons, out_dir)
+        stats.setViewMode("playtime")
+
+        # 空状态（深/浅色）
+        for p in log_mgr.log_dir.glob("*.csv"):
+            p.unlink()
+        stats.refresh()
         for mode in ("dark", "light"):
             theme_ctrl.set_mode(mode)
             _wait_ms(450)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-entries.png"))
-
-        # 单条编辑弹窗（深/浅色）
-        entries.openEdit(0)
-        for mode in ("dark", "light"):
-            theme_ctrl.set_mode(mode)
-            _wait_ms(450)
-            main_win.grabWindow().save(str(out_dir / f"{mode}-tracking-entry-edit.png"))
-        entries.form.cancel()
-        _wait_ms(160)
-
-        # 切回 library 页确认切换卸载无报错与警告
-        nav.activate("library")
-        _wait_ms(200)
+            main_win.grabWindow().save(str(out_dir / f"{mode}-stats-empty.png"))
     finally:
+        for name in profile_games:
+            GameManager.delete_game(name)
+        singletons["LibraryViewModel"].refresh()
+        for p in log_mgr.log_dir.glob("*.csv"):
+            p.unlink()
+        for p, data in saved_csvs.items():
+            p.write_bytes(data)
+        stats.setViewMode("playtime")
+        stats.closeGame()
+        stats.refresh()
+        pm.active_runners.clear()
         pm.active_runners.update(saved_active)
         if saved_active:
-            pm.game_started.emit("Summer Pockets")
+            for name in saved_active:
+                pm.game_started.emit(name)
+        entries.form.cancel()
+        nav.activate("library")
+        _wait_ms(200)
 
 
 def _capture_p5_zh(
@@ -1416,7 +1566,6 @@ def _capture_match_sheet(main_win: QQuickWindow, theme_ctrl, singletons: dict, o
     """截取匹配面板「匹配来源」与「编辑资料」两页（深/浅色与 900px 窄宽）。"""
     assert str(config.DATA_DIR).startswith(_TEMP_HOME), f"DATA_DIR 未隔离: {config.DATA_DIR}"
     from core.metadata.detail import DetailTag, GameDetail
-    from core.metadata.detail_store import DetailStore
 
     out_dir.mkdir(parents=True, exist_ok=True)
     theme_ctrl.set_accent(accent)
@@ -1491,7 +1640,6 @@ def _capture_detail_notes(main_win: QQuickWindow, theme_ctrl, singletons: dict, 
     """截取详情页改版（概览顶部/短评与评论处/截图页），覆盖宽窄窗口与深浅色。"""
     assert str(config.DATA_DIR).startswith(_TEMP_HOME), f"DATA_DIR 未隔离: {config.DATA_DIR}"
     from core.metadata.detail import DetailImage, DetailTag, GameDetail
-    from core.metadata.detail_store import DetailStore
     from core.screenshot_storage import resolve_save_dir
 
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -17,6 +17,8 @@ from viewmodels.app_settings_vm import AppSettingsModel
 from viewmodels.auto_match_vm import AutoMatchViewModel
 from viewmodels.collection_sync_vm import CollectionSyncModel
 from viewmodels.comment_publish_vm import CommentPublishModel
+from viewmodels.habits_vm import HabitsViewModel
+from viewmodels.profile_vm import ProfileViewModel
 from viewmodels.record_pull_vm import RecordPullModel
 from viewmodels.collections_vm import CollectionsViewModel
 from viewmodels.console_vm import ConsoleSession
@@ -188,10 +190,6 @@ def create_main_window(
     )
     log_manager = LogManager()
     tracking_entries_vm = TrackingEntriesViewModel(log_manager=log_manager)
-    stats_vm = StatsViewModel(
-        log_manager=log_manager,
-        on_refresh_entries=tracking_entries_vm.refreshApps,
-    )
     import_center = ImportCenterViewModel()
     auto_match_vm = AutoMatchViewModel()
     library_sources = LibrarySourcesViewModel()
@@ -201,6 +199,19 @@ def create_main_window(
     game_screenshots = GameScreenshots(settings=settings)
     library_vm = LibraryViewModel(events=events, platform=platform)
     collections_vm = CollectionsViewModel(game_list_model=library_vm._list_model)
+    stats_vm = StatsViewModel(
+        log_manager=log_manager,
+        entries=tracking_entries_vm,
+        game_list_model=library_vm._list_model,
+    )
+    profile_vm = ProfileViewModel(
+        game_list_model=library_vm._list_model,
+        events=events,
+    )
+    habits_vm = HabitsViewModel(
+        stats_vm=stats_vm,
+        profile_vm=profile_vm,
+    )
     game_detail = GameDetailViewModel(settings=settings)
     game_reviews = GameReviewsViewModel()
     game_editor = GameEditorViewModel(
@@ -274,7 +285,6 @@ def create_main_window(
     )
     prefixes_vm.prefixesMutated.connect(runners_vm.refresh)
     prefixes_vm.prefixesMutated.connect(library_sources.refresh)
-    tracking_entries_vm.changed.connect(stats_vm.refresh)
     main_nav.currentPageIdChanged.connect(
         lambda: stats_vm.refresh() if main_nav.currentPageId == "statistics" else None
     )
@@ -298,6 +308,8 @@ def create_main_window(
         "About": about,
         "SavedataManagement": savedata_management,
         "Stats": stats_vm,
+        "Profile": profile_vm,
+        "Habits": habits_vm,
         "TrackingEntries": tracking_entries_vm,
         "ImportCenter": import_center,
         "AutoMatch": auto_match_vm,

@@ -131,7 +131,7 @@ LSheet {
             label: qsTr("App:")
             Text {
                 Layout.maximumWidth: Theme.space3xl * 8
-                text: root.form.app
+                text: Stats.gameName
                 font: Theme.callout
                 color: Theme.secondaryLabel
                 elide: Text.ElideRight

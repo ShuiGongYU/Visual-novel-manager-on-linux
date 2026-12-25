@@ -5,10 +5,16 @@ from core import config
 from core.game_manager import GameManager
 from core.timetracker.log_manager import LogManager
 from services.game_process_manager import GameProcessManager
-from viewmodels.game_list_model import GameListModel, format_playtime
+from viewmodels.game_list_model import GameListModel, format_duration, format_playtime
 
 
-def test_format_playtime_thresholds():
+def test_format_duration_and_playtime_thresholds():
+    assert format_duration(0) == "0m"
+    assert format_duration(1) == "<1m"
+    assert format_duration(59) == "<1m"
+    assert format_duration(60) == "1m"
+    assert format_duration(119) == "1m"
+    assert format_duration(3660) == "1h 1m"
     assert format_playtime(0) == ""
     assert format_playtime(59) == ""
     assert format_playtime(60) == ""
@@ -81,6 +87,9 @@ def test_game_list_model_roles_cover_version_and_incremental_updates(qapp, tmp_p
     assert model.data(idx, GameListModel.PlaytimeTextRole) == "1h 5m"
     assert model.data(idx, GameListModel.IsWineRole) is True
     assert model.data(idx, GameListModel.IsRunningRole) is False
+    assert model.entry_by_log_name("") is None
+    assert model.entry_by_log_name(log_name).name == "Alpha"
+    assert model.entry_by_log_name("nonexistent.exe_999") is None
     url_v1 = model.data(idx, GameListModel.CoverUrlRole).toString()
     assert url_v1.startswith("file://")
     assert "?v=" in url_v1
