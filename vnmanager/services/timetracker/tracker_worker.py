@@ -4,7 +4,7 @@ import os
 import threading
 import logging
 from PySide6.QtCore import Signal
-from core.timetracker.system_utils import SystemUtils
+from core.timetracker.system_utils import SystemUtils, collect_game_pids
 from core.timetracker.log_manager import LogManager
 from services.managed_thread import ManagedThread
 
@@ -14,7 +14,7 @@ class TrackerWorker(ManagedThread):
     log_message = Signal(str)
     stats_updated = Signal(dict)
 
-    def __init__(self, window_id, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0, gamescope_ses=False):
+    def __init__(self, window_id, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0, gamescope_ses=False, pid_provider=None):
         super().__init__()
 
         self._wake = threading.Event()
@@ -23,6 +23,7 @@ class TrackerWorker(ManagedThread):
         self.target_window_id = window_id
         self.process_name = process_name
         self.log_file_name = log_file
+        self.pid_provider = pid_provider
 
         # Find executable
         if self.target_window_id and not self.process_name:
@@ -65,7 +66,7 @@ class TrackerWorker(ManagedThread):
                 return True
 
             # Looks up if new PIDs exist
-            new_pid = SystemUtils.get_pids_by_name(self.process_name)
+            new_pid = collect_game_pids(self.process_name, pid_provider=self.pid_provider)
             #print(f'new_pid {new_pid}')
             if new_pid:
                 new_wid = self.utils.find_window_by_pid(new_pid, self.process_name)
@@ -215,9 +216,9 @@ class TrackerWorker(ManagedThread):
         self._wake.set()
 
 class GamescopeWorker(TrackerWorker):
-    def __init__(self, target_pid, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0):
+    def __init__(self, target_pid, app_name, process_name, desktop_utils, log_file, refresh_interval=60, save_interval=3, afk_timer=0, pid_provider=None):
         # Pass None for window_id to the parent class
-        super().__init__(None, app_name, process_name, desktop_utils, log_file, refresh_interval, save_interval, afk_timer, gamescope_ses=True)
+        super().__init__(None, app_name, process_name, desktop_utils, log_file, refresh_interval, save_interval, afk_timer, gamescope_ses=True, pid_provider=pid_provider)
         self.target_pid = target_pid
 
     def is_window_open(self):
@@ -230,6 +231,8 @@ class GamescopeWorker(TrackerWorker):
             
             # If the original PID died, check if it restarted under a new PID
             new_pid = SystemUtils.get_pid_by_name(self.process_name)
+            if not new_pid and self.pid_provider is not None:
+                new_pid = next(iter(self.pid_provider()), None)
             if new_pid:
                 self.target_pid = new_pid
                 return True

@@ -1,7 +1,7 @@
 import os
 import logging
 from PySide6.QtCore import QObject, QTimer, Signal
-from core.timetracker.system_utils import SystemUtils
+from core.timetracker.system_utils import collect_game_pids
 from services.timetracker.tracker_service import TrackerService
 
 logger = logging.getLogger(__name__)
@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 class TrackingController(QObject):
     stats_received = Signal(dict)
 
-    def __init__(self, main_window, process_path, save_interval=3, afk_timer=0, emulator_hint=None, log_name=None):
+    def __init__(self, main_window, process_path, save_interval=3, afk_timer=0, emulator_hint=None, log_name=None, pid_provider=None):
         super().__init__()
         self.window = main_window # TODO: maybe raise visual error if tracking failed
         self.tracker = TrackerService()
@@ -20,6 +20,7 @@ class TrackingController(QObject):
         self.launch_attemps = 0
         # For emulated games, process path points to the emulator's binary
         self.emulator_hint = emulator_hint
+        self.pid_provider = pid_provider
 
         # For windows games use the process + file size
         # For emulated games platform + entry name
@@ -48,7 +49,7 @@ class TrackingController(QObject):
         logger.debug(f"_attempt_auto_launch {self.launch_attemps}/20...")
         
         utils = self.tracker.desktop_utils
-        pids = SystemUtils.get_pids_by_name(self.target_process, cmdline_hint=self.emulator_hint)
+        pids = collect_game_pids(self.target_process, self.emulator_hint, self.pid_provider)
         
         if not pids:
             logger.warning(f"PID not found. Attempt {self.launch_attemps}/20...")
@@ -62,7 +63,7 @@ class TrackingController(QObject):
         if title and wid:
             self.auto_timer.stop()
             logger.info(f"Success! Found Window: {title}")
-            self.tracker.start_tracking(wid, title, self.target_process, log_file=self.log_file_name, save_interval=self.save_interval, afk_timer=self.afk_timer)
+            self.tracker.start_tracking(wid, title, self.target_process, log_file=self.log_file_name, save_interval=self.save_interval, afk_timer=self.afk_timer, pid_provider=self.pid_provider)
             if self.tracker.worker:
                 self.tracker.worker.stats_updated.connect(self.stats_received.emit)
 

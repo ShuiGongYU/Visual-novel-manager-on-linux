@@ -1,9 +1,13 @@
 import os
+import shutil
 import signal
+import subprocess
+import time
 from pathlib import Path
 
 from core.launchers.launcher_wine_game import LauncherWineGame
 from core.model.game_card import GameCard
+from core.prefix_runtime import GAME_SESSION_ENV, SESSION_WAIT_SCRIPT
 
 
 def _make_fake_proc(tmp_path: Path, entries: dict[int, tuple[bytes | Exception, bytes | Exception]]) -> Path:
@@ -114,3 +118,48 @@ def test_running_check_rescans_only_after_known_process_is_gone(tmp_path, monkey
     (proc_root / "6001" / "cmdline").write_bytes(b"other.exe\x00")
     assert launcher._is_game_process_in_proc() is False
     assert len(scans) == 2
+
+
+def test_game_started_by_launcher_keeps_session_running(tmp_path, monkeypatch):
+    launcher = _build_launcher("/prefixes/a", "/games/start.exe")
+    session = f"WINEPREFIX=/prefixes/a\0{GAME_SESSION_ENV}={launcher._session_id}\0".encode()
+    programs = {
+        # 启动器拉起的主程序
+        7001: (b"FateFD.exe\0", session, "wine-preloader"),
+        # Wine 自带服务、wineserver 与外层包装不算游戏
+        7002: (b"C:\\windows\\system32\\services.exe\0", session, "wine-preloader"),
+        7003: (b"/runner/bin/wineserver\0", session, "wineserver"),
+        7004: (b"gamescope\0", session, "gamescope"),
+        # 同容器另一次启动的游戏
+        7005: (b"other.exe\0", b"WINEPREFIX=/prefixes/a\0" + f"{GAME_SESSION_ENV}=other\0".encode(), "wine"),
+    }
+    proc_root = _make_fake_proc(tmp_path, {pid: entry[:2] for pid, entry in programs.items()})
+    for pid, (_, _, loader) in programs.items():
+        (proc_root / str(pid) / "exe").symlink_to(f"/runner/bin/{loader}")
+    real_path = Path
+    monkeypatch.setattr(
+        "core.launchers.launcher_wine_game.Path",
+        lambda arg: proc_root if arg == "/proc" else real_path(arg),
+    )
+
+    assert launcher._get_game_pids() == [7001]
+    assert launcher.is_running() is True
+
+    shutil.rmtree(proc_root / "7001")
+    assert launcher.is_running() is False
+
+
+def test_session_wait_script_outlives_launcher_and_keeps_exit_code(tmp_path):
+    loader = tmp_path / "wine-preloader"
+    shutil.copy(shutil.which("sleep"), loader)
+    launcher = tmp_path / "launcher.sh"
+    launcher.write_text(f'"{loader}" 2 >/dev/null 2>&1 &\nexit 3\n')
+
+    started = time.monotonic()
+    result = subprocess.run(
+        ["sh", "-c", SESSION_WAIT_SCRIPT, "wait", "sh", str(launcher)],
+        env={**os.environ, GAME_SESSION_ENV: f"test-{os.getpid()}"},
+        timeout=20,
+    )
+    assert result.returncode == 3
+    assert time.monotonic() - started >= 1.5

@@ -8,14 +8,18 @@ import re
 import threading
 import atexit
 import tempfile
+import uuid
 from pathlib import Path
 from core.events import Event
 from core.log_redaction import describe_env, format_command
 from core.model.game_card import GameCard, GameScope, RtUpscaler
 from core.execution_manager import ExecutionManager
 from core.prefix_runtime import (
+    GAME_SESSION_ENV,
+    SESSION_WAIT_SCRIPT,
     collect_global_env_vars,
     is_prefix_running,
+    is_session_program,
     merge_layered_env,
     pid_in_prefix,
     wanted_prefix_entries,
@@ -37,6 +41,7 @@ class LauncherWineGame(LauncherBaseGame):
         self.is_proton = False
         self.network_isolation_fds = ()
         self._last_game_pid: int | None = None
+        self._session_id = uuid.uuid4().hex
         # 游戏在创建时已写入全局变量，启动时不再叠加，否则在游戏里取消的变量会重新生效
         self.global_env: dict[str, str] = {}
 
@@ -61,6 +66,7 @@ class LauncherWineGame(LauncherBaseGame):
             prefix_env=self.prefix_info.get("envvar"),
             game_env=self.game.envvar,
         )
+        self.env[GAME_SESSION_ENV] = self._session_id
 
         if "wineconsole" in self.game.name or "util-bash" in self.game.name:
             self.game_dir = str(Path(self.prefix_info["path"]))
@@ -97,6 +103,10 @@ class LauncherWineGame(LauncherBaseGame):
         self.cmd = self.apply_gamescope(self.cmd)
         # Disable network access option
         self.cmd = self.apply_network_isolation(self.cmd)
+
+    def wrap_gamescope_child(self, cmd: list) -> list:
+        # 启动器拉起主程序后先行退出时，Gamescope 会随首个子进程关闭
+        return ["sh", "-c", SESSION_WAIT_SCRIPT, "vnm-session-wait", *cmd]
 
     def apply_network_isolation(self, cmd: list) -> list:
         """Run the final game command without network access when supported."""
@@ -474,7 +484,7 @@ class LauncherWineGame(LauncherBaseGame):
 
     def _is_game_process_in_proc(self) -> bool:
         """
-        Scans /proc to see if this specific game's EXE is running.
+        Scans /proc to see if this game's EXE or any program it started is running.
         """
         # 每秒轮询一次，全量扫描约耗 50ms；命中过的进程仍在就不再扫描
         if self._last_game_pid is not None and self._is_game_pid(
@@ -495,7 +505,7 @@ class LauncherWineGame(LauncherBaseGame):
             cmdline = (pid_dir / "cmdline").read_bytes().replace(b"\x00", b" ").decode(errors="ignore")
         except OSError:
             return False
-        return game_exe_name in cmdline
+        return game_exe_name in cmdline or is_session_program(pid_dir, self._session_id)
 
     def has_prefix_processes(self) -> bool:
         """Whether any process (Wine, Proton or their wrappers) is still running in this prefix."""
@@ -544,8 +554,11 @@ class LauncherWineGame(LauncherBaseGame):
                 wineserver_bin = found[0]
                 subprocess.run([str(wineserver_bin), "-k"], env={"WINEPREFIX": self.env["WINEPREFIX"]})
 
+    def find_game_pids(self) -> list[int]:
+        return self._get_game_pids()
+
     def _get_game_pids(self) -> list[int]:
-        """Returns all PIDs matching this specific game EXE and this specific prefix."""
+        """Returns all PIDs in this prefix matching the game EXE or started by this launch."""
         wanted = self._wanted_prefix_entries(self.env.get("WINEPREFIX", ""))
         game_exe_name = Path(self.game.path).name
         if not wanted or not game_exe_name:

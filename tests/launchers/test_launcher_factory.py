@@ -10,6 +10,7 @@ from core.launchers.launcher_factory import create_launcher
 from core.launchers.launcher_native_game import LauncherNativeGame
 from core.launchers.launcher_wine_game import LauncherWineGame
 from core.model.game_card import GameCard, GameScope
+from core.prefix_runtime import SESSION_WAIT_SCRIPT
 from core.settings_manager import SettingsManager
 from core.system_utils import SystemUtils
 
@@ -102,6 +103,10 @@ def test_wine_launcher_prepare_environment_builds_cmd_env_and_wrappers(tmp_path,
         "-h",
         "1080",
         "--",
+        "sh",
+        "-c",
+        SESSION_WAIT_SCRIPT,
+        "vnm-session-wait",
         "gamemoderun",
         str(wine_bin),
         str(game_exe),

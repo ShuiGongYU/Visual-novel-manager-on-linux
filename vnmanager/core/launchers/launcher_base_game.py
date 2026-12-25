@@ -79,8 +79,16 @@ class LauncherBaseGame(ABC):
         """Wraps a command with gamescope if enabled"""
         if self.game.gamescope.enabled.lower() == "true" and shutil.which("gamescope"):
             gs_params = self.game.gamescope.parameters.split()
-            return ["gamescope"] + gs_params + ["--"] + cmd
+            return ["gamescope"] + gs_params + ["--"] + self.wrap_gamescope_child(cmd)
         return cmd
+
+    def wrap_gamescope_child(self, cmd: list) -> list:
+        """Hook for launchers whose main process can exit before the game does."""
+        return cmd
+
+    def find_game_pids(self) -> list[int]:
+        """PIDs of the running game that cannot be found by its executable name alone."""
+        return []
 
     def apply_pre_launch_args(self, cmd: list) -> list:
         """Prepends pre-launch wrapper args."""
@@ -156,7 +164,7 @@ class LauncherBaseGame(ABC):
     def _poll_for_window_and_execute(self, target_process: str, on_found, cmdline_hint: str = None, 
             max_attempts: int = 20, poll_interval: float = 2.0, fallback_check=None, label: str = "poll"):
         """Spawns a background thread that polls  for a window owned by target_process, then calls on_found"""
-        from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
+        from core.timetracker.system_utils import collect_game_pids
 
         utils = LauncherBaseGame.desktop_utils_provider() if LauncherBaseGame.desktop_utils_provider else None
 
@@ -171,7 +179,7 @@ class LauncherBaseGame(ABC):
                         on_found(None, None)
                         return
                 else:
-                    pids = TimeTrackUtils.get_pids_by_name(target_process, cmdline_hint=cmdline_hint)
+                    pids = collect_game_pids(target_process, cmdline_hint, self.find_game_pids)
                     if pids:
                         wid, title = utils.find_window_by_pid(pids, target_process)
                         if wid and title:

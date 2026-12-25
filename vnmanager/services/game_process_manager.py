@@ -123,7 +123,7 @@ class GameProcessManager(QObject):
             log_name = game_card.prefix + "_" + name
             tracking = TrackingController(None, emulator_path, save_interval=save_interval, afk_timer=afk_timer, emulator_hint=runner.cmdline_hint, log_name=log_name)
         else:
-            tracking = TrackingController(None, game_card.path, save_interval=save_interval, afk_timer=afk_timer)
+            tracking = TrackingController(None, game_card.path, save_interval=save_interval, afk_timer=afk_timer, pid_provider=runner.find_game_pids if runner else None)
         
         # Route tracking stats to signal
         tracking.stats_received.connect(lambda stats, n=name: self.tracking_updated.emit(n, stats))
