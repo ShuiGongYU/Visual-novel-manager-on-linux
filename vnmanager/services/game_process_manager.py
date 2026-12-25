@@ -83,13 +83,13 @@ class GameProcessManager(QObject):
                     try:
                         self.start_timetracker(name, game_card, timetracker_settings)
                     except Exception as e:
-                        logger.error(f"Could not start time tracking for {name}: {e}")
+                        logger.error(f"Could not start time tracking for {name}: {e}", exc_info=True)
 
                 # Notify the UI
                 self.game_started.emit(name)
                 return True
         except Exception as e:
-            logger.error(f"Failed to start {name}: {e}")
+            logger.error(f"Failed to start {name}: {e}", exc_info=True)
             raise RuntimeError(f"Could not start {name}: {str(e)}")
             
         raise RuntimeError("The game runner failed to execute.")
@@ -169,7 +169,7 @@ class GameProcessManager(QObject):
                 finished_games.append(name)
 
         for name in finished_games:
-            logging.debug(f"[Game {name} exited. Cleaning up...]")
+            logger.debug(f"[Game {name} exited. Cleaning up...]")
             runner = self.active_runners.pop(name, None)
             start_time = self.runner_start_times.pop(name, None)
             if not runner:
@@ -195,7 +195,7 @@ class GameProcessManager(QObject):
                 try:
                     hook(name, runner)
                 except Exception as e:
-                    logger.error(f"Exit hook {hook.__name__} failed for {name}: {e}")
+                    logger.error(f"Exit hook {hook.__name__} failed for {name}: {e}", exc_info=True)
 
             self.game_stopped.emit(name)
             if crash_summary:

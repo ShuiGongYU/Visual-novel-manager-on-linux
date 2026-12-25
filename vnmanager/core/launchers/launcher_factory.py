@@ -17,7 +17,6 @@ def create_launcher(name: str, card_override: GameCard = None, is_steam: bool = 
     if not prefix_info:
         raise ValueError(f"Prefix for '{game.name}' not found.")
 
-    logger.debug(f"prefix_info {prefix_info}")
     runner_type = prefix_info.get("type", "wine")
 
     if runner_type == config.NATIVE:

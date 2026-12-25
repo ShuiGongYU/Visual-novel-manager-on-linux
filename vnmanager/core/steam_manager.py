@@ -90,7 +90,7 @@ class SteamManager:
                 shortcut, offset = SteamManager._parse_object(data, offset)
                 shortcuts.append(shortcut)
         except Exception as e:
-            logging.error(f"Error parsing Steam VDF: {e}")
+            logger.error(f"Error parsing Steam VDF: {e}")
             raise
 
         return shortcuts
@@ -167,9 +167,9 @@ class SteamManager:
         
         try:
             shutil.copy2(icon_path, target_vertical)
-            logging.info(f"Cover art set for {name} (ID: {appid} Path: {target_vertical})")
+            logger.info(f"Cover art set for {name} (ID: {appid} Path: {target_vertical})")
         except Exception as e:
-            logging.error(f"Failed to copy cover art: {e}")
+            logger.error(f"Failed to copy cover art: {e}")
 
         # Add horizontal cover
         if layout_path:
@@ -181,9 +181,9 @@ class SteamManager:
             try:
                 shutil.copy2(layout_path, target_horizontal)
                 shutil.copy2(layout_path, target_hero)
-                logging.info(f"Horizontal layouts set for {name} Path: {target_horizontal} {target_hero}")
+                logger.info(f"Horizontal layouts set for {name} Path: {target_horizontal} {target_hero}")
             except Exception as e:
-                logging.error(f"Failed to copy horizontal layout art: {e}")
+                logger.error(f"Failed to copy horizontal layout art: {e}")
 
     @staticmethod
     def add_non_steam_game(name, exe, start_dir, icon_path, layout_path, options=""):
@@ -203,7 +203,7 @@ class SteamManager:
                 try:
                     existing_shortcuts = SteamManager._parse_binary_vdf(raw_data)
                 except Exception:
-                    logging.error(f"Refusing to modify {path}: could not safely parse the existing shortcuts.vdf")
+                    logger.error(f"Refusing to modify {path}: could not safely parse the existing shortcuts.vdf")
                     continue
 
             # Check if game already exists (by Name or Exe)
@@ -235,7 +235,7 @@ class SteamManager:
                     backup_path = path.with_suffix(path.suffix + ".bak")
                     backup_path.write_bytes(raw_data)
                 except Exception as e:
-                    logging.warning(f"Could not create backup of {path}: {e}")
+                    logger.warning(f"Could not create backup of {path}: {e}")
 
             # Write merged data back
             binary_data = SteamManager._to_binary_vdf(existing_shortcuts)
@@ -243,8 +243,8 @@ class SteamManager:
             try:
                 with open(path, "wb") as f:
                     f.write(binary_data)
-                logging.info(f"Updated Steam shortcuts at {path}")
+                logger.info(f"Updated Steam shortcuts at {path}")
             except Exception as e:
-                logging.error(f"Failed to write to {path}: {e}")
+                logger.error(f"Failed to write to {path}: {e}")
                 
         return True

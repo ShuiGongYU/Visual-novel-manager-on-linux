@@ -198,13 +198,13 @@ class SavedataManager:
 
         savedata_config = SavedataManager.get_savedata_config(game_data)
         if not SavedataManager.has_savedata(game_data):
-            logging.error(f"No savedata path set for '{game_name}'. Cannot copy.")
+            logger.error(f"No savedata path set for '{game_name}'. Cannot copy.")
             raise ValueError(f"No savedata path set for '{game_name}'.")
 
         # Resolve the ORIGINAL prefix (the one the savedata currently lives in)
         original_prefix_info = PrefixManager.get_prefix_info(original_prefix_name)
         if not original_prefix_info:
-            logging.error(f"Original prefix '{original_prefix_name}' not found for '{game_name}'.")
+            logger.error(f"Original prefix '{original_prefix_name}' not found for '{game_name}'.")
             raise ValueError(f"Original prefix '{original_prefix_name}' not found.")
 
         original_prefix_path = Path(os.path.abspath(original_prefix_info.get("path", "")))
@@ -212,14 +212,14 @@ class SavedataManager:
         # Resolve the TARGET prefix (where we're copying to)
         target_prefix_info = PrefixManager.get_prefix_info(prefix_name)
         if not target_prefix_info:
-            logging.error(f"Target prefix '{prefix_name}' not found. Cannot copy savedata.")
+            logger.error(f"Target prefix '{prefix_name}' not found. Cannot copy savedata.")
             raise ValueError(f"Target prefix '{prefix_name}' not found.")
 
         target_prefix_path = Path(target_prefix_info.get("path", "")).resolve()
         logger.debug(f"Target prefix path: {target_prefix_path}")
 
         if not target_prefix_path.exists():
-            logging.error(f"Target prefix path does not exist: {target_prefix_path}")
+            logger.error(f"Target prefix path does not exist: {target_prefix_path}")
             raise FileNotFoundError(f"Target prefix path does not exist: {target_prefix_path}")
 
         copy_plan = []
@@ -257,10 +257,10 @@ class SavedataManager:
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
 
-            logging.info(f"Copied savedata for '{game_name}' to prefix '{prefix_name}'")
+            logger.info(f"Copied savedata for '{game_name}' to prefix '{prefix_name}'")
             return True
         except Exception as e:
-            logging.error(f"Failed to copy savedata for '{game_name}' to '{prefix_name}': {e}")
+            logger.error(f"Failed to copy savedata for '{game_name}' to '{prefix_name}': {e}", exc_info=True)
             raise RuntimeError(f"Failed to copy savedata: {e}")
 
     @staticmethod
@@ -379,7 +379,7 @@ class SavedataManager:
         game_path = game_data.get("path", "")
 
         if not game_path:
-            logging.warning(f"No game path set for '{game_name}'. Cannot auto-detect savedata.")
+            logger.warning(f"No game path set for '{game_name}'. Cannot auto-detect savedata.")
             return None
 
         exe_path = Path(game_path)
@@ -667,7 +667,7 @@ class SavedataManager:
                 try:
                     GdriveManager.delete_file(legacy_location_meta["id"])
                 except Exception as exc:
-                    logger.warning("Failed to delete legacy location metadata: %s", exc)
+                    logger.warning("Failed to delete legacy location metadata: %s", exc, exc_info=True)
             return
 
         try:
@@ -685,9 +685,9 @@ class SavedataManager:
                 try:
                     GdriveManager.delete_file(legacy_location_meta["id"])
                 except Exception as exc:
-                    logger.warning("Failed to delete legacy location metadata: %s", exc)
+                    logger.warning("Failed to delete legacy location metadata: %s", exc, exc_info=True)
         except Exception as e:
-            logger.warning(f"Could not upload savedata location hint for '{game_data.get('name', '')}': {e}")
+            logger.warning(f"Could not upload savedata location hint for '{game_data.get('name', '')}': {e}", exc_info=True)
 
     @staticmethod
     def get_savedata_config_from_gdrive(game_data: dict) -> dict | None:
@@ -722,7 +722,7 @@ class SavedataManager:
             tmp_path.unlink(missing_ok=True)
             tmp_dir.rmdir()
         except Exception as e:
-            logger.warning(f"get_savedata_path_from_gdrive: Could not read savedata savedata location hint for '{game_name}': {e}")
+            logger.warning(f"get_savedata_path_from_gdrive: Could not read savedata savedata location hint for '{game_name}': {e}", exc_info=True)
             return None
 
         predicted_config = SavedataManager._resolve_portable_location(game_data, reference)
@@ -920,7 +920,7 @@ class SavedataManager:
                 local_file.unlink()
                 deleted_local.append(next((rel for rel, path in local_files_by_rel.items() if path == local_file), str(local_file)))
             except Exception as e:
-                logger.warning(f"Failed to delete local file '{local_file}': {e}")
+                logger.warning(f"Failed to delete local file '{local_file}': {e}", exc_info=True)
 
         # Deferred
         deferred_rel_paths = {c["rel_path"] for c in deferred_conflicts}
@@ -997,7 +997,7 @@ class SavedataManager:
             with open(config.GSYNC_METADATA, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=4, ensure_ascii=False)
         except Exception as e:
-            logging.error(f"Failed to save to {config.GSYNC_METADATA}: {e}")
+            logger.error(f"Failed to save to {config.GSYNC_METADATA}: {e}", exc_info=True)
             raise RuntimeError(f"Failed to save gsync metadata: {e}")
 
     @staticmethod

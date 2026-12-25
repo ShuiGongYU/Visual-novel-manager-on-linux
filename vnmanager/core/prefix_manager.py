@@ -161,7 +161,7 @@ class PrefixManager:
             return True
 
         except Exception as e:
-            logger.error(f"Creation failed: {e}")
+            logger.error(f"Creation failed: {e}", exc_info=True)
             # Clean up if it's a 'zombie' prefix (dir exists but no drive_c)
             if self.prefix_path.exists() and not (self.prefix_path / "drive_c").exists():
                 shutil.rmtree(self.prefix_path)
@@ -204,9 +204,9 @@ class PrefixManager:
             bundled_libs = str(Path(appdir) / "usr" / "lib")
             winetricks_env["LD_LIBRARY_PATH"] = f"{bundled_libs}:{winetricks_env.get('LD_LIBRARY_PATH', '')}"
 
-        logging.debug("Environment Variables Winetricks:")
+        logger.debug("Environment Variables Winetricks:")
         for var, val in describe_env(winetricks_env):
-            logging.debug(f"   {var:<18}: {val}")
+            logger.debug(f"   {var:<18}: {val}")
 
         def finalize():
             valid_verbs = [v for v in winetricks_list.split() if self.winetrick_exists(v, winetricks_bin, winetricks_env)]
@@ -248,7 +248,7 @@ class PrefixManager:
 
             return False
         except Exception as e:
-            logger.warning(f"winetrick_exists check failed for '{verb}': {e}")
+            logger.warning(f"winetrick_exists check failed for '{verb}': {e}", exc_info=True)
             return False
 
     def add_fonts(self, fonts_source_path: str = "", executor=None):
@@ -356,7 +356,7 @@ class PrefixManager:
             self.card = card
             logger.info(f"Prefix {self.name} updated successfully.")
         except Exception as e:
-            logging.error(f"Prefix saving failed: {e}")
+            logger.error(f"Prefix saving failed: {e}", exc_info=True)
             raise RuntimeError(f"Prefix saving failed: {e}")
 
     def delete_prefix(self):
@@ -377,7 +377,7 @@ class PrefixManager:
             logger.info(f"Prefix {self.name} deleted successfully.")
             return True
         except Exception as e:
-            logging.error(f"Prefix deletion failed: {e}")
+            logger.error(f"Prefix deletion failed: {e}", exc_info=True)
             raise RuntimeError(f"Prefix deletion failed: {e}")
 
     def rename_prefix(self, new_name: str):
@@ -461,8 +461,8 @@ class PrefixManager:
                     if not rollback_ok:
                         logger.error("Failed to roll back prefix folder from '%s' to '%s'.", new_path, old_path)
                 except Exception as rollback_err:
-                    logger.error("Failed to roll back prefix folder from '%s' to '%s': %s", new_path, old_path, rollback_err)
-            logger.error(f"Failed to rename prefix: {e}")
+                    logger.error("Failed to roll back prefix folder from '%s' to '%s': %s", new_path, old_path, rollback_err, exc_info=True)
+            logger.error(f"Failed to rename prefix: {e}", exc_info=True)
             return False
 
     def detect_dxvk_status(self) -> dict[str, str]:
@@ -853,7 +853,7 @@ class PrefixManager:
                 logger.info("Prefix metadata paths updated successfully.")
 
         except Exception as e:
-            logger.error(f"Failed to relocate metadata paths: {e}")
+            logger.error(f"Failed to relocate metadata paths: {e}", exc_info=True)
 
     @staticmethod
     def get_all_prefixes() -> dict:

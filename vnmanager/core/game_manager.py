@@ -29,7 +29,7 @@ class GameManager:
     @staticmethod
     def add_game(exe, name, prefix, vndb):
         """ Adds a new game entry to the JSON data file. """
-        logging.debug(f"add_game exe: {exe} name: {name} prefix: {prefix} vndb: {vndb}")
+        logger.debug(f"add_game exe: {exe} name: {name} prefix: {prefix} vndb: {vndb}")
 
         games_dict = GameManager._load_data()
 
@@ -43,7 +43,7 @@ class GameManager:
         games_dict[name] = new_card.to_dict()
         
         GameManager._save_data(games_dict)
-        logging.info(f"Successfully added game '{name}'")
+        logger.info(f"Successfully added game '{name}'")
 
     @staticmethod
     def list_games(name_query=None):
@@ -138,14 +138,14 @@ class GameManager:
                 GameManager._save_data(games_dict)
                 if detail_id:
                     GameManager.cleanup_detail_and_banner(detail_id)
-                logging.info(f"Game '{name}' has been removed from the library.")
+                logger.info(f"Game '{name}' has been removed from the library.")
                 GameManager.game_deleted.emit(name)
                 return True
             else:
-                logging.error(f"Game '{name}' not found. Nothing to delete.")
+                logger.error(f"Game '{name}' not found. Nothing to delete.")
                 raise ValueError(f"Game '{name}' not found. Nothing to delete.")
         except Exception as e:
-            logging.error(f"Failed to delete game: {e}")
+            logger.error(f"Failed to delete game: {e}")
             raise RuntimeError(f"Failed to delete game: {e}")
 
     @staticmethod
@@ -156,7 +156,7 @@ class GameManager:
         raw_data = GameManager._load_data()
         
         if original_name not in raw_data:
-            logging.error(f"Game '{original_name}' not found. Cannot update.")
+            logger.error(f"Game '{original_name}' not found. Cannot update.")
             return
 
         current_card = GameCard.from_dict(original_name, raw_data[original_name])
@@ -210,7 +210,7 @@ class GameManager:
         GameManager._save_data(raw_data)
         if new_name != original_name:
             GameManager.game_renamed.emit(original_name, new_name)
-        logging.info(f"Successfully updated '{new_name}'.")
+        logger.info(f"Successfully updated '{new_name}'.")
 
     @staticmethod
     def _load_data():
@@ -231,7 +231,7 @@ class GameManager:
             with open(GameManager.GAME_FILE, 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=4, ensure_ascii=False)
         except Exception as e:
-            logging.error(f"Failed to save to {GameManager.GAME_FILE}: {e}")
+            logger.error(f"Failed to save to {GameManager.GAME_FILE}: {e}")
             raise RuntimeError(f"Failed to save json data: {e}")
 
     @staticmethod
@@ -250,7 +250,7 @@ class GameManager:
         if not GameManager.GAME_FILE.exists():
             return
 
-        logging.info(f"Updating game references: '{old_name}' -> '{new_name}'")
+        logger.info(f"Updating game references: '{old_name}' -> '{new_name}'")
         
         games_data = GameManager._load_data()
 
@@ -263,9 +263,9 @@ class GameManager:
         
         if updated_count > 0:
             GameManager._save_data(games_data)
-            logging.info(f"Updated {updated_count} game(s) to use new prefix name.")
+            logger.info(f"Updated {updated_count} game(s) to use new prefix name.")
         else:
-            logging.info("No games were using this prefix.")
+            logger.info("No games were using this prefix.")
 
     @staticmethod
     def duplicate_game(name: str):
@@ -275,7 +275,7 @@ class GameManager:
         try:
             source_card = GameManager.get_game(name)
             if not source_card:
-                logging.error(f"Cannot duplicate. Game '{name}' not found.")
+                logger.error(f"Cannot duplicate. Game '{name}' not found.")
                 raise ValueError(f"Cannot duplicate. Game '{name}' not found.")
 
             games_dict = GameManager._load_data()
@@ -304,10 +304,10 @@ class GameManager:
             games_dict[new_name] = new_data
             GameManager._save_data(games_dict)
             
-            logging.info(f"Successfully duplicated '{name}' as '{new_name}'")
+            logger.info(f"Successfully duplicated '{name}' as '{new_name}'")
             return True
         except Exception as e:
-            logging.error(f"Failed to duplicate game: {e}")
+            logger.error(f"Failed to duplicate game: {e}")
             raise RuntimeError(f"Failed to duplicate game: {e}")
 
     @staticmethod
@@ -373,7 +373,7 @@ class GameManager:
 
             if keys_to_remove:
                 for k in keys_to_remove:
-                    logging.info(f"Removing ghost variable '{k}' from game '{game_name}'")
+                    logger.info(f"Removing ghost variable '{k}' from game '{game_name}'")
                     del env_dict[k]
                 
                 details["update_date"] = datetime.today().strftime('%Y-%m-%d %H:%M:%S')
@@ -381,4 +381,4 @@ class GameManager:
 
         if updated_any:
             GameManager._save_data(games_data)
-            logging.info("Global environment variable cleanup complete.")
+            logger.info("Global environment variable cleanup complete.")

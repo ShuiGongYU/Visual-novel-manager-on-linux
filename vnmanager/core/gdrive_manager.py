@@ -293,6 +293,7 @@ class GdriveManager:
                         LEGACY_ROOT_FOLDER_NAME,
                         ROOT_FOLDER_NAME,
                         exc,
+                        exc_info=True,
                     )
                 folder_id = legacy_id
             else:

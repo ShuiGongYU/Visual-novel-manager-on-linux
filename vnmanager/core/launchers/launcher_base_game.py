@@ -116,7 +116,7 @@ class LauncherBaseGame(ABC):
 
             ExecutionManager.run_detached(cmd, env, cwd=getattr(self, "game_dir", None), suppress_stdout=False)
         except Exception as e:
-            logger.error(f"Failed to launch script {script_path}: {e}")
+            logger.error(f"Failed to launch script {script_path}: {e}", exc_info=True)
 
     def _wait_for_process_then_run_script(self, script_path: str, target_process: str, cmdline_hint: str = None):
         """Calls _poll_for_window_and_execute to poll until the game window is opened then runs the script"""

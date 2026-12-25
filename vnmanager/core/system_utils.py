@@ -468,7 +468,7 @@ class SystemUtils:
 
         temp_file = Path(temp_path)
         if not temp_file.exists():
-            logging.warning(f"Temp image not found at: {temp_path}")
+            logger.warning(f"Temp image not found at: {temp_path}")
             return ""
 
         dest_dir = Path(SettingsManager().get(config.USER_CONF_COVERS_PATH, config.COVERS_DIR))
@@ -484,7 +484,7 @@ class SystemUtils:
             shutil.copy2(temp_path, final_path)
             return str(final_path)
         except Exception as e:
-            logging.error(f"Failed to copy image to covers folder: {e}")
+            logger.error(f"Failed to copy image to covers folder: {e}")
             return ""
 
     @staticmethod
@@ -756,11 +756,11 @@ class SystemUtils:
             # Make executable
             os.chmod(shortcut_file, 0o755)
             
-            logging.info(f"Shortcut created at: {shortcut_file}")
+            logger.info(f"Shortcut created at: {shortcut_file}")
         except FileNotFoundError:
             raise
         except Exception as e:
-            logging.error(f"Failed to create desktop shortcut: {e}")
+            logger.error(f"Failed to create desktop shortcut: {e}")
             raise RuntimeError(f"Failed to create desktop shortcut: {e}")
 
     @staticmethod
@@ -782,9 +782,9 @@ class SystemUtils:
             )
             
             if success:
-                logging.info(f"Added {game_card.name} to Steam. RESTART Steam to show up.")
+                logger.info(f"Added {game_card.name} to Steam. RESTART Steam to show up.")
         except Exception as e:
-            logging.error(f"Failed to add to Steam: {e}")
+            logger.error(f"Failed to add to Steam: {e}")
             raise RuntimeError(f"Failed to add to Steam:: {e}")
 
     @staticmethod

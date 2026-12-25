@@ -48,7 +48,7 @@ class LauncherWineGame(LauncherBaseGame):
         self.scrub_appimage_environment()
 
         if self.is_steam:
-            logging.info("Steam launch detected: Remvoing LC_ALL...")
+            logger.info("Steam launch detected: Remvoing LC_ALL...")
             # Adjust this since it fucks with jp paths
             self.env.pop("LC_ALL")
             
@@ -193,7 +193,7 @@ class LauncherWineGame(LauncherBaseGame):
             return True
             
         except Exception as e:
-            logging.error(f"Run in prefix failed: {e}")
+            logger.error(f"Run in prefix failed: {e}", exc_info=True)
             raise RuntimeError(f"Run in prefix failed: {e}")
 
     def _utility_registry_command(self, *args):
@@ -279,7 +279,7 @@ class LauncherWineGame(LauncherBaseGame):
             try:
                 self._write_utility_dpi(original)
             except Exception as error:
-                logger.error(f"Failed to roll back prefix '{prefix_path}' DPI after setup error: {error}")
+                logger.error(f"Failed to roll back prefix '{prefix_path}' DPI after setup error: {error}", exc_info=True)
             raise
 
     def _restore_utility_dpi(self, prefix_path, original, temporary):
@@ -290,7 +290,7 @@ class LauncherWineGame(LauncherBaseGame):
             else:
                 logger.info(f"Prefix '{prefix_path}' DPI changed while the utility was open; keeping the new value.")
         except Exception as error:
-            logger.error(f"Failed to restore prefix '{prefix_path}' DPI: {error}")
+            logger.error(f"Failed to restore prefix '{prefix_path}' DPI: {error}", exc_info=True)
 
     def _restore_dpi_after_exit(self, process, restore_dpi):
         try:
@@ -352,7 +352,7 @@ class LauncherWineGame(LauncherBaseGame):
             return True
             
         except Exception as e:
-            logging.error(f"run_texthooker failed: {e}")
+            logger.error(f"run_texthooker failed: {e}", exc_info=True)
             raise RuntimeError(f"Error running texthooker: {e}")
 
     def get_windows_pid(self, exe_name: str) -> str:
@@ -398,7 +398,7 @@ class LauncherWineGame(LauncherBaseGame):
         except subprocess.TimeoutExpired:
             logger.error("PID lookup timed out")
         except Exception as e:
-            logger.error(f"Failed to lookup Windows PID: {e}")
+            logger.error(f"Failed to lookup Windows PID: {e}", exc_info=True)
         
         return None
     
@@ -411,7 +411,7 @@ class LauncherWineGame(LauncherBaseGame):
                 logger.debug("Calling self.prepare_environment()")
                 self.prepare_environment()
         except Exception as e:
-            logging.error(f"Preparation failed: {e}")
+            logger.error(f"Preparation failed: {e}", exc_info=True)
             raise RuntimeError(f"Preparation failed: {e}")
 
         if self.game.pre_launch_script_wait and self.game.pre_launch_script.strip():
@@ -435,7 +435,7 @@ class LauncherWineGame(LauncherBaseGame):
         """Specific logic for Wine runners"""
         wine_bin = runner_path / "bin" / "wine"
         if not wine_bin.exists():
-            logging.error(f"Wine binary missing at: {wine_bin}")
+            logger.error(f"Wine binary missing at: {wine_bin}")
             return []
             
         self.env["WINE"] = str(wine_bin)
@@ -504,21 +504,21 @@ class LauncherWineGame(LauncherBaseGame):
     def stop(self, running_prefix_count = 1):
         """Gracefully attempts to terminate the running game process."""
         if not self.is_running():
-            logging.info(f"Game '{self.name}' is not running.")
+            logger.info(f"Game '{self.name}' is not running.")
             return
 
         try:
-            logging.info(f"Stopping game '{self.name}'...")
+            logger.info(f"Stopping game '{self.name}'...")
             self._kill_specific_prefix_processes()
             runner_path = Path(self.prefix_info["runner"])
 
             if (running_prefix_count <= 1):
                 # Only kill wineserver if 1 game left no not stop other running games in same prefix
                 wineserver_bin = runner_path / ("files/bin/wineserver" if self.is_proton else "bin/wineserver")
-                logging.debug(f"Calling _kill_wineserver proton {wineserver_bin} {runner_path}")
+                logger.debug(f"Calling _kill_wineserver proton {wineserver_bin} {runner_path}")
                 self._kill_wineserver(wineserver_bin, runner_path)
         except Exception as e:
-            logging.error(f"Error killing process {self.name}: {e}")
+            logger.error(f"Error killing process {self.name}: {e}", exc_info=True)
 
     def _kill_specific_prefix_processes(self):
         """Kills only the processes belonging to this specific game in this prefix."""
@@ -534,11 +534,11 @@ class LauncherWineGame(LauncherBaseGame):
     def _kill_wineserver(self, wineserver_bin, runner_path): 
         """ Kills all processes associated with this prefix """
         if wineserver_bin.exists():
-            logging.debug("[_kill_wineserver] wineserver_bin exists")
+            logger.debug("[_kill_wineserver] wineserver_bin exists")
             subprocess.run([str(wineserver_bin), "-k"], env={"WINEPREFIX": self.env["WINEPREFIX"]})
         else:
             # Search for wineserver in the runner path
-            logging.debug("[_kill_wineserver] wineserver_bin not found")
+            logger.debug("[_kill_wineserver] wineserver_bin not found")
             found = list(runner_path.glob("**/bin/wineserver"))
             if found:
                 wineserver_bin = found[0]
@@ -561,14 +561,14 @@ class LauncherWineGame(LauncherBaseGame):
                 if self._is_game_pid(pid_dir, wanted, game_exe_name):
                     found_pids.append(int(pid_dir.name))
         except Exception as e:
-            logging.error(f"Error scanning /proc: {e}")
+            logger.error(f"Error scanning /proc: {e}", exc_info=True)
         return found_pids
 
     def open_terminal(self, prefix_name: str):
         """Opens the system terminal with the game's environment pre-loaded."""
         # Manually fetch prefix info
         self.prefix_info = self._get_prefix_info(prefix_name)
-        logger.debug(f"open_terminal {self.prefix_info}")
+        logger.debug("open_terminal: %s", prefix_name)
 
         if not self.prefix_info:
             raise ValueError(f"Prefix '{prefix_name}' not found.")
@@ -592,14 +592,14 @@ class LauncherWineGame(LauncherBaseGame):
             term = SystemUtils.get_default_terminal()
             
             if not term:
-                logging.error("Could not find a terminal emulator.")
+                logger.error("Could not find a terminal emulator.")
                 return False
 
-            logging.debug(f"Opening {term} in {self.game_dir} with game environment.")
+            logger.debug(f"Opening {term} in {self.game_dir} with game environment.")
             self.process = ExecutionManager.run(term, self.env, wait=False, cwd=self.game_dir)
             return True
         except Exception as e:
-            logging.error(f"Failed to open terminal: {e}")
+            logger.error(f"Failed to open terminal: {e}", exc_info=True)
             raise RuntimeError(f"Failed to open terminal: {e}")
     
     def _add_log_line(self, line):
@@ -644,30 +644,30 @@ class LauncherWineGame(LauncherBaseGame):
                 logger.warning("No Flatpak GL32 DRI driver is mounted under %s; ""32-bit OpenGL and DXVK games may fail to launch.", gl32_root,)
 
         if self.settings.get(config.USER_CONF_LOG_LEVEL, "info").lower() == "debug":
-            logging.debug("" + "="*60)
-            logging.debug(f"LAUNCHING: {self.name}")
-            logging.debug("="*60)
-            logging.debug(f"Game Path:   {self.game.path}")
-            logging.debug(f"Prefix Path: {self.env['WINEPREFIX']}")
-            logging.debug(f"Runner:      {runner_path}")
+            logger.debug("" + "="*60)
+            logger.debug(f"LAUNCHING: {self.name}")
+            logger.debug("="*60)
+            logger.debug(f"Game Path:   {self.game.path}")
+            logger.debug(f"Prefix Path: {self.env['WINEPREFIX']}")
+            logger.debug(f"Runner:      {runner_path}")
             
-            logging.debug("Environment Variables:")
+            logger.debug("Environment Variables:")
             for var, val in describe_env(self.env):
-                logging.debug(f"   {var:<18}: {val}")
+                logger.debug(f"   {var:<18}: {val}")
             
             if self.game.envvar:
-                logging.debug("Custom Vars:")
+                logger.debug("Custom Vars:")
                 for k, v in describe_env(self.game.envvar, {}):
-                    logging.debug(f"   {k:<18}: {v}")
+                    logger.debug(f"   {k:<18}: {v}")
 
-            logging.debug("Gamescope:")
-            logging.debug(f"   Enabled:         {self.game.gamescope.enabled}")
+            logger.debug("Gamescope:")
+            logger.debug(f"   Enabled:         {self.game.gamescope.enabled}")
             if self.game.gamescope.enabled.lower() == "true":
-                logging.debug(f"   Parameters:      {self.game.gamescope.parameters}")
+                logger.debug(f"   Parameters:      {self.game.gamescope.parameters}")
 
-            logging.debug("Execution Command:")
-            logging.debug(f"   {format_command(self.cmd)}")
-            logging.debug("="*60)
+            logger.debug("Execution Command:")
+            logger.debug(f"   {format_command(self.cmd)}")
+            logger.debug("="*60)
 
 # Event object to notify when umu is downloading steam runtime
 class UmuRuntimeEvents:

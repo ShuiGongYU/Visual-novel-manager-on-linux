@@ -221,7 +221,7 @@ class RunnerManagerInterface:
                 dest_path.unlink(missing_ok=True)
             raise
         except Exception as e:
-            logger.error(f"Download failed: {e}")
+            logger.error(f"Download failed: {e}", exc_info=True)
             if dest_path.exists():
                 dest_path.unlink(missing_ok=True)
             raise RuntimeError(f"Download failed: {e}") from e
@@ -284,7 +284,7 @@ class RunnerManagerInterface:
                 tar_path.unlink(missing_ok=True)
             return True
         except Exception as e:
-            logger.error(f"Extraction failed: {e}")
+            logger.error(f"Extraction failed: {e}", exc_info=True)
             if tar_path.exists():
                 tar_path.unlink(missing_ok=True)
             return False
@@ -323,7 +323,7 @@ class RunnerManagerInterface:
             logger.warning(f"Runner {target} not found")
             return False
         except Exception as e:
-            logging.error(f"Runner deletion failed: {e}")
+            logger.error(f"Runner deletion failed: {e}", exc_info=True)
             raise RuntimeError(f"Prefix deletion failed: {e}")
 
     @staticmethod
