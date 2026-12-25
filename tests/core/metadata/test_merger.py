@@ -50,28 +50,25 @@ def test_merger_drops_mismatched_source_and_merges_by_field_priority():
         ),
     }
 
-    merged = MetadataMerger.merge(
-        records,
-        field_priorities={
-            "name": ["bangumi", "vndb", "ymgal"],
-            "description": ["bangumi", "vndb", "ymgal"],
-            "cover": ["vndb", "bangumi", "ymgal"],
-            "rating": ["bangumi", "vndb", "ymgal"],
-            "release_date": ["vndb", "bangumi", "ymgal"],
-            "developers": ["vndb", "bangumi", "ymgal"],
-            "tags": ["bangumi", "vndb", "ymgal"],
-        },
-    )
+    merged = MetadataMerger.merge(records, language="zh_CN")
 
     assert merged is not None
     assert merged.title == "团子大家族"
     assert merged.description == "中文简介"
     assert merged.cover_url == "https://vndb/cover.jpg"
     assert merged.alternate_cover_urls == ["https://bgm/cover.jpg"]
-    assert merged.rating == 9.2
-    assert merged.tags == ["催泪"]
+    assert merged.rating == 8.8
+    assert merged.tags == ["Drama"]
     # ymgal 与主结果不是同一游戏，应被剔除
     assert merged.source_ids == {"vndb": "v4", "bangumi": "13"}
+
+    merged_en = MetadataMerger.merge(records, language="en")
+    assert merged_en is not None
+    assert merged_en.title == "CLANNAD"
+    assert merged_en.description == "English desc"
+    assert merged_en.cover_url == "https://vndb/cover.jpg"
+    assert merged_en.rating == 8.8
+    assert merged_en.tags == ["Drama"]
 
 
 def test_merger_all_disagree_keeps_only_highest_priority_source():

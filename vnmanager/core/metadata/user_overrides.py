@@ -204,7 +204,6 @@ def resolve_effective_description(
     card: Optional[GameCard],
     detail: GameDetail,
     language: str,
-    user_order: Optional[Sequence[str]] = None,
 ) -> str:
     from core.metadata.merger import select_display_description
 
@@ -213,7 +212,7 @@ def resolve_effective_description(
     preferred = _preferred_value(card, detail, "description")
     if isinstance(preferred, str):
         return preferred.strip()
-    return select_display_description(detail, language, user_order=user_order)
+    return select_display_description(detail, language)
 
 
 def resolve_effective_developers(

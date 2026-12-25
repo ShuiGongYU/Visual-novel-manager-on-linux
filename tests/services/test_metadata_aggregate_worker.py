@@ -48,7 +48,7 @@ def test_aggregate_worker_preserves_slow_provider_without_wall_clock_kill(qapp, 
     worker = MetadataAggregateWorker(
         "CLANNAD",
         enabled_sources=["vndb", "bangumi", "ymgal"],
-        field_priorities={"description": ["ymgal", "bangumi", "vndb"]},
+        language="zh_CN",
         timeout_seconds=1,
         providers={
             "vndb": _FastProvider("vndb", "CLANNAD", "VNDB desc"),
@@ -72,5 +72,6 @@ def test_aggregate_worker_preserves_slow_provider_without_wall_clock_kill(qapp, 
     name, payload = results[0]
     assert name == "CLANNAD"
     record = payload["record"]
-    assert record.description == "YMGAL desc"
+    assert record.description == "BGM desc"
+    assert record.detail.descriptions["ymgal"] == "YMGAL desc"
     assert set(record.source_ids) == {"vndb", "bangumi", "ymgal"}

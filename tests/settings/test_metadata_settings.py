@@ -29,14 +29,16 @@ def test_metadata_settings_read_write_and_vm(qapp, tmp_path):
     vm.set_blur_sensitive_images(False)
     assert SettingsService.read(settings, "metadata.blur_sensitive_images") is False
 
-    # 移动字段优先级：将 bangumi 左移到第一位
-    vm.moveSourcePriority("description", "bangumi", -1)
-    desc_entry = next(item for item in vm.fieldPriorities if item["field"] == "description")
-    assert desc_entry["order"][0] == "bangumi"
-
-    vm.resetPriorities()
-    desc_entry_reset = next(item for item in vm.fieldPriorities if item["field"] == "description")
-    assert desc_entry_reset["order"] == ["vndb", "bangumi", "ymgal"]
+    # 旧配置残留 field_priorities 应被忽略，不报错
+    settings.set(
+        config.USER_CONF_METADATA,
+        {
+            **(settings.get(config.USER_CONF_METADATA, {}) or {}),
+            "field_priorities": {"description": ["ymgal", "vndb", "bangumi"]},
+        },
+    )
+    assert SettingsService.has_rule("metadata.field_priorities") is False
+    assert SettingsService.read(settings, "metadata.vndb_enabled") is True
 
     # 标题语言默认 follow_app，支持枚举校验与非法值忽略
     assert vm.titleLanguage == "follow_app"

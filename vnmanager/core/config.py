@@ -251,7 +251,6 @@ USER_CONF_METADATA_YMGAL_ENABLED = "ymgal_enabled"
 USER_CONF_METADATA_TIMEOUT = "timeout_seconds"
 USER_CONF_METADATA_BANGUMI_TOKEN = "bangumi_token"
 USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE = "bangumi_auto_sync_state"
-USER_CONF_METADATA_FIELD_PRIORITIES = "field_priorities"
 USER_CONF_METADATA_BLUR_SENSITIVE = "blur_sensitive_images"
 USER_CONF_METADATA_TITLE_LANGUAGE = "title_language"
 TITLE_LANGUAGES = ("follow_app", "zh", "ja", "en")

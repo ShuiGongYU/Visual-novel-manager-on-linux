@@ -18,7 +18,7 @@ _KANA_RE = re.compile(r"[\u3041-\u309f\u30a1-\u30fa]")
 _HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 _MAX_KANA_RATIO = 0.2
 
-METADATA_FIELDS: tuple[str, ...] = (
+_PRIORITY_FIELDS: tuple[str, ...] = (
     "name",
     "description",
     "cover",
@@ -29,45 +29,13 @@ METADATA_FIELDS: tuple[str, ...] = (
 )
 
 
-def default_field_priorities() -> dict[str, list[str]]:
-    return {field: list(SUPPORTED_SOURCES) for field in METADATA_FIELDS}
-
-
-def normalize_priority_order(order: Any) -> list[str]:
-    result: list[str] = []
-    if isinstance(order, (list, tuple)):
-        for item in order:
-            src = str(item or "").strip().lower()
-            if src in SUPPORTED_SOURCES and src not in result:
-                result.append(src)
-    for src in SUPPORTED_SOURCES:
-        if src not in result:
-            result.append(src)
-    return result
-
-
-def normalize_field_priorities(raw: Any) -> dict[str, list[str]]:
-    defaults = default_field_priorities()
-    if not isinstance(raw, dict):
-        return defaults
+def effective_field_priorities(language: str) -> dict[str, list[str]]:
+    """返回按界面语言决定的内置默认合并顺序。"""
+    text_order = _ZH_TEXT_PRIORITY if is_chinese_language(language) else _DEFAULT_TEXT_PRIORITY
     return {
-        field: normalize_priority_order(raw.get(field))
-        for field in METADATA_FIELDS
+        field: list(text_order if field in ("name", "description") else SUPPORTED_SOURCES)
+        for field in _PRIORITY_FIELDS
     }
-
-
-def effective_field_priorities(
-    language: str,
-    user_priorities: Optional[dict[str, list[str]]] = None,
-) -> dict[str, list[str]]:
-    """结合界面语言与用户自定义优先级；用户改过某字段顺序时以用户设置为准。"""
-    defaults = default_field_priorities()
-    normalized = normalize_field_priorities(user_priorities)
-    lang_text_order = list(_ZH_TEXT_PRIORITY if is_chinese_language(language) else _DEFAULT_TEXT_PRIORITY)
-    for field_name in ("name", "description"):
-        if normalized[field_name] == defaults[field_name]:
-            normalized[field_name] = list(lang_text_order)
-    return normalized
 
 
 def _is_chinese_text(text: str) -> bool:
@@ -77,25 +45,11 @@ def _is_chinese_text(text: str) -> bool:
     return han > 0 and kana / (han + kana) < _MAX_KANA_RATIO
 
 
-def select_display_text(
-    values_by_source: dict[str, str],
-    language: str,
-    user_order: Optional[Sequence[str]] = None,
-) -> str:
-    """按语言或用户覆盖顺序选取首个非空文本（纯函数，不依赖 Qt）。"""
+def select_display_text(values_by_source: dict[str, str], language: str) -> str:
+    """按语言默认顺序选取首个非空文本（纯函数，不依赖 Qt）。"""
     if not isinstance(values_by_source, dict):
         return ""
-    defaults = list(SUPPORTED_SOURCES)
-    if user_order is not None:
-        normalized_user = normalize_priority_order(list(user_order))
-        order = (
-            list(_ZH_TEXT_PRIORITY if is_chinese_language(language) else _DEFAULT_TEXT_PRIORITY)
-            if normalized_user == defaults
-            else normalized_user
-        )
-    else:
-        order = list(_ZH_TEXT_PRIORITY if is_chinese_language(language) else _DEFAULT_TEXT_PRIORITY)
-
+    order = _ZH_TEXT_PRIORITY if is_chinese_language(language) else _DEFAULT_TEXT_PRIORITY
     for src in order:
         text = str(values_by_source.get(src) or "").strip()
         if text:
@@ -107,35 +61,23 @@ def select_display_text(
     return ""
 
 
-def select_display_name(
-    names_by_source: dict[str, str],
-    language: str,
-    user_order: Optional[Sequence[str]] = None,
-) -> str:
+def select_display_name(names_by_source: dict[str, str], language: str) -> str:
     """按界面语言选取展示名称。"""
-    return select_display_text(names_by_source, language, user_order=user_order)
+    return select_display_text(names_by_source, language)
 
 
-def select_display_description(
-    detail: GameDetail,
-    language: str,
-    user_order: Optional[Sequence[str]] = None,
-) -> str:
+def select_display_description(detail: GameDetail, language: str) -> str:
     """按界面语言选取展示简介。"""
-    # Bangumi 部分条目的简介是日文原文，默认顺序下先找真正的中文简介
-    uses_default_order = user_order is None or normalize_priority_order(list(user_order)) in (
-        list(SUPPORTED_SOURCES),
-        list(_ZH_TEXT_PRIORITY),
-    )
-    if is_chinese_language(language) and uses_default_order and isinstance(detail.descriptions, dict):
+    # Bangumi 部分条目的简介是日文原文，中文界面先找真正的中文简介
+    if is_chinese_language(language) and isinstance(detail.descriptions, dict):
         chinese = {
             src: text
             for src, text in detail.descriptions.items()
             if _is_chinese_text(str(text or ""))
         }
         if chinese:
-            return select_display_text(chinese, language, user_order=user_order)
-    return select_display_text(detail.descriptions, language, user_order=user_order)
+            return select_display_text(chinese, language)
+    return select_display_text(detail.descriptions, language)
 
 
 def strip_sources_from_detail(detail: GameDetail, sources: Iterable[str]) -> GameDetail:
@@ -379,7 +321,6 @@ class MetadataMerger:
     @staticmethod
     def merge(
         records: dict[str, MetadataRecord],
-        field_priorities: Optional[dict[str, list[str]]] = None,
         primary_order: Sequence[str] = SUPPORTED_SOURCES,
         similarity_threshold: float = SAME_GAME_SIMILARITY_THRESHOLD,
         *,
@@ -398,11 +339,7 @@ class MetadataMerger:
         if not kept:
             return None
 
-        priorities = (
-            effective_field_priorities(language, field_priorities)
-            if language
-            else normalize_field_priorities(field_priorities)
-        )
+        priorities = effective_field_priorities(language)
         anchor_source = next((src for src in primary_order if src in kept), next(iter(kept)))
         anchor = kept[anchor_source]
 

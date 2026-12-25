@@ -4,12 +4,6 @@ from typing import Any, Optional
 from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
 
 from core import config
-from core.metadata.merger import (
-    METADATA_FIELDS,
-    SUPPORTED_SOURCES,
-    default_field_priorities,
-    normalize_field_priorities,
-)
 from core.settings_manager import SettingsManager
 from services.settings_service import SettingsService
 from viewmodels.language_manager import LanguageManager
@@ -22,13 +16,12 @@ _KEY_YMGAL = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_YMGAL_ENAB
 _KEY_TIMEOUT = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TIMEOUT}"
 _KEY_TOKEN = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_TOKEN}"
 _KEY_BGM_AUTO_SYNC = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE}"
-_KEY_PRIORITIES = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}"
 _KEY_BLUR = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_BLUR_SENSITIVE}"
 _KEY_TITLE_LANGUAGE = f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_TITLE_LANGUAGE}"
 
 
 class MetadataSettingsViewModel(QObject):
-    """多数据源元数据聚合设置视图模型：源开关、超时、Bangumi Token 与字段优先级。"""
+    """多数据源元数据聚合设置视图模型：源开关、超时、Bangumi Token 与显示选项。"""
 
     changed = Signal()
 
@@ -51,18 +44,6 @@ class MetadataSettingsViewModel(QObject):
     @staticmethod
     def _tr(text: str) -> str:
         return QCoreApplication.translate("MetadataSettingsViewModel", text)
-
-    def _field_label(self, field: str) -> str:
-        labels = {
-            "name": self._tr("Name"),
-            "description": self._tr("Description"),
-            "cover": self._tr("Cover"),
-            "rating": self._tr("Rating"),
-            "release_date": self._tr("Release Date"),
-            "developers": self._tr("Developers"),
-            "tags": self._tr("Tags"),
-        }
-        return labels.get(field, field)
 
     def _read(self, key: str) -> Any:
         return SettingsService.read(self._settings, key)
@@ -159,43 +140,3 @@ class MetadataSettingsViewModel(QObject):
         ]
 
     titleLanguageOptions = Property("QVariantList", get_title_language_options, notify=changed)
-
-    def get_field_priorities(self) -> list[dict[str, Any]]:
-        priorities = normalize_field_priorities(self._read(_KEY_PRIORITIES))
-        return [
-            {
-                "field": field,
-                "label": self._field_label(field),
-                "order": list(priorities[field]),
-            }
-            for field in METADATA_FIELDS
-        ]
-
-    fieldPriorities = Property("QVariantList", get_field_priorities, notify=changed)
-
-    @Slot(str, result=str)
-    def sourceLabel(self, source: str) -> str:
-        labels = {
-            "vndb": "VNDB",
-            "bangumi": "Bangumi",
-            "ymgal": self._tr("Ymgal"),
-        }
-        return labels.get(str(source or "").strip().lower(), str(source))
-
-    @Slot(str, str, int)
-    def moveSourcePriority(self, field: str, source: str, delta: int) -> None:
-        if field not in METADATA_FIELDS or source not in SUPPORTED_SOURCES:
-            return
-        priorities = normalize_field_priorities(self._read(_KEY_PRIORITIES))
-        order = list(priorities[field])
-        idx = order.index(source)
-        target = idx + (-1 if delta < 0 else 1)
-        if target < 0 or target >= len(order):
-            return
-        order[idx], order[target] = order[target], order[idx]
-        priorities[field] = order
-        self._write(_KEY_PRIORITIES, priorities)
-
-    @Slot()
-    def resetPriorities(self) -> None:
-        self._write(_KEY_PRIORITIES, default_field_priorities())

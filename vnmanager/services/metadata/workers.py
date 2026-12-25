@@ -194,7 +194,6 @@ class MetadataAggregateWorker(ManagedThread):
         *,
         source_ids: Optional[dict[str, str]] = None,
         enabled_sources: Optional[Sequence[str]] = None,
-        field_priorities: Optional[dict[str, list[str]]] = None,
         timeout_seconds: int = 10,
         current_cover_path: str = "",
         providers: Optional[dict[str, MetadataProvider]] = None,
@@ -217,7 +216,6 @@ class MetadataAggregateWorker(ManagedThread):
         self.game_name = str(game_name or "")
         self.source_ids = {k: str(v or "").strip() for k, v in (source_ids or {}).items()}
         self.enabled_sources = list(enabled_sources) if enabled_sources is not None else list(SUPPORTED_SOURCES)
-        self.field_priorities = field_priorities
         self.timeout_seconds = max(1, int(timeout_seconds or 10))
         self.current_cover_path = str(current_cover_path or "")
         self._custom_providers = providers
@@ -407,7 +405,6 @@ class MetadataAggregateWorker(ManagedThread):
 
         merged = MetadataMerger.merge(
             records,
-            field_priorities=self.field_priorities,
             primary_order=active or list(SUPPORTED_SOURCES),
             skip_similarity_filter=self.skip_similarity_filter,
             existing_detail=self.existing_detail,

@@ -264,26 +264,21 @@ def test_rate_limiter_sliding_window_and_cancel():
 
 def test_merger_language_priority_single_source_groups_and_preserve_on_failure():
     # 中文默认：bangumi -> ymgal -> vndb；英文默认：vndb -> bangumi -> ymgal
-    zh_pri = effective_field_priorities("zh_CN", None)
+    zh_pri = effective_field_priorities("zh_CN")
     assert zh_pri["name"] == ["bangumi", "ymgal", "vndb"]
     assert zh_pri["description"] == ["bangumi", "ymgal", "vndb"]
+    assert zh_pri["cover"] == ["vndb", "bangumi", "ymgal"]
 
-    en_pri = effective_field_priorities("en", None)
+    en_pri = effective_field_priorities("en")
     assert en_pri["name"] == ["vndb", "bangumi", "ymgal"]
-
-    # 用户改过优先级时以用户设置为准
-    user_pri = effective_field_priorities("zh_CN", {"description": ["vndb", "ymgal", "bangumi"]})
-    assert user_pri["description"] == ["vndb", "ymgal", "bangumi"]
-    assert user_pri["name"] == ["bangumi", "ymgal", "vndb"]
+    assert en_pri["description"] == ["vndb", "bangumi", "ymgal"]
 
     detail = GameDetail(descriptions={"vndb": "EN desc", "bangumi": "中文简介", "ymgal": "月幕简介"})
     assert select_display_description(detail, "zh_CN") == "中文简介"
     assert select_display_description(detail, "en") == "EN desc"
-    assert select_display_description(detail, "zh_CN", user_order=["ymgal", "vndb", "bangumi"]) == "月幕简介"
-    # Bangumi 简介为日文原文时改用中文来源，用户自定义顺序仍优先
+    # Bangumi 简介为日文原文时改用中文来源
     ja_detail = GameDetail(descriptions={"bangumi": "地表の多くが海に沈んだ近未来。", "ymgal": "アトリ沉睡在不远的未来的海底仓库之中。"})
-    assert select_display_description(ja_detail, "zh_CN", user_order=zh_pri["description"]).startswith("アトリ沉睡")
-    assert select_display_description(ja_detail, "zh_CN", user_order=["bangumi", "vndb", "ymgal"]).startswith("地表")
+    assert select_display_description(ja_detail, "zh_CN").startswith("アトリ沉睡")
     assert select_display_description(GameDetail(descriptions={"bangumi": "海に沈んだ"}), "zh_CN") == "海に沈んだ"
     assert select_display_name({"vndb": "ATRI", "bangumi": "亚托莉"}, "zh_CN") == "亚托莉"
     assert select_display_name({"vndb": "ATRI", "bangumi": "亚托莉"}, "en") == "ATRI"

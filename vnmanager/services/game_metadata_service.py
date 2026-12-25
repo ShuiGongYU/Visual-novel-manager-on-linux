@@ -43,7 +43,6 @@ class _FetchRequest:
     name: str
     merged_ids: dict[str, str]
     enabled: list[str]
-    priorities: Any
     timeout_sec: int
     current_cover_path: str
     language: str
@@ -153,11 +152,7 @@ class GameMetadataService(QObject):
             or config.DEFAULT_TITLE_LANGUAGE
         )
         app_lang = GameMetadataService._resolve_language(cfg)
-        priorities = SettingsService.read(
-            cfg,
-            f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}",
-        )
-        name_order = effective_field_priorities(app_lang, priorities)["name"]
+        name_order = effective_field_priorities(app_lang)["name"]
         return title_lang, app_lang, name_order
 
     @staticmethod
@@ -183,7 +178,7 @@ class GameMetadataService(QObject):
         )
 
     @staticmethod
-    def _read_metadata_options() -> tuple[list[str], dict[str, list[str]], int, str]:
+    def _read_metadata_options() -> tuple[list[str], int, str]:
         settings = SettingsManager()
         enabled: list[str] = []
         source_keys = {
@@ -195,10 +190,6 @@ class GameMetadataService(QObject):
             if SettingsService.read(settings, source_keys[src]):
                 enabled.append(src)
 
-        priorities = SettingsService.read(
-            settings,
-            f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}",
-        )
         timeout_sec = int(
             SettingsService.read(
                 settings,
@@ -206,7 +197,7 @@ class GameMetadataService(QObject):
             )
         )
         language = GameMetadataService._resolve_language(settings)
-        return enabled, priorities, timeout_sec, language
+        return enabled, timeout_sec, language
 
     def _spawn_worker(self, req: _FetchRequest) -> None:
         already_active = req.name in self._meta_workers
@@ -218,7 +209,6 @@ class GameMetadataService(QObject):
             req.name,
             source_ids=req.merged_ids,
             enabled_sources=req.enabled,
-            field_priorities=req.priorities,
             timeout_seconds=req.timeout_sec,
             current_cover_path=req.current_cover_path,
             skip_similarity_filter=req.skip_similarity_filter,
@@ -295,7 +285,7 @@ class GameMetadataService(QObject):
             self.metadata_failed.emit(name, "no_enabled_source")
             return
 
-        enabled, priorities, timeout_sec, language = self._read_metadata_options()
+        enabled, timeout_sec, language = self._read_metadata_options()
         merged_ids = dict(source_ids or {})
         card = GameManager.get_game(name) if name else None
         existing_detail: Optional[GameDetail] = None
@@ -346,7 +336,6 @@ class GameMetadataService(QObject):
             name=name,
             merged_ids=merged_ids,
             enabled=enabled,
-            priorities=priorities,
             timeout_sec=timeout_sec,
             current_cover_path=current_cover_path,
             language=language,
@@ -481,8 +470,8 @@ class GameMetadataService(QObject):
             if banner_locked and old_banner.local_path:
                 preview_detail.banner = old_banner
 
-        enabled_cfg, priorities, timeout_sec, language = self._read_metadata_options()
-        orders = effective_field_priorities(language, priorities)
+        enabled_cfg, timeout_sec, language = self._read_metadata_options()
+        orders = effective_field_priorities(language)
         eff_og = resolve_effective_original_title(preview_card, preview_detail, orders["name"])
         eff_devs = resolve_effective_developers(preview_card, preview_detail, orders["developers"])
         if "original_title" in next_locks or eff_og:
@@ -532,7 +521,6 @@ class GameMetadataService(QObject):
             name=name,
             merged_ids=cleaned_ids,
             enabled=active_sources,
-            priorities=priorities,
             timeout_sec=timeout_sec,
             current_cover_path=cover_path,
             language=language,
@@ -667,8 +655,8 @@ class GameMetadataService(QObject):
                     self._pump_batch()
                     return
 
-            _, priorities, _, language = self._read_metadata_options()
-            orders = effective_field_priorities(language, priorities)
+            _, _, language = self._read_metadata_options()
+            orders = effective_field_priorities(language)
             if "original_title" not in game_card.meta_locks:
                 eff_og = (
                     resolve_effective_original_title(game_card, detail, orders["name"])

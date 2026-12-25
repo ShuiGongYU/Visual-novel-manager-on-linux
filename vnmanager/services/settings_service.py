@@ -7,7 +7,6 @@ from PySide6.QtCore import QCoreApplication
 
 from core import config
 from core.logging_manager import setup_logging
-from core.metadata.merger import default_field_priorities, normalize_field_priorities
 from core.pc98_manager import Pc98Manager
 from core.prefix_manager import PrefixManager
 from core.screenshot_storage import SCREENSHOT_LOCATIONS
@@ -140,9 +139,6 @@ _SCHEMA: dict[str, SettingRule] = {
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_TIMEOUT): _int(10, 1, 120),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_TOKEN): _str(strip=True),
     _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_BANGUMI_AUTO_SYNC_STATE): _bool(True),
-    _nested(config.USER_CONF_METADATA, config.USER_CONF_METADATA_FIELD_PRIORITIES): SettingRule(
-        "priority_map", default_field_priorities
-    ),
     _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_TOKEN): _str(strip=True),
     _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_USER_ID): _str(strip=True),
     _nested(config.USER_CONF_ACCOUNTS, config.USER_CONF_ACCOUNTS_VNDB_USERNAME): _str(strip=True),
@@ -222,10 +218,6 @@ class SettingsService:
                 if math.isclose(float(value), step, abs_tol=1e-9):
                     return step
             raise invalid
-        if rule.kind == "priority_map":
-            if not isinstance(value, dict):
-                raise invalid
-            return normalize_field_priorities(value)
         raise invalid
 
     @staticmethod

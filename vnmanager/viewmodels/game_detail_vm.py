@@ -379,13 +379,6 @@ class GameDetailViewModel(QObject):
     def _resolved_language(self) -> str:
         return self._language_manager.get_resolved_code()
 
-    def _user_priorities(self) -> Optional[dict[str, list[str]]]:
-        raw = SettingsService.read(
-            self._settings,
-            f"{config.USER_CONF_METADATA}.{config.USER_CONF_METADATA_FIELD_PRIORITIES}",
-        )
-        return raw if isinstance(raw, dict) else None
-
     def _bump_assets(self) -> None:
         self._asset_revision += 1
         self.assetsChanged.emit()
@@ -594,13 +587,7 @@ class GameDetailViewModel(QObject):
 
     def _description_info(self) -> tuple[str, bool]:
         lang = self._resolved_language()
-        priorities = effective_field_priorities(lang, self._user_priorities())
-        raw = resolve_effective_description(
-            self._card,
-            self._detail,
-            lang,
-            user_order=priorities.get("description"),
-        )
+        raw = resolve_effective_description(self._card, self._detail, lang)
         return strip_bbcode(raw, show_spoilers=self._show_spoiler_desc)
 
     descriptionText = Property(str, lambda self: self._description_info()[0], notify=detailChanged)
@@ -653,7 +640,7 @@ class GameDetailViewModel(QObject):
         return out
 
     def _field_order(self, field: str) -> list[str]:
-        return effective_field_priorities(self._resolved_language(), self._user_priorities())[field]
+        return effective_field_priorities(self._resolved_language())[field]
 
     def _effective_length_text(self) -> str:
         eff_minutes = resolve_effective_length_minutes(self._card, self._detail)
@@ -1127,13 +1114,11 @@ class GameDetailViewModel(QObject):
         if draft_card is None:
             return 0 if field == "length_minutes" else ""
         lang = self._resolved_language()
-        priorities = effective_field_priorities(lang, self._user_priorities())
+        priorities = effective_field_priorities(lang)
         if field == "original_title":
             return resolve_effective_original_title(draft_card, self._detail, priorities["name"])
         if field == "description":
-            return resolve_effective_description(
-                draft_card, self._detail, lang, user_order=priorities.get("description")
-            )
+            return resolve_effective_description(draft_card, self._detail, lang)
         if field == "developers":
             return ", ".join(
                 resolve_effective_developers(draft_card, self._detail, priorities["developers"])

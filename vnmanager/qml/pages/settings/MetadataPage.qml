@@ -520,64 +520,6 @@ SettingsPageBase {
         }
     }
 
-    LFormSection {
-        width: parent.width
-        title: qsTr("Field Priorities")
-
-        Repeater {
-            model: MetadataSettings.fieldPriorities
-
-            delegate: LFormRow {
-                id: fieldRow
-                required property var modelData
-
-                label: fieldRow.modelData.label
-                description: qsTr("Order of preference when merging from multiple sources")
-
-                RowLayout {
-                    spacing: Theme.spaceXs
-
-                    Repeater {
-                        model: fieldRow.modelData.order
-
-                        delegate: RowLayout {
-                            id: sourceItem
-                            required property string modelData
-                            required property int index
-
-                            spacing: Theme.spaceXs / 2
-
-                            LIconButton {
-                                visible: sourceItem.index > 0
-                                iconName: "chevron-left"
-                                tooltipText: qsTr("Move left (higher priority)")
-                                onClicked: MetadataSettings.moveSourcePriority(
-                                    fieldRow.modelData.field,
-                                    sourceItem.modelData,
-                                    -1
-                                )
-                            }
-
-                            LBadge {
-                                text: MetadataSettings.sourceLabel(sourceItem.modelData)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        LFormRow {
-            label: qsTr("Reset field priorities")
-            LButton {
-                objectName: "resetMetadataPrioritiesButton"
-                variant: "bordered"
-                text: qsTr("Reset")
-                onClicked: MetadataSettings.resetPriorities()
-            }
-        }
-    }
-
     ConfirmDialog {
         id: logoutDialog
         objectName: "accountLogoutDialog"
