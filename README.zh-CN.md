@@ -134,6 +134,18 @@ AppImage 使用系统自带的库，Flatpak 自带全部依赖。无论用哪种
 </details>
 
 <details>
+<summary><b>游戏打不开或闪退，该提供什么？</b></summary>
+<br>
+
+右键游戏打开日志。这里保留最近 5 次运行的记录和退出码，可以只看警告和错误，也可以搜索内容。
+
+反馈问题时，在日志页的**更多**菜单中选择**导出诊断包**，把生成的 zip 附到 [Issue](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/issues) 里。其中有系统信息、最近的应用日志，以及这个游戏的日志和配置。与具体游戏无关的问题，从**设置 → 通用**导出即可。
+
+令牌、密码、主目录和用户名会自动隐藏，但仍可能出现游戏名，发送前请先自行检查。
+
+</details>
+
+<details>
 <summary><b>怎样添加模拟器游戏？</b></summary>
 <br>
 

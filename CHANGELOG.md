@@ -3,6 +3,11 @@
 Notable changes for each release are listed below, newest first.
 
 ## [Unreleased]
+- **Game logs**: every run now has its own log file with the prefix, runner, command, exit code and duration, and the last 5 runs per game are kept. The log page can switch between runs, filter warnings and errors, search with highlighting, copy and export. New output is appended, so a text selection is no longer lost.
+- **Diagnostics export**: export a zip with system information, recent logs and crash traces, plus one game's logs and settings, from the log page or **Settings → General**. Tokens, passwords, the home folder and the user name are removed.
+- **Application logs**: writing to file is now on by default (unless you turned it off) and takes effect immediately, with one file per session under `logs/` in the data folder. Interface errors and native crashes are recorded too. The old `timetracker_test.log` is deleted.
+- **Log settings**: added a **WARNING** level. Changing the log level no longer clears the log file or overrides `UMU_LOG` and `DXVK_LOG_LEVEL` values you set yourself. Game output goes only to the game's own log and the terminal.
+- **Fixes**: logging to file no longer stops after an unexpected error, several running instances no longer overwrite each other's log, and access tokens and environment secrets are no longer written to the logs.
 
 ## [v1.0.0]
 First stable release of the 1.0 rewrite. Changes since v1.0.0-beta.3:

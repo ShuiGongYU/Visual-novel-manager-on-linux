@@ -134,6 +134,18 @@ Use `-h` to see every option.
 </details>
 
 <details>
+<summary><b>A game won't start or crashes. What should I send?</b></summary>
+<br>
+
+Right-click the game and open its log. The last 5 runs are kept with their exit codes, and you can filter by warnings and errors or search the text.
+
+To report the problem, choose **Export Diagnostics Package** from the log page's **More** menu and attach the zip to your [issue](https://github.com/ShuiGongYU/Visual-novel-manager-on-linux/issues). It holds system information, recent app logs, and this game's logs and settings. For problems not tied to a game, export it from **Settings → General** instead.
+
+Tokens, passwords, your home folder and user name are removed automatically, but game names can still appear. Look through the files before you share them.
+
+</details>
+
+<details>
 <summary><b>How do I set up emulated games?</b></summary>
 <br>
 
