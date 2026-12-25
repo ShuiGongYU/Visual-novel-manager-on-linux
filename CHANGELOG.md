@@ -8,6 +8,7 @@ Notable changes for each release are listed below, newest first.
 - **Application logs**: writing to file is now on by default (unless you turned it off) and takes effect immediately, with one file per session under `logs/` in the data folder. Interface errors and native crashes are recorded too. The old `timetracker_test.log` is deleted.
 - **Log settings**: added a **WARNING** level. Changing the log level no longer clears the log file or overrides `UMU_LOG` and `DXVK_LOG_LEVEL` values you set yourself. Game output goes only to the game's own log and the terminal.
 - **Fixes**: logging to file no longer stops after an unexpected error, several running instances no longer overwrite each other's log, and access tokens and environment secrets are no longer written to the logs.
+- **Steam launch**: games started from Steam no longer fail to launch when `LC_ALL` is not set.
 
 ## [v1.0.0]
 First stable release of the 1.0 rewrite. Changes since v1.0.0-beta.3:

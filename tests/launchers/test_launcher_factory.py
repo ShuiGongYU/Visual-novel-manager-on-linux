@@ -139,6 +139,27 @@ def test_proton_launcher_prepare_environment_sets_umu_and_proton_env(tmp_path, m
     assert launcher.cmd == ["/usr/bin/umu-run", str(game_exe)]
 
 
+@pytest.mark.parametrize("lc_all", [None, "ja_JP.UTF-8"])
+def test_steam_launch_drops_lc_all_whether_or_not_it_is_set(tmp_path, monkeypatch, lc_all):
+    if lc_all is None:
+        monkeypatch.delenv("LC_ALL", raising=False)
+    else:
+        monkeypatch.setenv("LC_ALL", lc_all)
+    wine_bin = tmp_path / "wine-10" / "bin" / "wine"
+    wine_bin.parent.mkdir(parents=True)
+    wine_bin.touch()
+    game_exe = tmp_path / "game.exe"
+    game_exe.touch()
+
+    card = GameCard(name="SteamVN", path=str(game_exe), prefix="p-wine", vndb="v1")
+    launcher = LauncherWineGame("SteamVN", card_override=card, is_steam=True)
+    launcher.prefix_info = {"path": str(tmp_path), "runner": str(tmp_path / "wine-10"), "type": "wine"}
+    launcher.prepare_environment()
+
+    assert "LC_ALL" not in launcher.env
+    assert launcher.cmd == [str(wine_bin), str(game_exe)]
+
+
 def test_native_launcher_prepare_environment_checks_executable_and_wraps_flatpak(tmp_path, monkeypatch):
     native_bin = tmp_path / "games" / "native_vn"
     native_bin.parent.mkdir(parents=True)
