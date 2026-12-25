@@ -13,7 +13,10 @@ from core.settings_manager import SettingsManager
 REDACTED = "[REDACTED]"
 _MIN_SECRET_LEN = 6
 
-_FIELD_ALT = r"\w*(?:token|secret|password|api_?key)|device_code"
+_FIELD_ALT = (
+    r"\w*(?:token|secret|password|passwd|passphrase|cookie|credentials?|api_?key)"
+    r"|\w+_(?:key|pass|auth)|device_code"
+)
 _URL_PARAM_RE = re.compile(
     rf"(?i)((?:\b(?:{_FIELD_ALT})|[?&](?:key|code))=)[^&\s'\"#<>)\]]+"
 )
@@ -25,7 +28,7 @@ _AUTH_HEADER_RE = re.compile(
     r"(?i)(['\"]?authorization['\"]?\s*[:=]\s*['\"]?)(?:(?:bearer|basic|token)\s+)?[^\s'\",}\]]+"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer\s+)[^\s'\",}\]]+")
-_ENV_ARG_RE = re.compile(r"((?:--env=)?([A-Za-z_]\w*)=)")
+_NAMED_ARG_RE = re.compile(r"((?:--env=|--?)?([A-Za-z_][\w-]*))(=?)")
 
 _ENV_PREFIX_ALLOWLIST = (
     "WINE",
@@ -151,13 +154,20 @@ def is_sensitive_env_name(name: str) -> bool:
 
 
 def format_command(command: Sequence[str]) -> str:
-    """拼接命令行供日志使用，隐藏参数中携带的敏感环境变量。"""
-    parts = []
+    """拼接命令行供日志使用，隐藏环境变量与选项中携带的敏感值。"""
+    parts: list[str] = []
+    mask_next = False
     for raw in command:
         part = str(raw)
-        match = _ENV_ARG_RE.match(part)
-        if match and is_sensitive_env_name(match[2]):
-            part = f"{match[1]}{REDACTED}"
+        if mask_next and not part.startswith("-"):
+            part = REDACTED
+        mask_next = False
+        match = _NAMED_ARG_RE.match(part)
+        if match and is_sensitive_env_name(match[2].replace("-", "_")):
+            if match[3]:
+                part = f"{match[1]}={REDACTED}"
+            else:
+                mask_next = part.startswith("-") and match.end() == len(part)
         parts.append(part)
     return shlex.join(parts)
 

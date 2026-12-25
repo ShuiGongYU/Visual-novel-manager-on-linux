@@ -170,11 +170,13 @@ def test_describe_env_filters_and_redacts_sensitive_names():
 def test_format_command_hides_sensitive_env_arguments():
     text = format_command(
         ["flatpak-spawn", "--env=STEAM_API_KEY=abcdef123456", "--env=MY_PASSWORD=one two", "GH_TOKEN=xyz987",
+         "--auth-key=opt-1111", "--password", "opt-2222", "--no-password", "--windowed",
          "--env=LANG=ja_JP.UTF-8", "/games/my game/start.exe"]
     )
-    for leaked in ("abcdef123456", "one", "two", "xyz987"):
+    for leaked in ("abcdef123456", "one", "two", "xyz987", "opt-1111", "opt-2222"):
         assert leaked not in text
     assert "--env=LANG=ja_JP.UTF-8" in text
+    assert "--windowed" in text
     assert "'/games/my game/start.exe'" in text
     assert "abcdef123456" not in redact_text("env STEAM_API_KEY=abcdef123456 game")
 
