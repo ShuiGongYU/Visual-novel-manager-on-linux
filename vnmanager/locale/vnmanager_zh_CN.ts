@@ -4268,7 +4268,7 @@ Please add your key in Settings.</source>
     </message>
     <message>
         <location filename="../qml/components/LDisplayEnhancements.qml" line="136"/>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="463"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="487"/>
         <source>Auto</source>
         <translation>自动</translation>
     </message>
@@ -4438,32 +4438,32 @@ Please add your key in Settings.</source>
         <translation>数值越大越锐利（0–20）。</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="472"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="496"/>
         <source>Quality model</source>
         <translation>画质</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="473"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="497"/>
         <source>Ordered from fastest to highest quality.</source>
         <translation>按从快到慢、画质从低到高排序。</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="492"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="516"/>
         <source>Upsampler</source>
         <translation>放大算法</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="511"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="535"/>
         <source>Crop edges (px)</source>
         <translation>四边裁切（px）</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="512"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="536"/>
         <source>Top, bottom, left, right.</source>
         <translation>依次为上、下、左、右。</translation>
     </message>
     <message>
-        <location filename="../qml/components/LDisplayEnhancements.qml" line="560"/>
+        <location filename="../qml/components/LDisplayEnhancements.qml" line="584"/>
         <source>Launch parameters</source>
         <translation>启动参数</translation>
     </message>

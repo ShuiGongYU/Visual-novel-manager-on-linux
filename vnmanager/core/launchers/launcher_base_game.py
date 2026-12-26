@@ -89,6 +89,9 @@ class LauncherBaseGame(ABC):
         """Wraps a command with gamescope if enabled"""
         if self.resolve_display_tool() == TOOL_GAMESCOPE:
             gs_params, _valid = split_params_safe(self.game.gamescope.parameters)
+            # 重复的分隔符会被 Gamescope 当成程序名
+            while gs_params and gs_params[-1] == "--":
+                gs_params.pop()
             return ["gamescope"] + gs_params + ["--"] + self.wrap_gamescope_child(cmd)
         return cmd
 

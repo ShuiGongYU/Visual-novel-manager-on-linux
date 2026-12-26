@@ -450,16 +450,40 @@ Column {
                         from: 0
                         to: 20
                         stepSize: 1
-                        value: (root.parsed.sharpness !== undefined && Number(root.parsed.sharpness) >= 0)
-                            ? Number(root.parsed.sharpness)
-                            : 18
-                        onMoved: root._applyControlChanges({ sharpness: Math.round(value) })
+
+                        readonly property bool explicitValue: root.parsed.sharpness !== undefined && Number(root.parsed.sharpness) >= 0
+                        readonly property int savedValue: explicitValue ? Math.round(Number(root.parsed.sharpness)) : 18
+
+                        Binding {
+                            target: gsSharpnessSlider
+                            property: "value"
+                            value: gsSharpnessSlider.savedValue
+                            when: !gsSharpnessSlider.pressed
+                            restoreMode: Binding.RestoreNone
+                        }
+
+                        function commitValue() {
+                            var next = Math.round(value)
+                            if (next !== savedValue)
+                                root._applyControlChanges({ sharpness: next })
+                        }
+
+                        onPressedChanged: {
+                            if (!pressed)
+                                commitValue()
+                        }
+                        onMoved: {
+                            // 键盘调节不经过 pressed 状态切换
+                            if (!pressed)
+                                commitValue()
+                        }
                     }
                     Text {
+                        objectName: root.objectNamePrefix + "DisplaySharpnessValue"
                         Layout.preferredWidth: Theme.spaceXl + Theme.spaceSm
                         horizontalAlignment: Text.AlignRight
-                        text: (root.parsed.sharpness !== undefined && Number(root.parsed.sharpness) >= 0)
-                            ? String(Math.round(Number(root.parsed.sharpness)))
+                        text: (gsSharpnessSlider.explicitValue || Math.round(gsSharpnessSlider.value) !== gsSharpnessSlider.savedValue)
+                            ? String(Math.round(gsSharpnessSlider.value))
                             : qsTr("Auto")
                         font: Theme.numeric
                         color: Theme.secondaryLabel

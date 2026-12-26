@@ -164,6 +164,15 @@ def test_launcher_apply_gamescope_shlex_fallback_and_mutual_exclusion(monkeypatc
     cmd_bad = launcher.apply_gamescope(["wine", "game.exe"])
     assert cmd_bad[:4] == ["gamescope", "--cursor", "'/unclosed", "-f"]
 
+    # 末尾多余的分隔符不重复拼接，中间的保留
+    for params in ("-f --", "-f -- --"):
+        card.gamescope.parameters = params
+        cmd_sep = launcher.apply_gamescope(["wine", "game.exe"])
+        assert cmd_sep[:3] == ["gamescope", "-f", "--"]
+        assert cmd_sep.count("--") == 1 + launcher.wrap_gamescope_child(["wine", "game.exe"]).count("--")
+    card.gamescope.parameters = "-f -- mangohud"
+    assert launcher.apply_gamescope(["wine", "game.exe"])[:5] == ["gamescope", "-f", "--", "mangohud", "--"]
+
     # Gamescope 未安装时自动退回 upscaler
     monkeypatch.setattr(shutil, "which", lambda name: None)
     assert launcher.resolve_display_tool() == TOOL_UPSCALER

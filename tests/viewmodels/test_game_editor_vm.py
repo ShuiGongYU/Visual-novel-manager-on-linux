@@ -184,6 +184,7 @@ def test_create_mode_gating_defaults_duplicate_guard_and_prefix_switch(
     vm.flush()
     assert [v["id"] for v in vm.envVars if v["checked"]] == ["p1", "b1"]
     assert vm.statusText == "A game named 'Existing' already exists."
+    assert GameManager.get_game("Existing").path == "/games/existing.exe"
     assert vm.mode == "create"
 
     # 改用不重名并切换回 wine prefix：使用新建模式默认值保存并转为 edit 模式
