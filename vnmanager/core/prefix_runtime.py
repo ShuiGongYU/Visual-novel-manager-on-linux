@@ -97,6 +97,51 @@ def pid_in_prefix(pid_dir: Path, wanted: set[bytes]) -> bool:
     return any(entry.rstrip(b"/") in wanted for entry in environ)
 
 
+# 随环境变量传给游戏拉起的所有子进程，用于识别同一次启动
+GAME_SESSION_ENV = "VNM_GAME_SESSION"
+
+# 等本次启动的 Windows 程序全部退出，判定规则与 is_session_program 一致
+SESSION_WAIT_SCRIPT = r"""
+"$@"
+code=$?
+session_alive() {
+    for file in $(grep -lzxF -- "VNM_GAME_SESSION=$VNM_GAME_SESSION" /proc/[0-9]*/environ 2>/dev/null); do
+        dir=${file%/environ}
+        exe=$(readlink "$dir/exe" 2>/dev/null) || continue
+        case ${exe##*/} in
+            wineserver*) continue ;;
+            wine*) ;;
+            *) continue ;;
+        esac
+        program=$(tr '\0' '\n' < "$dir/cmdline" 2>/dev/null | head -n 1 | tr '[:upper:]' '[:lower:]')
+        case $program in
+            ''|'c:\windows\'*) ;;
+            *) return 0 ;;
+        esac
+    done
+    return 1
+}
+while session_alive; do sleep 1; done
+exit "$code"
+"""
+
+
+def is_session_program(pid_dir: Path, session_id: str) -> bool:
+    """判断进程是否为该次启动拉起的 Windows 程序，不含 Wine 自带服务与外层包装进程。"""
+    if not session_id:
+        return False
+    try:
+        if f"{GAME_SESSION_ENV}={session_id}".encode() not in (pid_dir / "environ").read_bytes().split(b"\0"):
+            return False
+        loader = os.path.basename(os.readlink(pid_dir / "exe"))
+        program = (pid_dir / "cmdline").read_bytes().split(b"\0", 1)[0].lower()
+    except OSError:
+        return False
+    if not loader.startswith("wine") or loader.startswith("wineserver"):
+        return False
+    return bool(program) and not program.startswith(b"c:\\windows\\")
+
+
 def iter_prefix_pids(prefix_path: str | Path, proc_root: Path | None = None) -> Iterator[int]:
     """遍历 /proc 中属于指定容器的 Wine / Proton 及包装进程。"""
     wanted = wanted_prefix_entries(prefix_path)

@@ -5,6 +5,13 @@ from typing import Any, Optional
 from PySide6.QtCore import Property, QCoreApplication, QObject, Signal, Slot
 
 from core import config
+from core.display_params import (
+    PRESET_SHARP_FULLSCREEN,
+    TOOL_GAMESCOPE,
+    TOOL_OFF,
+    TOOL_UPSCALER,
+    resolve_active_tool,
+)
 from core.execution_manager import ExecutionManager
 from core.game_manager import GameManager
 from core.gdrive_manager import GdriveManager
@@ -16,6 +23,7 @@ from core.timetracker.system_utils import SystemUtils as TimeTrackerSystemUtils
 from services.desktop_service import DesktopService
 from services.game_process_manager import GameProcessManager
 from services.settings_service import ZOOM_STEPS, SettingsService
+from viewmodels.display_params_bridge import DisplayParamsBridge
 from viewmodels.env_var_manager_vm import EnvVarManagerModel
 from viewmodels.language_manager import LanguageManager
 
@@ -64,6 +72,7 @@ class AppSettingsModel(QObject):
         self._gdrive_logged_in = GdriveManager.is_logged_in()
         self._global_env_vars: list[dict[str, Any]] = []
         self._global_env_states: dict[str, bool] = {}
+        self._display_params = DisplayParamsBridge(parent=self)
 
         self._process_manager.game_started.connect(self._refresh_game_running)
         self._process_manager.game_stopped.connect(self._refresh_game_running)
@@ -84,13 +93,21 @@ class AppSettingsModel(QObject):
         return QCoreApplication.translate("AppSettingsModel", text)
 
     def _disable_missing_tools(self) -> None:
-        """未安装 gamescope / linux-rt-upscaler 时把遗留的启用状态关掉。"""
-        for path, installed in (
-            (config.USER_CONF_GAMESCOPE_ENABLED, config.GAMESCOPE_INSTALLED),
-            (config.USER_CONF_RT_UPSCALER_ENABLED, config.RT_UPSCALING_INSTALLED),
-        ):
-            if not installed and SettingsService.read(self._settings, path):
-                SettingsService.write(self._settings, path, False)
+        """未安装 gamescope / linux-rt-upscaler 时把遗留的启用状态关掉，同时规整旧的双开状态。"""
+        gs_on = bool(SettingsService.read(self._settings, config.USER_CONF_GAMESCOPE_ENABLED))
+        up_on = bool(SettingsService.read(self._settings, config.USER_CONF_RT_UPSCALER_ENABLED))
+        active = resolve_active_tool(
+            gs_on,
+            up_on,
+            gamescope_available=bool(config.GAMESCOPE_INSTALLED),
+            upscaler_available=bool(config.RT_UPSCALING_INSTALLED),
+        )
+        next_gs = active == TOOL_GAMESCOPE
+        next_up = active == TOOL_UPSCALER
+        if gs_on != next_gs:
+            SettingsService.write(self._settings, config.USER_CONF_GAMESCOPE_ENABLED, next_gs)
+        if up_on != next_up:
+            SettingsService.write(self._settings, config.USER_CONF_RT_UPSCALER_ENABLED, next_up)
 
     def _bump(self, path: str) -> None:
         self._revision += 1
@@ -126,9 +143,41 @@ class AppSettingsModel(QObject):
             logger.warning("读取未知设置键 %r: %s", path, exc)
             return None
 
+    def get_display_params(self) -> DisplayParamsBridge:
+        return self._display_params
+
+    displayParams = Property(QObject, get_display_params, constant=True)
+
+    @Slot(str)
+    def setDisplayTool(self, tool: str) -> None:
+        """二选一切换全局默认放大工具；未安装不写入，首次启用且参数为空时套用全屏清晰。"""
+        tools = {
+            TOOL_GAMESCOPE: (
+                config.GAMESCOPE_INSTALLED, config.USER_CONF_GAMESCOPE_ENABLED, config.USER_CONF_GAMESCOPE_PARAMS
+            ),
+            TOOL_UPSCALER: (
+                config.RT_UPSCALING_INSTALLED, config.USER_CONF_RT_UPSCALER_ENABLED, config.USER_CONF_RT_UPSCALER_PARAMS
+            ),
+        }
+        if tool == TOOL_OFF:
+            for _installed, enabled_path, _params_path in tools.values():
+                self.setValue(enabled_path, False)
+            return
+        if tool not in tools:
+            return
+        installed, enabled_path, params_path = tools[tool]
+        if not installed:
+            return
+        if not str(SettingsService.read(self._settings, params_path) or "").strip():
+            preset = self._display_params.presetParams(tool, PRESET_SHARP_FULLSCREEN)
+            if preset:
+                self.setValue(params_path, preset)
+        self.setValue(enabled_path, True)
+
     @Slot(str, "QVariant")
     def setValue(self, path: str, value: Any) -> None:
         path = str(path)
+        extra_bump = ""
         try:
             if not SettingsService.is_plain(path):
                 raise ValueError(self._tr("Setting '{}' cannot be changed directly.").format(path))
@@ -138,8 +187,18 @@ class AppSettingsModel(QObject):
         else:
             if path == config.USER_CONF_LOG_TO_FILE:
                 set_file_logging(bool(value))
+            elif path == config.USER_CONF_GAMESCOPE_ENABLED and bool(value):
+                if SettingsService.read(self._settings, config.USER_CONF_RT_UPSCALER_ENABLED):
+                    SettingsService.write(self._settings, config.USER_CONF_RT_UPSCALER_ENABLED, False)
+                    extra_bump = config.USER_CONF_RT_UPSCALER_ENABLED
+            elif path == config.USER_CONF_RT_UPSCALER_ENABLED and bool(value):
+                if SettingsService.read(self._settings, config.USER_CONF_GAMESCOPE_ENABLED):
+                    SettingsService.write(self._settings, config.USER_CONF_GAMESCOPE_ENABLED, False)
+                    extra_bump = config.USER_CONF_GAMESCOPE_ENABLED
         # 校验失败也通知，让已输入的控件回退到存储值
         self._bump(path)
+        if extra_bump:
+            self._bump(extra_bump)
 
     @Slot(str)
     def revert(self, path: str) -> None:
@@ -200,6 +259,16 @@ class AppSettingsModel(QObject):
         return bool(config.RT_UPSCALING_INSTALLED)
 
     upscalerInstalled = Property(bool, get_upscaler_installed, constant=True)
+
+    def get_gamescope_download_url(self) -> str:
+        return config.GAMESCOPE_DOWNLOAD_URL
+
+    gamescopeDownloadUrl = Property(str, get_gamescope_download_url, constant=True)
+
+    def get_upscaler_download_url(self) -> str:
+        return config.RT_UPSCALER_DOWNLOAD_URL
+
+    upscalerDownloadUrl = Property(str, get_upscaler_download_url, constant=True)
 
     def get_zoom_steps(self) -> list[float]:
         return list(ZOOM_STEPS)

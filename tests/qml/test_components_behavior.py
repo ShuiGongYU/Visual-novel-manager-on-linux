@@ -887,3 +887,78 @@ ApplicationWindow {
 """
     )
     assert win.findChild(QObject, "item").property("indicator") is None
+
+
+def test_display_sharpness_slider_commits_once_on_release(qapp, qml_create):
+    win = qml_create(
+        """
+import QtQuick
+import QtQuick.Controls.Basic
+import components 1.0
+import vnmanager.app 1.0
+
+ApplicationWindow {
+    id: win
+    width: 900
+    height: 1000
+    visible: true
+    property string params: "-W 1920 -H 1080 -f -F fsr"
+    property int commits: 0
+
+    LDisplayEnhancements {
+        objectName: "panel"
+        width: parent.width
+        displayParams: AppSettings.displayParams
+        gamescopeSupported: true
+        gamescopeAvailable: true
+        gamescopeEnabled: true
+        gamescopeParams: win.params
+        _advancedExpanded: true
+        onParamsChangedByControl: function(tool, params) {
+            win.commits += 1
+            win.params = params
+        }
+    }
+}
+"""
+    )
+    assert QTest.qWaitForWindowExposed(win)
+    slider = win.findChild(QQuickItem, "DisplaySharpnessSlider")
+    label = win.findChild(QQuickItem, "DisplaySharpnessValue")
+    assert _wait_until(lambda: slider.isVisible() and slider.width() > 0)
+    QTest.qWait(600)
+    assert round(slider.property("value")) == 18
+    auto_text = label.property("text")
+    assert not auto_text.isdigit()
+
+    def at(ratio):
+        return slider.mapToScene(QPointF(slider.width() * ratio, slider.height() / 2)).toPoint()
+
+    # 拖动中只更新显示
+    QTest.mousePress(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(0.8))
+    for ratio in (0.7, 0.6, 0.5, 0.4, 0.3):
+        QTest.mouseMove(win, at(ratio))
+    dragged = round(slider.property("value"))
+    assert slider.property("pressed") is True
+    assert 0 < dragged < 18
+    assert label.property("text") == str(dragged)
+    assert win.property("commits") == 0
+
+    # 松手只提交一次
+    QTest.mouseRelease(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, at(0.3))
+    saved = round(slider.property("value"))
+    assert win.property("commits") == 1
+    assert win.property("params") == f"-W 1920 -H 1080 -f -F fsr --sharpness {20 - saved}"
+    assert label.property("text") == str(saved)
+
+    # 外部改动仍能同步
+    win.setProperty("params", "-W 1920 -H 1080 -f -F fsr --sharpness 5")
+    assert round(slider.property("value")) == 15
+    win.setProperty("params", "-W 1920 -H 1080 -f -F fsr")
+    assert label.property("text") == auto_text
+
+    # 键盘调节直接提交
+    slider.forceActiveFocus()
+    QTest.keyClick(win, Qt.Key.Key_Left)
+    assert win.property("commits") == 2
+    assert win.property("params").endswith("--sharpness 3")

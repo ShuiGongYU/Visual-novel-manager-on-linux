@@ -9,6 +9,7 @@ from core.system_utils import SystemUtils
 from core.execution_manager import ExecutionManager
 from core.log_redaction import describe_env, format_command
 from core.launchers.launcher_base_game import LauncherBaseGame
+from core.display_params import TOOL_UPSCALER
 from core.pc98_manager import Pc98Manager
 
 logger = logging.getLogger(__name__)
@@ -78,7 +79,7 @@ class LauncherEmulatorGame(LauncherBaseGame):
             raise
 
         # Apply linux-rt-upscaler
-        if self.game.rtUpscaler.enabled == "true":
+        if self.resolve_display_tool() == TOOL_UPSCALER:
             self._launch_linux_rt_upscaler(os.path.basename(self.prefix_info["path"]), cmdline_hint=self.cmdline_hint)
 
         return True

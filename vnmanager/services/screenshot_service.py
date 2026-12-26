@@ -24,7 +24,7 @@ from core.screenshot_storage import (
     save_png_atomic,
 )
 from core.system_utils import SystemUtils as MainSystemUtils
-from core.timetracker.system_utils import SystemUtils as TimeTrackSystemUtils
+from core.timetracker.system_utils import collect_game_pids
 from core.timetracker.x11_utils import X11Utils
 from services.game_process_manager import GameProcessManager
 from services.timetracker.utils_factory import get_desktop_utils
@@ -181,7 +181,7 @@ class ScreenshotService:
         if not process_name:
             return desktop_utils, None, self._tr("Game executable path is unavailable.")
 
-        pids = TimeTrackSystemUtils.get_pids_by_name(process_name, cmdline_hint=cmdline_hint)
+        pids = collect_game_pids(process_name, cmdline_hint, getattr(runner, "find_game_pids", None))
         if not pids:
             return desktop_utils, None, self._tr("Could not find the running process for '%1'.").replace("%1", game_name)
 

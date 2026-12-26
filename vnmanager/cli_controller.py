@@ -166,7 +166,7 @@ class CliController(QObject):
                     self.tracking = TrackingController(self, emulator_path, save_interval=save_interval, afk_timer=afk_timer, emulator_hint=runner.cmdline_hint, log_name=log_name)
                 else:
                     logger.debug(f"calling tracking controller with process {runner.game.path}")
-                    self.tracking = TrackingController(self, runner.game.path, save_interval=save_interval, afk_timer=afk_timer)
+                    self.tracking = TrackingController(self, runner.game.path, save_interval=save_interval, afk_timer=afk_timer, pid_provider=runner.find_game_pids)
                 self.tracking.start_auto_tracking()
 
             self.monitor_timer = QTimer()

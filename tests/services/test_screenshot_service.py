@@ -21,6 +21,7 @@ from core.screenshot_storage import (
     save_png_atomic,
 )
 from core.timetracker.hyprland_utils import HyprlandUtils
+from core.timetracker.system_utils import SystemUtils as TimeTrackSystemUtils
 from services import screenshot_service
 from services.screenshot_service import ScreenshotService
 
@@ -252,7 +253,7 @@ def test_hyprland_missing_grim_fails_without_portal(tmp_path):
 def test_x11_backend_selects_import(tmp_path, monkeypatch):
     _setup_game(tmp_path)
     monkeypatch.setattr(
-        screenshot_service.TimeTrackSystemUtils, "get_pids_by_name", lambda *_a, **_k: ["42"]
+        TimeTrackSystemUtils, "get_pids_by_name", lambda *_a, **_k: ["42"]
     )
     # 计时器里是 KWin 窗口号，不能直接交给 X11 工具
     pm = _FakeProcessManager(

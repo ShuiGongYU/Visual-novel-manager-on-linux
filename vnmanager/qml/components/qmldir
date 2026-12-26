@@ -11,6 +11,7 @@ LComboBox 1.0 LComboBox.qml
 LControlSurface 1.0 LControlSurface.qml
 LDateReel 1.0 LDateReel.qml
 LDialog 1.0 LDialog.qml
+LDisplayEnhancements 1.0 LDisplayEnhancements.qml
 LDock 1.0 LDock.qml
 LDrawer 1.0 LDrawer.qml
 LDropletMorph 1.0 LDropletMorph.qml

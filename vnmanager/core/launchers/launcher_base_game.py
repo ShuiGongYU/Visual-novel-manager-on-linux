@@ -13,6 +13,7 @@ from pathlib import Path
 from datetime import datetime
 from collections import deque
 from core.model.game_card import GameCard
+from core.display_params import TOOL_GAMESCOPE, resolve_active_tool, split_params_safe
 from core.execution_manager import ExecutionManager
 from core.game_log import GameLogRecorder
 from core.log_redaction import format_command
@@ -75,12 +76,32 @@ class LauncherBaseGame(ABC):
     def _get_prefix_info(self, prefix_name: str):
         return PrefixManager.resolve_prefix_info(prefix_name)
 
+    def resolve_display_tool(self) -> str:
+        """判定本次启动实际生效的画面增强工具，确保两者互斥。"""
+        return resolve_active_tool(
+            self.game.gamescope.enabled.lower() == "true",
+            self.game.rtUpscaler.enabled.lower() == "true",
+            gamescope_available=bool(shutil.which("gamescope")),
+            upscaler_available=bool(SystemUtils.get_upscaler_path()),
+        )
+
     def apply_gamescope(self, cmd: list) -> list:
         """Wraps a command with gamescope if enabled"""
-        if self.game.gamescope.enabled.lower() == "true" and shutil.which("gamescope"):
-            gs_params = self.game.gamescope.parameters.split()
-            return ["gamescope"] + gs_params + ["--"] + cmd
+        if self.resolve_display_tool() == TOOL_GAMESCOPE:
+            gs_params, _valid = split_params_safe(self.game.gamescope.parameters)
+            # 重复的分隔符会被 Gamescope 当成程序名
+            while gs_params and gs_params[-1] == "--":
+                gs_params.pop()
+            return ["gamescope"] + gs_params + ["--"] + self.wrap_gamescope_child(cmd)
         return cmd
+
+    def wrap_gamescope_child(self, cmd: list) -> list:
+        """Hook for launchers whose main process can exit before the game does."""
+        return cmd
+
+    def find_game_pids(self) -> list[int]:
+        """PIDs of the running game that cannot be found by its executable name alone."""
+        return []
 
     def apply_pre_launch_args(self, cmd: list) -> list:
         """Prepends pre-launch wrapper args."""
@@ -143,7 +164,8 @@ class LauncherBaseGame(ABC):
             return
 
         def on_found(wid, title):
-            cmd = [upscale_path, "--target-title-regex", f"^{re.escape(title)}$"] + shlex.split(upscale_params)
+            parsed_params, _valid = split_params_safe(upscale_params)
+            cmd = [upscale_path, "--target-title-regex", f"^{re.escape(title)}$"] + parsed_params
             logger.info(f"_launch_linux_rt_upscaler: Launching linux-rt-upscaler: {format_command(cmd)}.")
 
             proc = ExecutionManager.run(cmd, self.env, wait=False, cwd=self.game_dir, log_callback=self._add_log_line, detached=True)
@@ -156,7 +178,7 @@ class LauncherBaseGame(ABC):
     def _poll_for_window_and_execute(self, target_process: str, on_found, cmdline_hint: str = None, 
             max_attempts: int = 20, poll_interval: float = 2.0, fallback_check=None, label: str = "poll"):
         """Spawns a background thread that polls  for a window owned by target_process, then calls on_found"""
-        from core.timetracker.system_utils import SystemUtils as TimeTrackUtils
+        from core.timetracker.system_utils import collect_game_pids
 
         utils = LauncherBaseGame.desktop_utils_provider() if LauncherBaseGame.desktop_utils_provider else None
 
@@ -171,7 +193,7 @@ class LauncherBaseGame(ABC):
                         on_found(None, None)
                         return
                 else:
-                    pids = TimeTrackUtils.get_pids_by_name(target_process, cmdline_hint=cmdline_hint)
+                    pids = collect_game_pids(target_process, cmdline_hint, self.find_game_pids)
                     if pids:
                         wid, title = utils.find_window_by_pid(pids, target_process)
                         if wid and title:

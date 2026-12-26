@@ -165,7 +165,8 @@ def test_create_mode_gating_defaults_duplicate_guard_and_prefix_switch(
     assert vm.gdrive is True
     assert vm.gamescopeEnabled is True
     assert vm.gamescopeParams == "-w 1920 -h 1080"
-    assert vm.upscalerEnabled is True
+    # 双开默认规整为 Gamescope，但保留 upscaler 参数
+    assert vm.upscalerEnabled is False
     assert vm.upscalerParams == "--profile 1080p"
     assert vm.prefix == ""
     assert [v["id"] for v in vm.envVars] == ["w1", "b1"]
@@ -464,3 +465,56 @@ def test_folder_url_for_path(qapp, monkeypatch, tmp_path):
 
     for invalid in ("", "game.exe"):
         assert vm.folderUrlFor(invalid).isEmpty()
+
+
+def test_display_tool_mutual_exclusion_and_load_no_autosave(qapp, monkeypatch):
+    _setup_prefixes()
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    monkeypatch.setattr(config, "RT_UPSCALING_INSTALLED", True)
+    monkeypatch.setattr("core.system_utils.SystemUtils.get_mainscreen_resolution", staticmethod(lambda: (1920, 1080)))
+
+    GameManager.add_game("/games/dual.exe", "Dual", "wine-default", "v1")
+    GameManager.update_game(
+        "Dual",
+        {
+            "gamescope": {"enabled": "true", "parameters": "-W 1280 -H 720 -f -F fsr"},
+            "rtUpscaler": {"enabled": "true", "parameters": "-m 4x16 -U fsr"},
+        },
+    )
+
+    vm, _ = _make_vm(monkeypatch)
+    saved_events = []
+    vm.saved.connect(lambda old, new: saved_events.append((old, new)))
+
+    # 加载旧双开数据规整为 Gamescope，且不触发自动保存
+    vm.load("Dual")
+    assert vm.gamescopeEnabled is True
+    assert vm.upscalerEnabled is False
+    assert vm.gamescopeParams == "-W 1280 -H 720 -f -F fsr"
+    assert vm.upscalerParams == "-m 4x16 -U fsr"
+    vm.flush()
+    assert saved_events == []
+
+    # 切到 upscaler：关闭 Gamescope，保留 Gamescope 参数，不覆盖已有 upscaler 参数
+    vm.setDisplayTool("upscaler")
+    assert vm.gamescopeEnabled is False
+    assert vm.upscalerEnabled is True
+    assert vm.gamescopeParams == "-W 1280 -H 720 -f -F fsr"
+    assert vm.upscalerParams == "-m 4x16 -U fsr"
+
+    # Gamescope 未安装时加载旧双开数据回退到 upscaler
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", False)
+    vm.load("Dual")
+    assert vm.gamescopeEnabled is False
+    assert vm.upscalerEnabled is True
+    # 选中未安装的 Gamescope 不写入启用状态
+    vm.setDisplayTool("gamescope")
+    assert vm.gamescopeEnabled is False
+    assert vm.upscalerEnabled is True
+
+    # 首次启用且参数为空时套用全屏清晰
+    monkeypatch.setattr(config, "GAMESCOPE_INSTALLED", True)
+    vm.set_gamescope_params("")
+    vm.setDisplayTool("gamescope")
+    assert vm.gamescopeEnabled is True
+    assert vm.gamescopeParams == "-W 1920 -H 1080 -f -F fsr"
